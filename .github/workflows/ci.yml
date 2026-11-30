@@ -46,18 +46,12 @@ jobs:
       - name: Static checks
         run: go vet ./...
       - name: Pinned SDK compile and offline contract tests
-        if: runner.os == 'Linux'
         working-directory: poc/sdk
         shell: bash
         run: |
-          go test -mod=mod -v ./...
+          go test -mod=readonly -v ./...
           go mod verify
-          echo 'BEGIN SDK GO.MOD'
-          cat go.mod
-          echo 'END SDK GO.MOD'
-          echo 'BEGIN SDK GO.SUM'
-          cat go.sum
-          echo 'END SDK GO.SUM'
+          git diff --exit-code -- go.mod go.sum
       - uses: actions/upload-artifact@v4
         with:
           name: p00-hosted-${{ runner.os }}-${{ runner.arch }}

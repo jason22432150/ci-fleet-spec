@@ -40,5 +40,8 @@ Conclusion: success. All three jobs succeeded, including architecture assertions
 
 Evidence is GitHub job/step metadata and Linux job logs; artifact contents were not independently downloaded. SDK dependency downloads included actions/scaleset v0.5.0, google/uuid v1.6.0, golang-jwt/jwt/v5 v5.3.1. The first run used -mod=mod; no committed checksum lock yet. The next run emits the generated module files and verifies the module cache, so they can be committed and readonly CI enabled. No live Scale Set calls were performed.
 
-## Scoped sandbox preflight (new, tests pending)
+## Scoped sandbox preflight (mock tests passed)
 The read-only command checks an installation token's repository list and the specified repository metadata; it denies public, internal, fork, archived, disabled, mismatched or multi-repository scope. This is a conservative P00 gate, not proof of runner API permissions or protection against future repository setting changes. It does not create a repository, App, runner, scale set, workflow or variable. Do not reuse this check as the sole production authorization boundary. Credentials remain local; no token or response body is printed. See poc/SANDBOX.md.
+
+## CI #2 — verified
+Commit 11eabd0fdb5b19ba8ac71f60fe4aea37865f5387; run https://github.com/jason22432150/ci-fleet-spec/actions/runs/46540928792. All three hosted jobs succeeded (Windows 142279075844, Linux 142279076266, macOS 142279076440). Linux logs confirm sandbox mock tests and module verification passed. Resolved go.mod and go.sum extracted from the Linux log and committed; readonly verification on all three platforms pending. No live API or Native execution yet.
