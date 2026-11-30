@@ -1,0 +1,11 @@
+# Local credentials and state
+.env
+.env.*
+*.pem
+*.key
+*.db
+*.db-wal
+*.db-shm
+/config.local.toml
+/dist/
+/node_modules/

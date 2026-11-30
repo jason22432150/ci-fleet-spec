@@ -1,0 +1,46 @@
+# Copy only to a user-authorized private test repository after provisioning.
+# This file is NOT an active workflow in the public CI-Fleet repository.
+name: P00 private hybrid smoke
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: fleet-macos-arm64
+    timeout-minutes: 10
+    steps:
+      - shell: bash
+        run: |
+          test "$RUNNER_OS" = macOS
+          test "$RUNNER_ARCH" = ARM64
+          printf '%s\n' "$RUNNER_NAME" "$RUNNER_OS" "$RUNNER_ARCH" > evidence.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-local
+          path: evidence.txt
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - shell: bash
+        run: |
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          printf '%s\n' "$RUNNER_NAME" "$RUNNER_OS" "$RUNNER_ARCH" > evidence.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-hosted
+          path: evidence.txt
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        run: |
+          if ($env:RUNNER_OS -ne 'Windows' -or $env:RUNNER_ARCH -ne 'X64') { throw 'Unexpected platform' }
+          @($env:RUNNER_NAME, $env:RUNNER_OS, $env:RUNNER_ARCH) | Set-Content evidence.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-hosted
+          path: evidence.txt

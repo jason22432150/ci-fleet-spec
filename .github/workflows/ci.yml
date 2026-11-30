@@ -1,0 +1,56 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  p00:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: ubuntu-latest
+            arch: amd64
+          - os: windows-latest
+            arch: amd64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+          cache: false
+      - name: Hosted OS and architecture evidence
+        shell: bash
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          go version
+          go env GOOS GOARCH
+          test "$(go env GOARCH)" = "$EXPECTED_ARCH"
+          go env GOOS GOARCH > p00-hosted-platform.txt
+      - name: Offline policy tests
+        run: go test -v -race ./...
+      - name: Static checks
+        run: go vet ./...
+      - name: Pinned SDK compile and offline contract tests
+        if: runner.os == 'Linux'
+        working-directory: poc/sdk
+        run: go test -mod=mod -v ./...
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p00-hosted-${{ runner.os }}-${{ runner.arch }}
+          path: p00-hosted-platform.txt
+          retention-days: 7
