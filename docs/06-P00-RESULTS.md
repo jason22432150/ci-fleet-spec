@@ -45,3 +45,6 @@ The read-only command checks an installation token's repository list and the spe
 
 ## CI #2 — verified
 Commit 11eabd0fdb5b19ba8ac71f60fe4aea37865f5387; run https://github.com/jason22432150/ci-fleet-spec/actions/runs/46540928792. All three hosted jobs succeeded (Windows 142279075844, Linux 142279076266, macOS 142279076440). Linux logs confirm sandbox mock tests and module verification passed. Resolved go.mod and go.sum extracted from the Linux log and committed; readonly verification on all three platforms pending. No live API or Native execution yet.
+
+## Offline listener flow extension (CI pending)
+Additional scripted SDK listener tests exercise initial statistics, nil long-poll responses, stable repeated demand snapshots, zero demand, message cursor advancement, maxCapacity propagation and acknowledgement only after successful processing. The callback is a test double, not a production scaler; real acquisition, JIT, persistence and server redelivery remain untested. No credentials or private repositories are used.
