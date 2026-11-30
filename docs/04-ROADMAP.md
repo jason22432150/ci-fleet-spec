@@ -1,0 +1,31 @@
+# 里程碑與開發待辦
+
+以下為本地規劃 ID，尚未建立 GitHub Issues。MVP 以 macOS 本地、Linux/Windows hosted 為第一條 end-to-end 路徑，再完成三平台 Agent；不把規劃視為完成。
+
+| ID | 里程碑 | 待辦 | 驗收 |
+|---|---|---|---|
+| P00 | 技術驗證 | Scale Set/JIT、variables、權限、三平台 Runner、隔離限制 | 有實際測試紀錄與 go/no-go；無結果不得宣稱已驗證 |
+| M01 | 基礎 | Go/Tauri/React monorepo、lint、test、hosted CI、版本及授權 | 三平台 build/test 工作通過，無敏感資料 |
+| M02 | Controller/Agent | SQLite、API、配對、mTLS、heartbeat、host budget | 兩 Agent 配對、斷線/撤銷拒絕、Controller 重啟恢復 |
+| M03 | GitHub | App onboarding、repo scope、listener、JIT、Native | 私人測試 repo 一個 job 一個 Runner、成功/失敗均清理 |
+| M04 | Hybrid | 路由規則、YAML 掃描、PR/rollback、matrix 相容性 | Mac 本地 + Linux/Windows hosted，同一 workflow 結果/Artifacts 可查 |
+| M05 | 多主機 | Pool/profile、資源 reservation、0..N、drain、reconcile | 三平台實際執行；同 pool 多節點不超額，busy runner 不被回收 |
+| M06 | GUI/服務 | 基本 Dashboard、CLI、系統服務、安裝/移除、診斷 | 各 OS 安裝與背景運作驗收；GUI 關閉不中斷 |
+| M07 | Alpha | 安全、端到端、文件、發布 | 通過下列 Alpha gate，產出 release artifact |
+| M08 | 隔離 | Docker、Tart | 每 job 新環境、故障/重啟清理、網路與憑證隔離驗收 |
+| M09 | VM | Hyper-V、PVE、WSL2、KVM/Podman | 實際 VM clone/start/cleanup；共用 host 容量受控 |
+| M10 | 動態 Hybrid | 前置路由、成本限制、失敗回退 | 雲端狀態來源與 stale/failure 行為驗證，無重複部署 |
+| M11 | 效能與電源 | Cache、Warm Pool、WOL、CI-AutoPilot event | Cache 信任範圍隔離，實測節省時間，關機不影響 busy job |
+| M12 | Stable | 自動更新、完整跨平台回歸、恢復文件 | 更新驗證、rollback、實機三平台驗收 |
+
+## Alpha gate
+1. 真實 GitHub 私人測試 repo：同一 commit 的 macOS 本地、Linux/Windows hosted job 各自成功，runner 名稱與 OS/arch 證據可查，產物可下載。
+2. 改路由後的新 workflow 依設定執行；原 workflow 透過 rollback 恢復；matrix、不支援的 runs-on 不被誤改。
+3. Linux x64、Windows x64 及 macOS ARM64 Native 各完成一個真實測試。至少兩個 Agent 加入同 Controller；同池多主機調度若缺硬體可先用模擬測試，但 Alpha 正式驗收仍需實機。
+4. 0→N→0，取消/失敗/啟動錯誤/斷線/重啟後清理，忙碌 Runner 不提前銷毀；資源 reservation 不超額；不可驗證 ownership 的環境不刪除。
+5. GUI 關閉、Controller 短暫中斷及恢復，已開始的 job 能否繼續須實測；不能保證的情況明示。
+6. Security S01–S09、私密資料掃描、安裝/移除、操作手冊；公開 repo 預設禁止本地。
+7. GitHub-hosted CI 全部通過、實機驗收證據附於 release checklist。未完成不得標記 Alpha 已驗收。
+
+## 初期工作順序
+先 P00 的無憑證單元測試與文件驗證，建立最小 private repo smoke test，再建 monorepo。若需要 GitHub App 私鑰、私人測試 repo 授權或硬體操作，請使用者在本地設定，不要求在對話貼入秘密。
