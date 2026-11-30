@@ -11,10 +11,10 @@ Scope: credential-free models and hosted checks first; real GitHub App and Nativ
 ## Evidence matrix
 | Check | Evidence | Status |
 |---|---|---|
-| SDK compile, auth input rejection, capacity validation | poc/sdk | CI pending |
-| Static route and deny-by-default policy | internal/poc | CI pending |
-| Snapshot scaling and unknown/busy reservation | internal/poc | CI pending |
-| Hosted platform identity | CI matrix | CI pending |
+| SDK compile, auth input rejection, capacity validation | Linux job 142275668522 | passed (hosted/offline) |
+| Static route and deny-by-default policy | all three hosted jobs | passed (offline) |
+| Snapshot scaling and unknown/busy reservation | all three hosted jobs | passed (offline) |
+| Hosted platform identity | three hosted platform artifacts | passed (hosted only) |
 | Real repo scope, App installation, session/acquisition, JIT, maxCapacity | private sandbox | not tested |
 | Native macOS ARM64 / Linux x64 / Windows x64, isolation, cancellation | actual hosts | not tested |
 | Variables, matrix/needs migration, rollback, live job evidence | private sandbox | not tested |
@@ -26,4 +26,19 @@ The models are not a production scheduler or a workflow parser. Candidate idle c
 The inactive template at poc/private-hybrid.yml.example is for an explicitly authorized private repository only. Do not run it until a dedicated runner account, scoped GitHub App, approved repository and verified runner binaries are configured. It deliberately has no hosted fallback for the local job, no secrets, no deployment and no checkout of arbitrary repository code. Confirm GitHub runner registration and job logs match the expected local machine; the artifact alone does not establish provenance.
 
 ## Decision
-GO for credential-free experimentation; NO-GO for real Native execution and P00 acceptance until actual evidence is captured. No change to existing repositories and no billing settings change. Next: verify CI, lock SDK checksums, add scoped API smoke with sanitized evidence, then authorized private sandbox and physical hosts.
+GO for credential-free experimentation; NO-GO for real Native execution and P00 acceptance until actual evidence is captured. No change to existing repositories and no billing settings change. Next: capture and commit resolved SDK go.mod/go.sum; verify readonly builds, scoped preflight tests, then authorized private sandbox and physical hosts.
+
+## CI #1 — verified
+Commit: 6233016b98e37ce07f948dbb9eb412672467bd30
+Run: https://github.com/jason22432150/ci-fleet-spec/actions/runs/46539936815
+Conclusion: success. All three jobs succeeded, including architecture assertions, race-enabled policy tests, go vet and artifact upload. Linux additionally passed TestSDKContracts; other platforms skipped that SDK step.
+| Job | ID | Artifact ID |
+|---|---|---|
+| macos-15 / arm64 | 142275668470 | 15436730680 |
+| ubuntu-latest / amd64 | 142275668522 | 15435542800 |
+| windows-latest / amd64 | 142275667989 | 15436136589 |
+
+Evidence is GitHub job/step metadata and Linux job logs; artifact contents were not independently downloaded. SDK dependency downloads included actions/scaleset v0.5.0, google/uuid v1.6.0, golang-jwt/jwt/v5 v5.3.1. The first run used -mod=mod; no committed checksum lock yet. The next run emits the generated module files and verifies the module cache, so they can be committed and readonly CI enabled. No live Scale Set calls were performed.
+
+## Scoped sandbox preflight (new, tests pending)
+The read-only command checks an installation token's repository list and the specified repository metadata; it denies public, internal, fork, archived, disabled, mismatched or multi-repository scope. This is a conservative P00 gate, not proof of runner API permissions or protection against future repository setting changes. It does not create a repository, App, runner, scale set, workflow or variable. Do not reuse this check as the sole production authorization boundary. Credentials remain local; no token or response body is printed. See poc/SANDBOX.md.
