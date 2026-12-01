@@ -72,3 +72,6 @@ Set ID 5、ci-fleet-p00-empty-867d5ad0bc70e685bf1efb1e；Runner ID 3、fleet-p00
 
 ## 首次停止異常後續（CI 待通過）
 操作者 ps -U cifleet 未見 Runner.Listener/Worker/helper，僅 OS services；idle-runner 權限 0700。Set ID 5 存在，statistics_zero=false，尚未確認 busy 或 offline，不刪除。新增 -inspect-runner-id 搭配 -inspect-set 輸出詳細統計及 exact runner REST 身分/狀態。停止改明確 P00_STOP_V2 frame、不依賴 EOF，保留管道至 helper 結束；固定 schema 回報 reason/exit code/forced，拒絕舊版、不完整、強制停止證據。不輸出 raw logs。新 basename p00-native-idle-v2 避免誤用舊 helper，後續重試需全新 stage；原目錄保留。另有 -idle-protocol-probe 僅合成字串測跨 sudo 兩段協議。先等 CI、讀取本次 set/runner 詳情，再評估精確回收；無真實重試、無遠端刪除或工作派送。根因未確定、ARM64 延後。
+
+## Stop V2 hosted CI verification — 2026-12-01
+CI #22 https://github.com/jason22432150/ci-fleet-spec/actions/runs/46626025935 at 39ba999fc7a5bec695b679ce1da2f87f85f5a0e4 completed success on Ubuntu amd64, Windows amd64, macOS 15 arm64. Job logs individually confirm TestNativeStopFrame, TestIdleStopEvidenceV2, TestIdleNativeGuards, TestIdleJITHookCleanupGuard (all four cases), TestInspectNonzeroStatistics, race regression suites, go vet and all modules verified. macOS native package tests passed. Hosted offline tests are not local sudo protocol or live JIT stop validation. Next read-only inspect set 5/runner 3; preserve stage and all resources; no live retry or deletion. Original failure cause remains unknown.
