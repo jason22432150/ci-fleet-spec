@@ -46,3 +46,6 @@ macOS x64 v2.338.2 實際套件 archive_verified=true、native_execution_verifie
 
 ## 合成程序管理（CI 待通過）
 同一 Go command 新增 -process-probe／-process-child，另編譯並以 noclobber 安裝 p00-native-supervise（原 p00-native-handoff 保留）。只接受原固定合成字串，啟動相同 helper 的直接子程序，以 readiness marker、SIGTERM、stop acknowledgment、Wait 確認停止；逾時/異常強制終止並回收直接子程序。20 秒整體上限、5 秒優雅停止等待；測試包含異常及逾時。CI 通過後才以 cifleet 身分在原 stage 執行。預期 process_started、process_ready、stop_signal_sent、process_exited、graceful_stop true，live_jit false。不啟動官方 Runner、不使用憑證、不觸發 workflow；不宣稱子孫程序、root/同 UID、崩潰恢復或完整 S04 已驗證。ARM64 後續通知。
+
+## CI #19 已通過（2026-12-01）
+三平台 CI 成功：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46617689575 。實際 macOS ARM64 logs 確認 TestNativeProcessSupervision 六案例 ok、bad、early、ignore、noack、silent 全數通過；三平台 Handoff、套件、SDK 回歸與 module verification 通過。允許現有 x64 stage 以 cifleet 執行合成 -process-probe，先 sudo -v，使用 sudo -n、0700 owner 檢查、noclobber 安裝新 p00-native-supervise，不覆蓋原 helper。只傳固定非秘密字串。尚未驗證真實 Runner/JIT、Online、子孫程序隔離、崩潰恢復或完整 S04；不派送 workflow。ARM64 實機 gate 保留。
