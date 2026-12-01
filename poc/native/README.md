@@ -151,3 +151,6 @@ CI #38 三平台 success；macOS 142717003669、Ubuntu 142717005697 確認 TestP
 
 ## CI #39 與本機一鍵 synthetic 驗收（2026-12-01）
 CI #39 macOS 142733474110、Ubuntu 142733476572 兩個 detached supervisor cases 通過，Windows 142733569785 portable suite；三平台 regression/modules verified。新增 -verify-probe：獨立 manager 退出、等待 child-ready、拒絕第二次 manager、exclusive synced pending file + atomic no-overwrite link 發布固定 release、bounded owned JSON evidence/自然退出。新增一鍵及 replay 測試，修正 release 部分寫入競態。CI 通過後由 cifleet 帳號在 Intel Mac 新私人目錄實測；無 JIT/token/workflow/網路，不碰舊 stage。僅 synthetic direct child，非完整 containment 或 job success；同帳號證據不能抵抗惡意程式，未自動清理，真實 job supervisor、terminal REST、authenticated creation/cleanup 尚待完成。CI 待驗證。
+
+## CI #40 驗收（2026-12-01）
+macOS 142747331812、Ubuntu 142747330999 的 TestDetachedSyntheticSupervisor 三案例（manager exit、invalid release、one command verification）及 replay guards、Unix journal、SDK/REST/idle/recovery/process/modules 通過；Windows 142747330474 portable regression/modules 通過，未執行 Unix supervisor/journal。下一步 Intel Mac cifleet 新私人目錄執行 -verify-probe，失敗保留證據、不重試。無真實 JIT/dispatch/acquisition/cleanup；僅 synthetic direct child，非完整 containment 或 job success。實機待驗。
