@@ -84,3 +84,6 @@ CI #22 https://github.com/jason22432150/ci-fleet-spec/actions/runs/46626025935 a
 
 ## 第一次殘留資源回收實測通過（2026-12-01）
 操作者重新確認 cifleet 僅 OS services，回收結果 set_id=5/runner_id=3、identity_verified/offline_nonbusy_verified/runner_removed/runner_absent/set_empty_verified/set_removed/set_absent 全 true。已實際回收本次遠端資源，不再重跑 incident recovery；保留舊本機 stage 及私人認證資料，不重用或輸出。原 graceful stop 未通過且根因未知。下一步建立新的 cifleet 0700 stage，只複製舊 archive.tar.gz（不複製 Runner 或認證資料），以 noclobber 安裝 p00-native-idle-v2，執行 -idle-protocol-probe：固定合成字串、等待 P00_PROTOCOL_READY_V2、傳 P00_STOP_V2，保持 stdin open 到 helper exit，驗證 exit 0、explicit_stop=true/live_jit=false。此步無真實 JIT/遠端資源操作/工作。保留新 stage path 供後續正式 retry；SDK 屆時重新校驗 archive 並建立全新 idle-runner。真實 V2 stop、工作、舊本機資料清理、ARM64 尚未驗收。
+
+## Stop V2 合成本機驗收通過（2026-12-01）
+操作者在全新 /Users/cifleet/p00-runner.KW66Q2ME 編譯安裝 V2 helper、僅複製 Runner archive，回報 P00_PROTOCOL_READY_V2、explicit_stop=true/live_jit=false，shell 完成。已實測本機 sudo 下兩段合成訊息，送出明確 STOP 後管道保持開啟五秒；不是實際 Runner SIGTERM/退出驗收，也未證明第一次根因。Sandbox 仍私人、main 僅 inactive example、runs=0，CI #23 success。下一次僅使用新 stage p00-native-idle-v2，使用者確認獨占無其他 Runner/工作/操作者及 sudo 記錄設定未變，明確批准一次 live idle probe。SDK 自行重新驗證 archive/version/準備新 idle-runner，要求空 set list，建立及觀察 online/nonbusy、送 STOP、確認非強制零退出與 offline/nonbusy、依序回收 runner/empty set。不要單獨 prepare，不重用舊 stage，不派送 workflow，失敗保留資源及安全 CLI 結果、不重跑、不貼秘密。真實 V2 stop、自動回收、本機認證資料清理、工作執行、ARM64 待驗收。
