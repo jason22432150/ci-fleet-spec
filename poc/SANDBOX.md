@@ -68,3 +68,5 @@ CI #12 三平台實際 logs 已通過 TestEmptyLifecycle 六個案例與 TestLif
 
 ## Lifecycle create failure (SDK query compatibility)
 操作者回報 planned name ci-fleet-p00-empty-cab3917b6c29694f9f944306、建立結果不明。原 transport 拒絕 SDK 自動加上的 api-version=6.0-preview，已修正精確 query allowlist；CI 待驗證。先用新增 -inspect-set ci-fleet-p00-empty-cab3917b6c29694f9f944306（不得同時加 -allow-empty-set-lifecycle）查詢指定名稱。保留 -repo、-runner-group-id、-app-id、-private-key、-allow-token-exchange。此模式只交換認證、列出集合並過濾名稱，不會建立或刪除任何集合。回報 found、ID、group_id、statistics_present、statistics_zero；found=false 僅表示當次清單未找到。若存在或查詢不明確，不可重跑 lifecycle。待 CI 通過才執行。
+
+CI #13 已通過三平台實際 logs 驗收：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46600211503 。可執行唯讀 -inspect-set 模式（保留認證交換旗標，不加 lifecycle 旗標）。本次僅允許查詢，found=false 表示當次指定 group 清單未找到，仍須審查結果再決定後續操作；found=true 或錯誤均停止，不刪除、不重試建立。尚未完成真實生命週期驗收。
