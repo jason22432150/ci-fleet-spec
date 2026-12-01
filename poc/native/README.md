@@ -28,3 +28,6 @@ macOS x64 v2.338.2 實際套件 archive_verified=true、native_execution_verifie
 
 ## 專用帳號初步驗收（2026-12-01）
 操作者已建立 cifleet（UID 502、staff、非 admin），sudo -u cifleet id 成功，獨立 home /Users/cifleet。Home 顯示 ACL 存在，不可僅依 mode 或群組宣稱隔離。下一步以 cifleet 身分檢查現有管理 PEM 不可讀、存在的 SSH/keychain 目錄不可讀或搜尋，並確認無額外 sudo 授權；不存在的資料須標示 absent。若有存取權或檢查不明確，停止，不放寬 ACL 或修改 sudoers。通過後只將已校驗的官方 archive 複製至新的 cifleet 私人 staging 目錄，重新比對固定 SHA-256，以 cifleet 身分解壓並使用最小環境執行 ./bin/Runner.Listener --version。只輸出版本，不提供任何 JIT/PEM/token、不註冊、不派送 Workflow。此為 credential-free binary 啟動診斷，非完整 Native/安全驗收。官方 v2.338.2 Runner.cs 的 version 分支會回傳版本並結束：https://github.com/actions/runner/blob/v2.338.2/src/Runner.Listener/Runner.cs 。
+
+## 管理憑證路徑與 sudo 檢查（2026-12-01）
+操作者回報 cifleet UID 502、PEM 不可讀、SSH/Keychains 目錄 read/search 檢查為不可存取，sudo -l -U cifleet 明確不允許。目錄存在性未獨立回報，缺少目錄不得視為保護證據；不是完整 S04 或所有 ACL、IPC 的驗收。允許下一階段無憑證 version smoke：重驗既有 v2.338.2 x64 archive，僅以 stdin 複製 archive bytes 至 cifleet 新建的 0700 私人目錄（不交付管理憑證）；以 cifleet 身分檢查固定長度及 SHA-256、解壓至新子目錄，再以最小 env 執行 bin/Runner.Listener --version。預期 2.338.2，回報新目錄與 exit 結果。不以 root 解壓，不執行 config.sh/run.sh、不註冊、不認領工作、不派送 workflow。版本成功不代表實際 online 或 CI 工作通過。ARM64 仍後續驗收。
