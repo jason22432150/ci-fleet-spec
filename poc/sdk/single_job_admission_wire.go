@@ -7,13 +7,24 @@ import (
  "github.com/actions/scaleset"
 )
 
-// Validate the initial wire envelope before SDK decoding can discard an
-// unknown event. This pure proof is not yet wired into the live transport.
+// Require every counter explicitly. A missing/null field must not silently
+// become a zero value in the SDK's integer struct.
+func completeAdmissionStatistics(raw []byte)bool{
+ var envelope struct{Statistics map[string]*int `json:"statistics"`}
+ if json.Unmarshal(raw,&envelope)!=nil{return false}
+ for _,key:=range []string{"totalAvailableJobs","totalAcquiredJobs","totalAssignedJobs","totalRunningJobs","totalRegisteredRunners","totalBusyRunners","totalIdleRunners"}{
+  if envelope.Statistics[key]==nil{return false}
+ }
+ return true
+}
+
+// Validate the initial authenticated wire envelope before SDK decoding can
+// discard an unknown event. This strict P00 subset may reject real variants.
 func decodeAdmissionWire(raw []byte)(*scaleset.RunnerScaleSetMessage,error){
  deny:=errors.New("invalid admission wire evidence")
  var w jobEventBatch
  if len(raw)>1<<20 || json.Unmarshal(raw,&w)!=nil || w.MessageID<=0 ||
- w.MessageType!="RunnerScaleSetJobMessages" || w.Statistics==nil{return nil,deny}
+ w.MessageType!="RunnerScaleSetJobMessages" || w.Statistics==nil || !completeAdmissionStatistics(raw){return nil,deny}
  var items []json.RawMessage
  if json.Unmarshal([]byte(w.Body),&items)!=nil || len(items)!=1{return nil,deny}
  var j scaleset.JobAvailable

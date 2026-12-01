@@ -131,3 +131,6 @@ CI #31 三平台七個 SDK Bootstrap 案例及回歸/module verification 通過�
 
 ## CI #32 驗收（2026-12-01）
 三平台 8 wire / 6 ACK 案例與回歸、module verification 通過。新增獨立 initial admission wire decoder 與七案例，尚未接 authenticated transport，durable journal/phase handoff 待完成；不派送、認領或刪除資源。
+
+## CI #33 與 admission wire 整合（2026-12-01）
+CI #33 三平台 success，核對 Ubuntu 142658575176、macOS 142658575435、Windows 142658575551 admission/bootstrap/event/ACK/process/REST/idle 回歸及 module verification。初始 poll HTTP response 先 bounded wire decode，七項統計必須明確存在且非 null，SDK decoded message 必須與 wire 完全一致；acquire response 檢查 count=1、exact ID，拒絕歧義與重送，event transport 需 transport-confirmed acquisition。新增實際 SDK + fake HTTP 測試（合法／未知混合／缺統計／錯 count），非真實工作認領。202 不授權 acquire。phase transition、持久 journal、job supervisor、REST terminal、清理仍待實作，嚴格 wire 合約可能拒絕真實變體。不派送、不刪除、本機 ARM64 延後。CI 待通過。

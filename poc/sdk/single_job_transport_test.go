@@ -2,6 +2,7 @@ package sdk
 
 import(
  "context"
+ "encoding/json"
  "io"
  "net/http"
  "strings"
@@ -35,11 +36,17 @@ func TestJobRunProvenance(t *testing.T){
 }
 type jobRT func(*http.Request)(*http.Response,error)
 func(f jobRT)RoundTrip(r *http.Request)(*http.Response,error){return f(r)}
+func admissionTestWire(items ...any)[]byte{
+ if len(items)==0{items=[]any{probeMessage().JobAvailableMessages[0]}}
+ inner,_:=json.Marshal(items)
+ raw,_:=json.Marshal(jobEventBatch{MessageID:1,MessageType:"RunnerScaleSetJobMessages",Body:string(inner),Statistics:probeMessage().Statistics})
+ return raw
+}
 func testJobGate(t *testing.T,code int)(*singleJobTransport,*int){
  t.Helper()
  calls:=0
  s:=scaleset.RunnerScaleSetSession{SessionID:[16]byte{1},RunnerScaleSet:&scaleset.RunnerScaleSet{ID:7,Name:probeLabel,RunnerGroupID:1},MessageQueueURL:testQueue,MessageQueueAccessToken:"synthetic"}
- g,err:=newSingleJobTransport(jobRT(func(r *http.Request)(*http.Response,error){calls++;if r.Body!=nil{_ = r.Body.Close()};return &http.Response{StatusCode:code,Body:io.NopCloser(strings.NewReader("{}")),Header:make(http.Header)},nil}),s,testBase,probeLabel,7)
+ g,err:=newSingleJobTransport(jobRT(func(r *http.Request)(*http.Response,error){calls++;if r.Body!=nil{_ = r.Body.Close()};raw:=admissionTestWire();if r.Method=="POST"{raw=[]byte(`{"count":1,"value":[42]}`)};return &http.Response{StatusCode:code,Body:io.NopCloser(strings.NewReader(string(raw))),Header:make(http.Header)},nil}),s,testBase,probeLabel,7)
  if err!=nil{t.Fatal(err)}
  return g,&calls
 }
@@ -64,6 +71,10 @@ func TestSingleJobTransport(t *testing.T){
  if _,err:=g.RoundTrip(jobReq("GET",testQueue,""));err!=nil{t.Fatal(err)}
  denied(jobReq("GET",testQueue,""))
  if g.authorize(p,probeMessage(),false,reviewedSHA,verifiedRun(),reviewedJobWorkflow)==nil{t.Fatal("no reservation accepted")}
+ altered:=probeMessage();altered.MessageID=2
+ if g.authorize(p,altered,true,reviewedSHA,verifiedRun(),reviewedJobWorkflow)==nil{t.Fatal("unobserved message accepted")}
+ altered=probeMessage();altered.JobAvailableMessages[0].JobID="different"
+ if g.authorize(p,altered,true,reviewedSHA,verifiedRun(),reviewedJobWorkflow)==nil{t.Fatal("unobserved job accepted")}
  otherLabel:="ci-fleet-p00-job-aaaaaaaaaaaaaaaaaaaaaaaa"
  other,_:=newSingleJobProbe(99,otherLabel)
  wrong:=probeMessage();wrong.JobAvailableMessages[0].RequestLabels=[]string{otherLabel}

@@ -22,8 +22,12 @@ func syntheticResponse(status int,v any)*http.Response{
  return &http.Response{StatusCode:status,Header:make(http.Header),Body:io.NopCloser(strings.NewReader(string(raw)))}
 }
 func TestSingleJobSDKBootstrap(t *testing.T){
- for _,tc:=range []struct{name string;badBase,busy,wrongSet,wrongSession,denied,noReserve bool;calls int;want bool}{
+ for _,tc:=range []struct{name string;badBase,busy,wrongSet,wrongSession,denied,noReserve bool;wire string;calls int;want bool}{
   {name:"success",calls:4,want:true},
+  {name:"actual SDK acquire",wire:"valid",calls:4,want:true},
+  {name:"unknown mixed wire",wire:"unknown",calls:4,want:true},
+  {name:"missing statistic",wire:"missing",calls:4,want:true},
+  {name:"invalid acquisition count",wire:"wrong-count",calls:4,want:true},
   {name:"untrusted base",badBase:true,calls:2},
   {name:"busy set",busy:true,calls:3},
   {name:"wrong set",wrongSet:true,calls:3},
@@ -52,7 +56,14 @@ func TestSingleJobSDKBootstrap(t *testing.T){
     if tc.wrongSession{owner="other"}
     return syntheticResponse(200,scaleset.RunnerScaleSetSession{SessionID:[16]byte{1},OwnerName:owner,RunnerScaleSet:&scaleset.RunnerScaleSet{ID:7,Name:probeLabel,RunnerGroupID:1},Statistics:&scaleset.RunnerScaleSetStatistic{},MessageQueueURL:testQueue,MessageQueueAccessToken:"synthetic"}),nil
    case testQueue:
-    return syntheticResponse(202,map[string]any{}),nil
+    if tc.wire==""{return syntheticResponse(202,map[string]any{}),nil}
+    raw:=admissionTestWire()
+    if tc.wire=="unknown"{raw=admissionTestWire(probeMessage().JobAvailableMessages[0],map[string]string{"messageType":"Unknown"})}
+    if tc.wire=="missing"{var v map[string]any;_ = json.Unmarshal(raw,&v);delete(v["statistics"].(map[string]any),"totalBusyRunners");raw,_=json.Marshal(v)}
+    return &http.Response{StatusCode:200,Header:make(http.Header),Body:io.NopCloser(strings.NewReader(string(raw)))},nil
+   case testAcquire:
+    count:=1;if tc.wire=="wrong-count"{count=2}
+    return syntheticResponse(200,map[string]any{"count":count,"value":[]int64{42}}),nil
    default:t.Error("unexpected forwarded request");return syntheticResponse(500,map[string]any{}),nil
    }
   })
@@ -61,8 +72,25 @@ func TestSingleJobSDKBootstrap(t *testing.T){
   if tc.want{
    if session==nil || g==nil || !g.matchesSession(session.Session()) || g.acquireURL!=testAcquire{t.Fatal("unbound session")}
    m,err:=session.GetMessage(context.Background(),0,1)
-   if err!=nil || m!=nil || calls!=5{t.Fatal("actual SDK poll contract")}
-   if _,err:=session.GetMessage(context.Background(),0,1);err==nil || calls!=5{t.Fatal("poll replay forwarded")}
+   switch tc.wire{
+   case "":
+    if err!=nil || m!=nil || calls!=5{t.Fatal("actual SDK poll contract")}
+   case "unknown","missing":
+    if err==nil || m!=nil || calls!=5{t.Fatal("unsafe wire forwarded to SDK")}
+    p,_:=newSingleJobProbe(99,probeLabel)
+    if g.authorize(p,probeMessage(),true,reviewedSHA,verifiedRun(),reviewedJobWorkflow)==nil{t.Fatal("unsafe wire authorized")}
+   default:
+    if err!=nil || m==nil || calls!=5{t.Fatal("actual SDK decoded message")}
+    p,_:=newSingleJobProbe(99,probeLabel)
+    if err:=g.authorize(p,m,true,reviewedSHA,verifiedRun(),reviewedJobWorkflow);err!=nil{t.Fatal("SDK message not bound to wire")}
+    err:=p.acquire(context.Background(),session,true,m)
+    if tc.wire=="valid"{
+     if err!=nil || !g.acquisitionConfirmed(p){t.Fatal("actual SDK acquisition proof")}
+    }else if err==nil || g.acquisitionConfirmed(p){t.Fatal("bad count accepted")}
+    if _,err:=session.AcquireJobs(context.Background(),[]int64{42});err==nil || calls!=6{t.Fatal("acquire replay forwarded")}
+   }
+   before:=calls
+   if _,err:=session.GetMessage(context.Background(),0,1);err==nil || calls!=before{t.Fatal("poll replay forwarded")}
   }
  })}
 }

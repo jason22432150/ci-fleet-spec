@@ -60,6 +60,6 @@ func acquireSingleJob(ctx context.Context,p *singleJobProbe,g *singleJobTranspor
  e,ok:=checkedJobEvidence(p,sha,second)
  if !ok || !g.matchesSession(h.Session()){return p.fail()}
  if err:=g.authorize(p,msg,reserved,sha,e,second.Workflow);err!=nil{return p.fail()}
- if err:=p.acquire(ctx,h,reserved,msg);err!=nil{return p.fail()}
+ if err:=p.acquire(ctx,h,reserved,msg);err!=nil || !g.acquisitionConfirmed(p){return p.fail()}
  return nil
 }

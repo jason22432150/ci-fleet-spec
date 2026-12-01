@@ -14,7 +14,7 @@ func probeJob()scaleset.JobMessageBase{
  return scaleset.JobMessageBase{RunnerRequestID:42,JobID:"test-job",WorkflowRunID:99,OwnerName:jobProbeOwner,RepositoryName:jobProbeRepo,EventName:"workflow_dispatch",JobWorkflowRef:jobProbeWorkflow,RequestLabels:[]string{probeLabel}}
 }
 func probeMessage()*scaleset.RunnerScaleSetMessage{
- return &scaleset.RunnerScaleSetMessage{Statistics:&scaleset.RunnerScaleSetStatistic{TotalAvailableJobs:1},JobAvailableMessages:[]*scaleset.JobAvailable{{JobMessageBase:probeJob()}}}
+ return &scaleset.RunnerScaleSetMessage{MessageID:1,Statistics:&scaleset.RunnerScaleSetStatistic{TotalAvailableJobs:1},JobAvailableMessages:[]*scaleset.JobAvailable{{JobMessageBase:eventBase(scaleset.MessageTypeJobAvailable)}}}
 }
 func TestSingleJobAcquisition(t *testing.T){
  for _,tc:=range []struct{name string;change func(*scaleset.RunnerScaleSetMessage);reserved bool;result []int64;err error;calls int;want bool}{

@@ -128,7 +128,7 @@ type jobEventTransport struct{
 }
 func newJobEventTransport(next http.RoundTripper,g *singleJobTransport,s *jobEventState)(*jobEventTransport,error){
  if next==nil || g==nil || s==nil || s.p.quarantined || g.label!=s.p.label ||
-  !g.acquireSent || g.requestID!=s.p.requestID || s.pending!=s.p.admissionMessageID{return nil,errors.New("event transport prerequisites missing")}
+  !g.acquisitionConfirmed(s.p) || s.pending!=s.p.admissionMessageID{return nil,errors.New("event transport prerequisites missing")}
  return &jobEventTransport{next:next,session:g,state:s,pollLimit:12},nil
 }
 func(t *jobEventTransport)RoundTrip(r *http.Request)(*http.Response,error){

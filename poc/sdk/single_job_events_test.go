@@ -62,7 +62,7 @@ func TestJobEventAcknowledgement(t *testing.T){
   {name:"changed session",changedSession:true},
  }{t.Run(tc.name,func(t *testing.T){
   p:=eventProbe(t)
-  g,_:=testJobGate(t,200);g.acquireSent=true;g.requestID=42
+  g,_:=testJobGate(t,200);g.acquireSent=true;g.acquireOK=true;g.requestID=42;g.admissionWire=probeMessage()
   s,err:=newJobEventState(p);if err!=nil{t.Fatal(err)}
   calls,saves:=0,0
   wire:=eventWire(2,assignedEvent(),startedEvent(),completedEvent())
