@@ -26,14 +26,19 @@ type sessionEvidence struct {
 	SessionCreated bool `json:"session_created"`
 	SessionEmpty bool `json:"session_empty"`
 	SessionClosed bool `json:"session_closed"`
+	PollCompleted bool `json:"poll_completed,omitempty"`
+	PollEmpty bool `json:"poll_empty,omitempty"`
+	PollOutcome string `json:"poll_outcome,omitempty"`
 }
 
 // Only the newly created set may receive one session create and one exact
-// session close. Polling, acquisition, JIT and refresh remain forbidden.
+// session close. Polling is disabled unless explicitly authorized for the
+// exact returned queue; acquisition, JIT, ack and refresh remain forbidden.
 type sessionTransport struct {
 	*lifecycleTransport
 	sessionID uuid.UUID
 	sessionCreateSent,sessionDeleteSent bool
+	poll *pollPermission
 }
 
 func(t *sessionTransport)RoundTrip(req *http.Request)(*http.Response,error){
@@ -45,6 +50,7 @@ func(t *sessionTransport)RoundTrip(req *http.Request)(*http.Response,error){
 }
 
 func(t *sessionTransport)permitsSession(req *http.Request)bool{
+	if t.poll!=nil && t.poll.matchesURL(req){return t.poll.permits(req)}
 	if t.permits(req){return true}
 	u:=req.URL
 	if u==nil || u.Scheme!="https" || u.User!=nil || u.Port()!="" || u.Fragment!="" || u.RawPath!="" || !validLifecycleQuery(u) || !strings.HasSuffix(strings.ToLower(u.Hostname()),".actions.githubusercontent.com") || t.ownedID<=0{return false}
@@ -72,6 +78,10 @@ type sessionHandle interface {
 }
 
 func exerciseSession(ctx context.Context,h sessionHandle,owner,name string,id int,authorize func(uuid.UUID),e *sessionEvidence)error{
+	return exerciseSessionWithHook(ctx,h,owner,name,id,authorize,e,nil)
+}
+
+func exerciseSessionWithHook(ctx context.Context,h sessionHandle,owner,name string,id int,authorize func(uuid.UUID),e *sessionEvidence,beforeClose func(context.Context,scaleset.RunnerScaleSetSession)error)error{
 	if h==nil{return errors.New("session response missing; retain set")}
 	s:=h.Session()
 	if s.SessionID==uuid.Nil || s.OwnerName!=owner || !matchesSet(s.RunnerScaleSet,name,id) {
@@ -84,12 +94,19 @@ func exerciseSession(ctx context.Context,h sessionHandle,owner,name string,id in
 	}
 	e.SessionEmpty=true
 	authorize(s.SessionID)
+	if beforeClose!=nil {
+		if err:=beforeClose(ctx,s);err!=nil{return err}
+	}
 	if err:=h.Close(ctx);err!=nil{return errors.New("session close unknown; retain set for review")}
 	e.SessionClosed=true
 	return nil
 }
 
 func runLocalSession(ctx context.Context,appID,key string)error{
+	return runLocalSessionMode(ctx,appID,key,false)
+}
+
+func runLocalSessionMode(ctx context.Context,appID,key string,poll bool)error{
 	var nonce [12]byte
 	if _,err:=rand.Read(nonce[:]);err!=nil{return errors.New("cannot generate unique name")}
 	name:="ci-fleet-p00-empty-"+hex.EncodeToString(nonce[:])
@@ -109,13 +126,18 @@ func runLocalSession(ctx context.Context,appID,key string)error{
 		prior,err:=inspectListed(previousUnknownSet,sets)
 		if err!=nil || prior.Found {stepErr=errors.New("prior ambiguous set not confirmed absent; no new resources");return stepErr}
 		out.PriorAbsent=true
+		if poll && len(sets)!=0 {stepErr=errors.New("poll probe requires an empty sandbox scale-set list; no new resources");return stepErr}
 		out.Lifecycle,stepErr=exerciseLifecycleWithHook(ctx,c,name,gate.setID,func(ctx context.Context)error{
 			_,err:=poc.CheckSandbox(ctx,poc.AppSandboxName,token)
 			return err
 		},func(ctx context.Context,id int)error{
 			session,err:=c.MessageSessionClient(ctx,id,owner)
 			if err!=nil{return errors.New("session create outcome unknown; retain set for review")}
-			return exerciseSession(ctx,session,owner,name,id,gate.authorizeSession,&out)
+			if !poll{return exerciseSession(ctx,session,owner,name,id,gate.authorizeSession,&out)}
+			return exerciseSessionWithHook(ctx,session,owner,name,id,gate.authorizeSession,&out,func(ctx context.Context,s scaleset.RunnerScaleSetSession)error{
+				if err:=gate.authorizePoll(s);err!=nil{return err}
+				return exerciseZeroPoll(ctx,session,&out)
+			})
 		})
 		return stepErr
 	})
