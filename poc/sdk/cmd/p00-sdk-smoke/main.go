@@ -74,6 +74,7 @@ func main(){
 	group:=flag.Int("runner-group-id",-1,"verified repository runner group ID")
 	exchange:=flag.Bool("allow-token-exchange",false,"allow SDK credential exchange POSTs, no resource writes")
 	inspect:=flag.String("inspect-set","","read-only exact name lookup of a P00 empty set")
+	jit:=flag.Bool("allow-unstarted-jit-lifecycle",false,"generate and remove one unstarted sandbox JIT runner; no jobs")
 	poll:=flag.Bool("allow-zero-capacity-poll",false,"create an empty sandbox session, perform one zero-capacity poll, then close and clean up")
 	session:=flag.Bool("allow-empty-session-lifecycle",false,"create and close one session on a new empty sandbox set; no polling or jobs")
 	lifecycle:=flag.Bool("allow-empty-set-lifecycle",false,"create and remove one new empty sandbox scale set; no runners or jobs")
@@ -81,15 +82,23 @@ func main(){
 	key:=flag.String("private-key","","local PEM path (local App mode)")
 	flag.Parse()
 	timeout:=time.Minute
-	if *poll{timeout=4*time.Minute}
+	if *poll || *jit{timeout=4*time.Minute}
 	ctx,cancel:=context.WithTimeout(context.Background(),timeout)
 	defer cancel()
 	if *inspect!="" {
-		if *lifecycle || *session || *poll || *repo!=poc.AppSandboxName || *group!=1 || *appID=="" || *key=="" || !*exchange {
+		if *lifecycle || *session || *poll || *jit || *repo!=poc.AppSandboxName || *group!=1 || *appID=="" || *key=="" || !*exchange {
 			fmt.Fprintln(os.Stderr,"P00 inspect: sandbox App mode and exchange approval required; lifecycle must be disabled")
 			os.Exit(1)
 		}
 		if err:=runLocalInspect(ctx,*appID,*key,*inspect);err!=nil{fmt.Fprintln(os.Stderr,"P00 inspect:",err);os.Exit(1)}
+		return
+	}
+	if *jit {
+		if *poll || *session || *lifecycle || *repo!=poc.AppSandboxName || *group!=1 || *appID=="" || *key=="" || !*exchange {
+			fmt.Fprintln(os.Stderr,"P00 JIT: sandbox App mode and explicit approval required; other modes disabled")
+			os.Exit(1)
+		}
+		if err:=runLocalJIT(ctx,*appID,*key);err!=nil{fmt.Fprintln(os.Stderr,"P00 JIT:",err);os.Exit(1)}
 		return
 	}
 	if *poll {
