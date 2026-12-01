@@ -66,3 +66,6 @@ p00-native-idle 已正確安裝至既有 stage（cifleet:staff、0700），不�
 
 ## sudo 政策前置檢查（操作者回報，2026-12-01）
 管理者 sudo -l 顯示一般 env_reset/env_keep/lecture_file/!log_allowed 及 (ALL) ALL，未顯示 log_input/log_stdin/log_ttyin 或 LOG_INPUT。與先前 sudo -V 結果合併，未見啟用 sudo 輸入記錄的證據；!log_allowed 只涉及允許命令事件日誌，不等同關閉所有 I/O logging。不是對所有 include、特定命令或第三方監控的完整稽核。不修改 sudo 設定。可在使用者明確確認 sandbox 獨占、無其他 Runner/workflow/工作且無其他輸入記錄機制時執行一次 idle live probe。既有 helper 不必重裝，先 git pull --ff-only、在 poc/sdk 執行 sudo -v 與已提供的 -allow-idle-native-jit 絕對路徑模式，管理程式不得以 root 執行。SDK 自動準備新目錄；不單獨 prepare。失敗時保留證據，不重試、不貼私鑰、JIT、認證檔或 _diag。真實上線與安全回收仍待驗收；ARM64 後續通知。
+
+## 首次真實 Idle JIT：Online 成功，停止未確認（2026-12-01）
+Set ID 5、ci-fleet-p00-empty-867d5ad0bc70e685bf1efb1e；Runner ID 3、fleet-p00-jit-867d5ad0bc70e685bf1efb1e。操作者回報 native helper stop not confirmed; retain resources，exit 1。依 ca0be4c 程式，此錯誤在 REST 已核對 exact ID/name online、busy=false 並關閉 stdin 後 cmd.Wait 回傳錯誤才會發生，故已取得真實上線證據；程序退出、offline、清理未證實，未走刪除路徑。Sandbox runs=0，connector 無法取得 runner REST。不得重跑或刪除資源/目錄。先查 cifleet PID/PPID/comm（不輸出 argv/env）、原 -inspect-set 唯讀 exact name、Runner UI 狀態；若需診斷只回報 _diag 固定非秘密 marker 是否存在，不貼原始日誌或認證檔。可能涉及 sudo PTY EOF 傳遞、SIGTERM、逾時或非零退出；目前 stderr 被丟棄且 Wait 錯誤合併，無法確診，需補明確 stop protocol 與安全分類測試。先保存 /Users/cifleet/p00-runner.upu5uycy/idle-runner，確認本機停止及遠端 identity/nonbusy 後才評估本次精確 ID 回收。ARM64 後續驗收。
