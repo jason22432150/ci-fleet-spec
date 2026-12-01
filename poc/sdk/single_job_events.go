@@ -61,8 +61,8 @@ type jobEventCheckpoint struct{
  Started bool `json:"started"`
  Completed bool `json:"completed"`
 }
-// This is a persistence boundary, not yet a durable journal implementation.
-// Caller must fsync the checkpoint (including ownership) before returning nil.
+// The Unix P00 journal implements this disk persistence boundary. Offline
+// fixtures may use synthetic callbacks; live use requires the durable saver.
 // A checkpoint means processed, NOT acknowledged; ambiguous ack never replayed.
 type saveJobCheckpoint func(context.Context,jobEventCheckpoint)error
 

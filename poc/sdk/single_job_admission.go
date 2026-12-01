@@ -44,6 +44,12 @@ func(t *singleJobTransport)matchesSession(s scaleset.RunnerScaleSetSession)bool{
 // job-capable supervisor is integrated this must not be invoked live.
 // Any failure after polling quarantines the attempt, never retries it.
 func acquireSingleJob(ctx context.Context,p *singleJobProbe,g *singleJobTransport,h singleJobSession,read jobProvenanceReader,sha string,reserved bool)error{
+ return acquireSingleJobWithHooks(ctx,p,g,h,read,sha,reserved,nil,nil)
+}
+
+// Offline tests use the unjournaled wrapper; the disk-backed P00 path
+// uses hooks before POST and after the transport-confirmed response.
+func acquireSingleJobWithHooks(ctx context.Context,p *singleJobProbe,g *singleJobTransport,h singleJobSession,read jobProvenanceReader,sha string,reserved bool,before func(*scaleset.RunnerScaleSetMessage)error,after func()error)error{
  if p==nil || p.quarantined || p.attempted || g==nil || h==nil || read==nil || !reserved ||
   !jobSHA.MatchString(sha) || p.label!=g.label {
   return errors.New("single-job admission prerequisites missing")
@@ -60,6 +66,8 @@ func acquireSingleJob(ctx context.Context,p *singleJobProbe,g *singleJobTranspor
  e,ok:=checkedJobEvidence(p,sha,second)
  if !ok || !g.matchesSession(h.Session()){return p.fail()}
  if err:=g.authorize(p,msg,reserved,sha,e,second.Workflow);err!=nil{return p.fail()}
+ if before!=nil && before(msg)!=nil{return p.fail()}
  if err:=p.acquire(ctx,h,reserved,msg);err!=nil || !g.acquisitionConfirmed(p){return p.fail()}
+ if after!=nil && after()!=nil{return p.fail()}
  return nil
 }

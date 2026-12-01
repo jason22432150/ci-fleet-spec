@@ -139,3 +139,6 @@ CI #33 三平台 success，核對 Ubuntu 142658575176、macOS 142658575435、Win
 
 ## CI #35 與 SDK phase handoff（2026-12-01）
 CI #35 三平台 13 SDK bootstrap cases（含 401/unknown/missing/count）、wire/statistics、admission/events/ACK/REST/idle/recovery 與 modules verified，#34 cancelled。原 SDK Session transport 單向切換 admission→event gate，核對 transport-confirmed acquisition/run/label/job/request/message/session，不重建 Session、不重認領、不允許第二次切換。後續 SDK poll 使用 authenticated wire，七項統計必須存在。六個實際 SDK+fake HTTP 案例（成功、錯 Session、checkpoint 失敗、ACK 歧義、未知事件、缺統計）。尚未實作 fsync ownership journal、job supervisor、真實 terminal REST/cleanup；callback 模擬、未派送或認領真實工作，ARM64 延後。CI 待通過。
+
+## CI #36 與單機持久 Journal（2026-12-01）
+CI #36 三平台六個 SDK phase handoff cases 與回歸/modules verified 通過。新增 Darwin/Linux 私人 controller root、固定 exclusive active-slot directory、parent fsync、append-only exclusive 0600 JSON record、file/directory fsync。保存固定 repo/set/run/label/commit，POST 前 acquire_intent、transport proof 後 acquired、DELETE ACK 前 ack_intent（exact cursor/runner、monotonic event flags）。不存 secrets/URL/JIT、不覆寫、不重開續跑、不刪除；失敗保留 reservation。真實暫存磁碟＋fake transport 測試。P00 暫限 Unix journal，Windows portable tests 維持；目前 reservation 在 set/run 已存在後，尚未涵蓋 create/dispatch 前、controller root 實機隔離、斷電復原、ACK confirmation、native job supervisor、live terminal REST/cleanup。未派送或認領真實工作，CI 待驗證，ARM64 延後。
