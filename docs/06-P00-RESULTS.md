@@ -94,3 +94,6 @@ Commit b85680ce8561d0e0573eef8c430f5539cf2a5603; run https://github.com/jason224
 
 ## Operator SDK attempt — blocked at installation token exchange
 Operator reported local CLI reached "installation token exchange rejected", before any SDK registration token or Scale Set call. Existing live read-only evidence remains valid. Actual HTTP status was not recorded; missing approval of Administration write is a hypothesis, not confirmed. Added installed-permission precheck and numeric HTTP-only rejection diagnostics with mock tests (CI pending). No permission expansion or remote mutations performed by the agent.
+
+## CI #11 — verified
+Commit 09fa804255eaf9c5d2fd44ae6555dcb54aadbc01; run https://github.com/jason22432150/ci-fleet-spec/actions/runs/46595399280. Linux 142463132546, macOS 142463132882, Windows 142463132962 all succeeded. All three logs show PASS for TestAppScopeExchange/write_not_approved, TestAppScopeExchange/write_unknown and TestAppExchangeRejectionStatus, plus module verification. Operator repeated the old generic error without an HTTP status, suggesting local checkout predates the diagnostic patch; exact live failure remains unknown. Update checkout and verify diagnostic source before retrying. No sandbox changes or live resource creation.
