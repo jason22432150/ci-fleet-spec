@@ -1,0 +1,18 @@
+# P00 Native Runner 前置驗證
+
+固定官方 actions/runner v2.338.2（2026-12-01 核對 releases/latest 與 tag v2.338.2 的資產 digest、size 和 release notes；最新 release 不保證已向該 repository rollout）。來源：https://github.com/actions/runner/releases/tag/v2.338.2 。不散布上游二進位，不安裝全域服務。
+
+## 無憑證預檢
+
+在 ci-fleet-spec 根目錄執行 `go run ./cmd/p00-native-preflight -describe` 取得目前 Go process 的 OS/arch、官方 URL、版本、SHA-256 與長度。支援 macOS arm64（首批驗收）、macOS x64（額外診斷，不替代 ARM64 gate）、Linux x64、Windows x64。此處不判斷 Rosetta、實體 CPU、SDK、OS 最低版本或 rollout，不能把 Go process architecture 當作完整主機驗收。
+
+從輸出指定的官方 URL 下載 archive 至新的私人目錄（勿放入 repo），再執行 `go run ./cmd/p00-native-preflight -archive /absolute/path/to/archive`。Windows PowerShell 使用自己的絕對路徑。程式只讀檔、核對長度與 SHA-256，不解壓、不執行、不連 GitHub、不使用 PEM、不安裝 service、不建立資源。archive_verified=true 僅代表當次內容校驗；不能保證日後使用的檔案不被替換。解壓前應重新驗證並使用受控私人 staging 目錄。
+
+## 下一階段實機 gate（尚未完成）
+
+1. 首批 macOS ARM64：獨立非 admin/non-root Runner OS 帳號與新目錄。Intel Mac 可先做 x64 診斷，不能取代 ARM64 驗收。核對 uname、Rosetta 與 Xcode/工具鏈（若需編譯）。管理者確認 Runner 帳號不能讀取管理者 PEM、SSH、keychain、管理 socket。不可將私鑰交給 Runner 帳號或放入工作目錄。
+2. 受控官方 archive staging、校驗、解壓到本次唯一目錄。Runner 只執行受信任的私人 sandbox 工作；禁止 public repo、外部 PR、任意 checkout 或部署。Native 不是 VM 隔離。
+3. 官方 v2.338.2 Runner.Listener CommandSettings.cs 接收 ACTIONS_RUNNER_INPUT_ 前綴並移除環境變數，JitConfig 是 secret argument；後續以最小環境和短效本地 handoff 傳送 ACTIONS_RUNNER_INPUT_JITCONFIG，避免出現在 shell command/argv/sudo log。仍需驗證 env 可見性、診斷日誌、程序樹與 OS ACL，不能宣稱記憶體清零或同權限惡意程式隔離。參考 https://github.com/actions/runner/blob/v2.338.2/src/Runner.Listener/CommandSettings.cs 及 src/Runner.Common/Constants.cs。官方 run.sh 會進行 restart/exit 處理，PoC 尚未決定 listener 啟動及停止包裝，先測真實 exit 語義，不把 wrapper exit 0 當 job 成功。
+4. 先做未派送工作時的啟動、online 觀測、停止、確認程序結束及 offline/nonbusy 清理，再啟用一個固定、無 secrets/checkout/部署的 manual fixture。明確批准 workflow 啟用與 dispatch；真實 job acquisition、ack、ephemeral process exit、GitHub job result 和 0→1→0 各自驗證。異常保留已知名稱/ID，不重試未知 mutation 或刪除 busy 資源。
+
+本階段不啟動本地 Runner 或修改 sandbox workflow，也不請求新 App 權限。後續真正啟動須通過實機帳號與憑證隔離 gate。
