@@ -122,11 +122,102 @@ func child(dir string)error{
  }
  return errors.New("synthetic release deadline expired")
 }
+// Publish only a complete fixture frame. The child must never observe a
+// partially written release. Link is atomic and refuses an existing target;
+// keep the pending file as evidence, including on failure.
+func publishRelease(dir,frame string)error{
+ if !privateDir(dir) || filepath.Base(dir)!=probeDir ||
+  (frame!=releaseFrame && frame!="P00_INVALID_RELEASE_V1\n"){return errors.New("invalid synthetic release request")}
+ pending:=filepath.Join(dir,"release.pending")
+ f,err:=os.OpenFile(pending,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600)
+ if err!=nil{return errors.New("release reservation unavailable")}
+ n,err:=io.WriteString(f,frame)
+ if err==nil && n!=len(frame){err=io.ErrShortWrite}
+ if err==nil{err=f.Sync()}
+ closeErr:=f.Close()
+ if err!=nil || closeErr!=nil{return errors.New("release write failed")}
+ if os.Link(pending,filepath.Join(dir,"release"))!=nil || syncDir(dir)!=nil{return errors.New("release publication failed")}
+ return nil
+}
+
+// Read only bounded fixed-schema synthetic evidence from the owned private
+// directory. A result is not an authorization to remove a Runner.
+func readProbeEvidence(dir,name string,v any)error{
+ if !privateDir(dir){return errors.New("private evidence directory required")}
+ path:=filepath.Join(dir,name)
+ deadline:=time.Now().Add(10*time.Second)
+ for time.Now().Before(deadline){
+  info,err:=os.Lstat(path)
+  if err==nil{
+   st,ok:=info.Sys().(*syscall.Stat_t)
+   if !ok || int(st.Uid)!=os.Geteuid() || !info.Mode().IsRegular() ||
+    info.Mode().Perm()!=0600 || info.Size()>1024{return errors.New("invalid evidence metadata")}
+   file,err:=os.Open(path)
+   if err!=nil{return errors.New("evidence open failed")}
+   opened,err:=file.Stat()
+   if err!=nil || !os.SameFile(info,opened){_ = file.Close();return errors.New("evidence identity changed")}
+   raw,err:=io.ReadAll(io.LimitReader(file,1025))
+   _=file.Close()
+   if err!=nil || len(raw)>1024{return errors.New("evidence read failed")}
+   if json.Valid(raw){
+    dec:=json.NewDecoder(bytes.NewReader(raw));dec.DisallowUnknownFields()
+    if dec.Decode(v)!=nil{return errors.New("invalid evidence schema")}
+    return nil
+   }
+  }else if !os.IsNotExist(err){return errors.New("evidence unavailable")}
+  time.Sleep(25*time.Millisecond)
+ }
+ return errors.New("synthetic evidence deadline; retain probe")
+}
+
+type verifiedProbe struct{
+ ManagerExited bool `json:"manager_exited"`
+ ChildReadyAfterManagerExit bool `json:"child_ready_after_manager_exit"`
+ DuplicateLaunchDenied bool `json:"duplicate_launch_denied"`
+ LiveJIT bool `json:"live_jit"`
+ Result result `json:"result"`
+}
+
+// Local one-command synthetic acceptance. This wrapper is not the manager;
+// it waits for the separately spawned manager to exit before releasing the
+// child. The supervisor has no dependency on wrapper stdin or cancellation.
+// All evidence is from this fresh one-shot directory.
+func verifyProbe(exe,root string)(verifiedProbe,error){
+ var v verifiedProbe
+ if !privateDir(root){return v,errors.New("private canonical probe root required")}
+ cmd:=syntheticCommand(exe,"-start-probe",root)
+ if cmd.Run()!=nil{return v,errors.New("synthetic manager failed; retain probe")}
+ v.ManagerExited=true
+ dir:=filepath.Join(root,probeDir)
+ var launch,started,ready map[string]bool
+ if readProbeEvidence(dir,"launch-intent.json",&launch)!=nil ||
+  len(launch)!=2 || !launch["synthetic"] || launch["live_jit"] ||
+  readProbeEvidence(dir,"supervisor-started.json",&started)!=nil ||
+  len(started)!=1 || !started["isolated_group"] ||
+  readProbeEvidence(dir,"child-ready.json",&ready)!=nil ||
+  len(ready)!=1 || !ready["ready"]{return v,errors.New("synthetic readiness not confirmed")}
+ if _,err:=os.Lstat(filepath.Join(dir,"result.json"));!os.IsNotExist(err){return v,errors.New("child already exited or unknown")}
+ v.ChildReadyAfterManagerExit=true
+ // An already existing exclusive reservation must refuse a second manager.
+ if syntheticCommand(exe,"-start-probe",root).Run()==nil{return v,errors.New("duplicate synthetic launch accepted")}
+ v.DuplicateLaunchDenied=true
+ if publishRelease(dir,releaseFrame)!=nil{return v,errors.New("synthetic release failed")}
+ if readProbeEvidence(dir,"result.json",&v.Result)!=nil ||
+  v.Result.Protocol!="synthetic-job-v1" || v.Result.LiveJIT || !v.Result.IsolatedSession ||
+  !v.Result.Process.Started || !v.Result.Process.Exited || !v.Result.Process.ExitZero {
+  return v,errors.New("synthetic natural exit not confirmed; retain probe")
+ }
+ return v,nil
+}
+
 func run()error{
  if len(os.Args)!=3{return errors.New("select one fixed synthetic probe mode and private directory")}
  exe,err:=trustedExecutable();if err!=nil{return err}
  switch os.Args[1]{
  case "-start-probe":return start(exe,os.Args[2])
+ case "-verify-probe":
+  v,err:=verifyProbe(exe,os.Args[2]);if err!=nil{return err}
+  return json.NewEncoder(os.Stdout).Encode(v)
  case "-supervise-probe":return supervisor(exe,os.Args[2])
  case "-child-probe":return child(os.Args[2])
  default:return errors.New("unsupported probe mode; live JIT is disabled")

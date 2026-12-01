@@ -50,12 +50,23 @@ func TestDetachedSyntheticSupervisor(t *testing.T){
   waitProbeFile(t,filepath.Join(dir,"child-ready.json"))
   if _,err:=os.Stat(filepath.Join(dir,"result.json"));!os.IsNotExist(err){t.Fatal("child exited before release")}
   if err:=exec.Command(exe,"-start-probe",root).Run();err==nil{t.Fatal("duplicate launch allowed")}
-  if err:=os.WriteFile(filepath.Join(dir,"release"),[]byte(tc.release),0600);err!=nil{t.Fatal(err)}
+  if err:=publishRelease(dir,tc.release);err!=nil{t.Fatal(err)}
+  if err:=publishRelease(dir,tc.release);err==nil{t.Fatal("release replay accepted")}
   raw:=waitProbeFile(t,filepath.Join(dir,"result.json"))
   var e result
   if json.Unmarshal(raw,&e)!=nil || e.Protocol!="synthetic-job-v1" || e.LiveJIT || !e.IsolatedSession ||
    !e.Process.Started || !e.Process.Exited || e.Process.ExitZero!=tc.want{t.Fatalf("wrong synthetic outcome: %+v",e)}
  })}
+ t.Run("one command verification",func(t *testing.T){
+  root:=tempPrivate(t)
+  raw,err:=exec.Command(exe,"-verify-probe",root).Output()
+  if err!=nil{t.Fatal(err)}
+  var v verifiedProbe
+  if json.Unmarshal(raw,&v)!=nil || !v.ManagerExited || !v.ChildReadyAfterManagerExit ||
+   !v.DuplicateLaunchDenied || v.LiveJIT || v.Result.LiveJIT || !v.Result.IsolatedSession ||
+   !v.Result.Process.Started || !v.Result.Process.Exited || !v.Result.Process.ExitZero{t.Fatal("unexpected verification")}
+  if err:=exec.Command(exe,"-verify-probe",root).Run();err==nil{t.Fatal("verification replay")}
+ })
  root:=tempPrivate(t)
  if err:=os.Chmod(root,0755);err!=nil{t.Fatal(err)}
  if err:=exec.Command(exe,"-start-probe",root).Run();err==nil{t.Fatal("nonprivate root accepted")}
