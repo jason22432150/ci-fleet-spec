@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"log/slog"
 	"os"
 	"strings"
 	"time"
@@ -61,7 +62,7 @@ func run(ctx context.Context, repo, token string, group int, exchange bool)(evid
 	client,err:=scaleset.NewClientWithPersonalAccessToken(scaleset.NewClientWithPersonalAccessTokenConfig{
 		GitHubConfigURL:"https://github.com/"+repo,
 		PersonalAccessToken:token,
-	},scaleset.WithHTTPClient(h),scaleset.WithRetry(scaleset.RetryConfig{}))
+	},scaleset.WithHTTPClient(h),scaleset.WithRetry(scaleset.RetryConfig{}),scaleset.WithLogger(slog.New(slog.DiscardHandler)))
 	if err!=nil{return out,errors.New("SDK client setup failed")}
 	_,err=client.ListRunnerScaleSets(ctx,group)
 	if err!=nil{return out,errors.New("SDK scale-set read failed; check scope, runner group, token permissions and approved service endpoint")}
@@ -71,11 +72,28 @@ func run(ctx context.Context, repo, token string, group int, exchange bool)(evid
 func main(){
 	repo:=flag.String("repo","","explicitly authorized private owner/repository")
 	group:=flag.Int("runner-group-id",-1,"verified repository runner group ID")
-	exchange:=flag.Bool("allow-token-exchange",false,"allow the two SDK credential exchange POSTs, no resource writes")
+	exchange:=flag.Bool("allow-token-exchange",false,"allow SDK credential exchange POSTs, no resource writes")
+	appID:=flag.String("app-id","","GitHub App ID or Client ID (local PEM mode)")
+	key:=flag.String("private-key","","local PEM path (local App mode)")
 	flag.Parse()
 	ctx,cancel:=context.WithTimeout(context.Background(),time.Minute)
 	defer cancel()
-	out,err:=run(ctx,*repo,os.Getenv("CI_FLEET_INSTALLATION_TOKEN"),*group,*exchange)
+	var out evidence
+	var err error
+	if *appID!="" || *key!="" {
+		// Only the explicitly designated repository may use local App mode.
+		if *repo!=poc.AppSandboxName || *group!=1 || *appID=="" || *key=="" || !*exchange {
+			fmt.Fprintln(os.Stderr,"P00 SDK smoke: App mode requires authorized sandbox, default group 1 and explicit exchange approval")
+			os.Exit(1)
+		}
+		_,err=poc.WithSandboxAppWriteToken(ctx,*appID,*key,*exchange,func(token string)error{
+			var probeErr error
+			out,probeErr=run(ctx,*repo,token,*group,*exchange)
+			return probeErr
+		})
+	} else {
+		out,err=run(ctx,*repo,os.Getenv("CI_FLEET_INSTALLATION_TOKEN"),*group,*exchange)
+	}
 	if err!=nil{fmt.Fprintln(os.Stderr,"P00 SDK smoke:",err);os.Exit(1)}
 	if json.NewEncoder(os.Stdout).Encode(out)!=nil{os.Exit(1)}
 }

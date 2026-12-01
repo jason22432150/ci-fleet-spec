@@ -30,6 +30,17 @@ var appIdentifier = regexp.MustCompile(`^[A-Za-z0-9_]{1,100}$`)
 // CheckSandboxApp creates a short-lived metadata/admin-read installation token
 // in memory and verifies the scope. It never prints or returns credentials.
 func CheckSandboxApp(ctx context.Context, appID, keyPath string) (SandboxEvidence, error) {
+	return withSandboxAppToken(ctx,appID,keyPath,"read",nil)
+}
+
+// WithSandboxAppWriteToken is for the explicitly approved P00 SDK exchange only.
+// The callback receives a short-lived token in process memory, never stdout.
+func WithSandboxAppWriteToken(ctx context.Context, appID, keyPath string, approved bool, consume func(string) error) (SandboxEvidence,error) {
+	if !approved || consume==nil {return SandboxEvidence{},errors.New("explicit SDK exchange approval required")}
+	return withSandboxAppToken(ctx,appID,keyPath,"write",consume)
+}
+
+func withSandboxAppToken(ctx context.Context, appID, keyPath, permission string, consume func(string)error) (SandboxEvidence,error) {
 	if !appIdentifier.MatchString(appID) || keyPath == "" {
 		return SandboxEvidence{}, errors.New("app ID and local PEM key path required")
 	}
@@ -46,7 +57,7 @@ func CheckSandboxApp(ctx context.Context, appID, keyPath string) (SandboxEvidenc
 	clear(data)
 	if err != nil {return SandboxEvidence{},err}
 	client := &http.Client{Timeout:15*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
-	return checkAppScope(ctx,client,"https://api.github.com",jwt,time.Now())
+	return checkAppScopeWithPermission(ctx,client,"https://api.github.com",jwt,time.Now(),permission,consume)
 }
 
 func signAppJWT(appID string, data []byte, now time.Time)(string,error){
@@ -75,6 +86,11 @@ func signAppJWT(appID string, data []byte, now time.Time)(string,error){
 }
 
 func checkAppScope(ctx context.Context,client *http.Client,base,jwt string,now time.Time)(SandboxEvidence,error){
+	return checkAppScopeWithPermission(ctx,client,base,jwt,now,"read",nil)
+}
+
+func checkAppScopeWithPermission(ctx context.Context,client *http.Client,base,jwt string,now time.Time,permission string,consume func(string)error)(SandboxEvidence,error){
+	if permission!="read" && permission!="write" {return SandboxEvidence{},errors.New("invalid token permission")}
 	var install struct{
 		ID int64 `json:"id"`
 		Selection string `json:"repository_selection"`
@@ -88,7 +104,7 @@ func checkAppScope(ctx context.Context,client *http.Client,base,jwt string,now t
 	body,err:=json.Marshal(struct{
 		Repositories []int64 `json:"repository_ids"`
 		Permissions map[string]string `json:"permissions"`
-	}{[]int64{appSandboxID},map[string]string{"administration":"read"}})
+	}{[]int64{appSandboxID},map[string]string{"administration":permission}})
 	if err!=nil{return SandboxEvidence{},errors.New("cannot build token request")}
 	req,err:=http.NewRequestWithContext(ctx,http.MethodPost,fmt.Sprintf("%s/app/installations/%d/access_tokens",base,install.ID),bytes.NewReader(body))
 	if err!=nil{return SandboxEvidence{},errors.New("cannot build token request")}
@@ -108,17 +124,20 @@ func checkAppScope(ctx context.Context,client *http.Client,base,jwt string,now t
 	raw,err:=io.ReadAll(io.LimitReader(resp.Body,(1<<20)+1))
 	if err!=nil || len(raw)>1<<20 || json.Unmarshal(raw,&token)!=nil ||
 		token.Value=="" || !token.Expires.After(now) || token.Expires.After(now.Add(65*time.Minute)) ||
-		token.Permissions["administration"]!="read" {
+		token.Permissions["administration"]!=permission {
 		return SandboxEvidence{},errors.New("invalid installation token response")
 	}
 	for key,value:=range token.Permissions{
-		if (key!="administration" && key!="metadata") || value!="read" {return SandboxEvidence{},errors.New("unexpected token permission")}
+		if (key=="administration" && value!=permission) || (key=="metadata" && value!="read") || (key!="administration" && key!="metadata") {return SandboxEvidence{},errors.New("unexpected token permission")}
 	}
 	scope,err:=checkSandbox(ctx,client,base,AppSandboxName,token.Value)
 	if err!=nil{return SandboxEvidence{},err}
 	var metadata repository
 	if err:=sandboxGET(ctx,client,base,token.Value,"/repos/"+AppSandboxName,&metadata);err!=nil || metadata.ID!=appSandboxID || !eligible(metadata) || !strings.EqualFold(metadata.FullName,AppSandboxName){
 		return SandboxEvidence{},errors.New("sandbox identity changed")
+	}
+	if consume!=nil {
+		if err:=consume(token.Value);err!=nil{return scope,errors.New("scoped SDK probe failed")}
 	}
 	return scope,nil
 }

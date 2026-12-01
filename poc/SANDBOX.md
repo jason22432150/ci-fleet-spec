@@ -42,3 +42,14 @@ CI #7 三平台離線測試已通過（https://github.com/jason22432150/ci-fleet
 APP_ID 為 GitHub App General 顯示的 App ID 或 Client ID；-private-key 只傳檔案路徑，不傳私鑰內容。程式簽署短效 JWT、發出指定 repo 的 installation 查詢並換取短效且限 scope/唯讀權限的 token，隨後驗證 repo 身分，只輸出三個布林值。不輸出 token 或 PEM。成功不表示具備 Runner 註冊或 Scale Set 權限。CI #9 已通過，可在本機執行唯讀範圍預檢；尚未完成 live 驗證。官方文件：https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app
 
 CI #9 實際三平台 logs 已確認 JWT 簽章及 token scope 模擬測試通過：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46589754606 。成功時僅回報 single_repository、private_non_fork、metadata_matches 三個布林值；失敗只回報固定錯誤訊息。不得回傳私鑰或 token。此階段不需要 Administration write，也不啟用 workflow。
+
+## 2026-12-01 — 真實 App scope 預檢成功（操作者回報）
+已取得三個 true，唯讀 token scope 預檢通過。仍未驗證 Scale Set API。
+
+### 下一步：SDK 查詢（新 CLI 待 CI）
+官方 registration-token API 需要 Administration write，僅對此專用 App、僅 sandbox 修改 Administration 為 Read and write，若 GitHub 要求核准新增權限則確認安裝範圍後核准。保留 Metadata read，其他權限不變。此權限變更需使用者親自確認。原唯讀 CLI 仍只申請 read token。新版 SDK CLI 使用同一 PEM 在程序內簽署 JWT 並申請只限指定 sandbox 的 administration write token，不輸出憑證、不建立或刪除 runner；兩次 SDK 認證交換須明確 opt-in。預設 runner group ID 1 依 v0.5.0 官方範例，仍需實際驗證。CI 通過後才執行：
+
+`cd poc/sdk`
+`go run -mod=readonly ./cmd/p00-sdk-smoke -repo jason22432150/ci-fleet-sandbox -runner-group-id 1 -app-id 6003992 -private-key /path/to/local.pem -allow-token-exchange`
+
+成功回報 scope 與 scale_set_list_read 布林值即可。失敗停止，不換更大權限 PAT、不開放所有 repo、不啟用 workflow。不需要把 token 放入環境變數。該命令只支援已授權的 sandbox；未通過 live list 前不建立 Scale Set。 

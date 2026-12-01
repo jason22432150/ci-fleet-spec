@@ -38,10 +38,12 @@ func TestAppJWTSignature(t *testing.T){
 }
 func TestAppScopeExchange(t *testing.T){
 	now:=time.Now()
-	for _,tc:=range []struct{name,selection,permission string;want bool;posts int}{
-		{"scoped","selected","read",true,1},
-		{"all repos","all","read",false,0},
-		{"overprivileged","selected","write",false,1},
+	for _,tc:=range []struct{name,selection,permission,requested string;want bool;posts int}{
+		{"scoped","selected","read","read",true,1},
+		{"all repos","all","read","read",false,0},
+		{"overprivileged","selected","write","read",false,1},
+		{"write exchange","selected","write","write",true,1},
+		{"write downgraded","selected","read","write",false,1},
 	}{
 		t.Run(tc.name,func(t *testing.T){
 			posts:=0
@@ -55,7 +57,7 @@ func TestAppScopeExchange(t *testing.T){
 					posts++
 					if r.Method!="POST" || r.Header.Get("Authorization")!="Bearer fake-jwt"{t.Error("wrong exchange request")}
 					var request struct{IDs []int64 `json:"repository_ids"`;Permissions map[string]string `json:"permissions"`}
-					if json.NewDecoder(r.Body).Decode(&request)!=nil || len(request.IDs)!=1 || request.IDs[0]!=appSandboxID || len(request.Permissions)!=1 || request.Permissions["administration"]!="read"{t.Error("unsafe token request")}
+					if json.NewDecoder(r.Body).Decode(&request)!=nil || len(request.IDs)!=1 || request.IDs[0]!=appSandboxID || len(request.Permissions)!=1 || request.Permissions["administration"]!=tc.requested{t.Error("unsafe token request")}
 					w.WriteHeader(201)
 					json.NewEncoder(w).Encode(map[string]any{"token":"fake-installation-token","expires_at":now.Add(time.Hour),"permissions":map[string]string{"administration":tc.permission,"metadata":"read"}})
 				case "/installation/repositories":
@@ -68,9 +70,19 @@ func TestAppScopeExchange(t *testing.T){
 				}
 			}))
 			defer server.Close()
-			e,err:=checkAppScope(context.Background(),server.Client(),server.URL,"fake-jwt",now)
+			consumed:=0
+			e,err:=checkAppScopeWithPermission(context.Background(),server.Client(),server.URL,"fake-jwt",now,tc.requested,func(token string)error{
+				consumed++
+				if token!="fake-installation-token"{t.Error("wrong callback token")}
+				return nil
+			})
+			if (consumed==1)!=tc.want{t.Fatal("unexpected token consumption")}
 			if (err==nil)!=tc.want || e.MetadataMatches!=tc.want || posts!=tc.posts{t.Fatal("unexpected exchange outcome")}
 			if err!=nil && strings.Contains(err.Error(),"fake-installation-token"){t.Fatal("secret leaked")}
 		})
 	}
+}
+
+func TestAppWriteRequiresApproval(t *testing.T){
+	if _,err:=WithSandboxAppWriteToken(context.Background(),"12345","not-a-real-key",false,func(string)error{return nil});err==nil || err.Error()!="explicit SDK exchange approval required"{t.Fatal("write exchange without approval accepted")}
 }
