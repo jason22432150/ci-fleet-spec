@@ -68,5 +68,8 @@ Optional sandbox diagnostics probe read-only runner, variables and PR endpoints 
 ## CI #6 — verified
 Commit e7f0498162b9e44652ab261cb544df2dbbe71cc1; run https://github.com/jason22432150/ci-fleet-spec/actions/runs/46552350665. macOS 142318665116, Linux 142318665326, Windows 142318665458 all concluded success. Evidence checked this round: GitHub run/job metadata. Prior report recorded permission and cleanup test success; no live API calls or actual deletion.
 
-## Scoped SDK list smoke (CI pending)
+## Scoped SDK list smoke (offline CI passed)
 Added poc/sdk/cmd/p00-sdk-smoke. Reuses the exact installation token verified by CheckSandbox and a restricted HTTP transport. The pinned SDK's list call performs two authentication POSTs, requiring explicit opt-in; no resource mutation methods are allowed. The PAT-named constructor passes the token unchanged as Bearer in v0.5.0; actual installation-token compatibility, repository runner group ID and service host remain unverified. This is a diagnostic, not full App authentication automation. Offline transport tests do not prove live authorization. Source: https://github.com/actions/scaleset/blob/v0.5.0/client.go. Next: verify CI, then request authorization for private sandbox and operator live validation as needed.
+
+## CI #7 — verified
+Commit 13bad39e56e373f34eda16fd5850d23f78f1723d; run https://github.com/jason22432150/ci-fleet-spec/actions/runs/46555626381. macOS ARM64 job 142329821941, Linux amd64 job 142329822293, Windows amd64 job 142329822352 all succeeded. Actual logs on all three show `go test -mod=readonly -race -v ./...`, PASS for TestExchangeTransport and TestSmokeRequiresExplicitExchange, and all modules verified. No live credential exchange, service discovery, or native runner was tested. GO for authorized scope preflight; live SDK compatibility and P00 acceptance remain unverified. Operator must designate a dedicated private repository and configure local credentials before live tests.

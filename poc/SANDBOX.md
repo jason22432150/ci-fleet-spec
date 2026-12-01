@@ -28,4 +28,4 @@ SDK v0.5.0 的 ListRunnerScaleSets 不是完全 GET-only：會先 POST 指定 re
 - 回報成功的布林證據或固定錯誤訊息即可；不得回傳 token 或原始 API response。使用後清除 token。
 - 後續寫入測試（建立專用 Scale Set、JIT、Session、實際 Runner、回收）尚未提供，不在本步執行；需另行驗證清理與 ownership。
 
-目前無真實 sandbox 授權或憑證，先等待本工具的跨平台 CI。
+CI #7 三平台離線測試已通過（https://github.com/jason22432150/ci-fleet-spec/actions/runs/46555626381）。目前仍無真實 sandbox 授權或憑證。下一步由操作者指定專用私人 repo，先完成兩個 GET 的 scope 預檢；只有確認 runner group ID 且明確批准短效認證交換後才執行 SDK 查詢。不得把 CI 通過視為 live API 通過。
