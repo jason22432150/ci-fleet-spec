@@ -163,3 +163,6 @@ CI #42 三平台 18 terminal REST、11 binding cases 與回歸/modules verified�
 
 ## CI #43 驗收與 Native preparation 實機關卡（2026-12-02）
 CI #43 三平台 success；macOS 142803618399、Ubuntu 142803618975 實際 logs 確認十個 handoff、三個 synthetic supervisor cases；macOS NativeJobCommandContract 通過。Windows 142803619056 portable suite；三平台 29 terminal cases、SDK bootstrap/phase、idle/recovery/modules 通過。下一步 Intel Mac fresh cifleet stage 執行 credential-free -prepare-native，僅複製 p00-runner.j6KrjCIl 已驗證 archive，保留舊目錄及新 stage，失敗不重試。僅準備驗收，非真實 job launch 或完整 containment；live CLI 仍拒絕，authenticated creation/dispatch、controller ownership/launch intent、cleanup 待完成，不派送/認領/刪除。
+
+## CI #44 與 Intel Mac Native Preparation 實機通過（2026-12-02）
+CI #44 https://github.com/jason22432150/ci-fleet-spec/actions/runs/46694296136 三平台 success，實際 logs 確認 terminal/SDK/idle/recovery/modules，適用平台 handoff/supervisor/journal 與 Darwin command contract 通過。操作者於 a2b5403ec897245f7524ba8ece97224b149aabc0 編譯，使用 uid502 cifleet 新建 /Users/cifleet/p00-job-stage.xodd2rVI，回報 {"archive_verified":true,"live_jit":false,"prepared":true}。第一次 /usr/bin/test 不存在且在建立 stage 前停止，改用 Bash builtin 後成功。固定 x64 archive 驗證、解壓、版本/digest 與準備證據保存實機通過（操作者回報）；保留新舊 stage，不重測。這不是 live launch 或完整程序樹隔離證據，尚無派送/認領/JIT/遠端清理；接續離線 authenticated ownership/launch、cleanup gate，ARM64 延後。
