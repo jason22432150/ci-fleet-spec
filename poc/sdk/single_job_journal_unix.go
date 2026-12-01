@@ -71,15 +71,53 @@ func reserveJobJournal(root string,p *singleJobProbe,g *singleJobTransport,sha s
  deny:=errors.New("job reservation unavailable; retain existing state")
  if !privateJournalDir(root) || p==nil || g==nil || p.attempted || p.quarantined ||
   p.runID<=0 || g.setID<=0 || p.label!=g.label || !jobProbeLabel.MatchString(p.label) || !jobSHA.MatchString(sha){return nil,deny}
+ return createJobSlot(root,jobJournalRecord{Version:1,RepositoryID:jobProbeRepoID,SetID:g.setID,RunID:p.runID,Label:p.label,Commit:sha,Phase:"reserved"})
+}
+
+// Shared exclusive slot for the offline pre-creation path and existing tests.
+func createJobSlot(root string,record jobJournalRecord)(*jobJournal,error){
+ deny:=errors.New("job reservation unavailable; retain existing state")
+ if !privateJournalDir(root){return nil,deny}
  dir:=filepath.Join(root,activeJobDirectory)
  if err:=os.Mkdir(dir,0700);err!=nil{return nil,deny}
- // Keep the reservation even if any subsequent write fails. A restart
- // cannot reuse it. Require parent entry persistence before any mutation.
  if !privateJournalDir(dir) || syncJournalDir(root)!=nil{return nil,deny}
- j:=&jobJournal{dir:dir,record:jobJournalRecord{Version:1,RepositoryID:jobProbeRepoID,SetID:g.setID,RunID:p.runID,Label:p.label,Commit:sha}}
- next:=j.record;next.Phase="reserved"
- if err:=j.write(next);err!=nil{return nil,err}
+ j:=&jobJournal{dir:dir,record:record}
+ if err:=j.write(record);err!=nil{return nil,err}
  return j,nil
+}
+
+// Offline pre-creation reservation. No API calls are implemented here.
+// A controller must reserve before creating a set or dispatching a run.
+func reserveBeforeCreation(root,label,sha string)(*jobJournal,error){
+ if !jobProbeLabel.MatchString(label) || !jobSHA.MatchString(sha){
+  return nil,errors.New("invalid pre-creation identity")
+ }
+ return createJobSlot(root,jobJournalRecord{Version:1,RepositoryID:jobProbeRepoID,Label:label,Commit:sha,Phase:"pre_create"})
+}
+
+// Intent is durable before an external mutation. Confirmation is a separate
+// step and must be supplied by a future authenticated API adapter.
+// No retry or resume path is exposed; unknown results retain the slot.
+func(j *jobJournal)creationStep(ctx context.Context,phase string,setID int,runID int64)error{
+ j.mu.Lock();defer j.mu.Unlock()
+ deny:=errors.New("creation journal transition denied")
+ if ctx.Err()!=nil || j.failed{return deny}
+ n:=j.record
+ switch phase{
+ case "create_intent":
+  if n.Phase!="pre_create" || setID!=0 || runID!=0{return deny}
+ case "set_created":
+  if n.Phase!="create_intent" || setID<=0 || runID!=0{return deny}
+  n.SetID=setID
+ case "dispatch_intent":
+  if n.Phase!="set_created" || setID!=n.SetID || runID!=0{return deny}
+ case "reserved":
+  if n.Phase!="dispatch_intent" || setID!=n.SetID || runID<=0{return deny}
+  n.RunID=runID
+ default:return deny
+ }
+ n.Phase=phase
+ return j.write(n)
 }
 
 // Called with j.mu held, or during initial construction. Every record is

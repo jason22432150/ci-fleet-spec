@@ -142,3 +142,6 @@ CI #35 三平台 13 SDK bootstrap cases（含 401/unknown/missing/count）、wir
 
 ## CI #36 與單機持久 Journal（2026-12-01）
 CI #36 三平台六個 SDK phase handoff cases 與回歸/modules verified 通過。新增 Darwin/Linux 私人 controller root、固定 exclusive active-slot directory、parent fsync、append-only exclusive 0600 JSON record、file/directory fsync。保存固定 repo/set/run/label/commit，POST 前 acquire_intent、transport proof 後 acquired、DELETE ACK 前 ack_intent（exact cursor/runner、monotonic event flags）。不存 secrets/URL/JIT、不覆寫、不重開續跑、不刪除；失敗保留 reservation。真實暫存磁碟＋fake transport 測試。P00 暫限 Unix journal，Windows portable tests 維持；目前 reservation 在 set/run 已存在後，尚未涵蓋 create/dispatch 前、controller root 實機隔離、斷電復原、ACK confirmation、native job supervisor、live terminal REST/cleanup。未派送或認領真實工作，CI 待驗證，ARM64 延後。
+
+## CI #37 驗收與資源建立前 Journal（2026-12-01）
+Ubuntu/macOS 實際 logs 確認 reservation/invalid root、四 admission、兩 checkpoint 案例通過；Windows portable suite 及三平台回歸/modules verified。新增共用獨占 slot 的離線 pre_create → create_intent → set_created → dispatch_intent → reserved 狀態模型，拒絕重複與亂序，寫入失敗保留 slot。確認 ID 仍由 caller 提供，非真實 API proof；尚未接 live adapter、帳號隔離、native supervisor、terminal REST/cleanup。未派送或認領真實工作，CI 待驗證。
