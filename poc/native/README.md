@@ -37,3 +37,6 @@ macOS x64 v2.338.2 實際套件 archive_verified=true、native_execution_verifie
 
 ## Synthetic handoff（CI 待通過）
 新增 cmd/p00-native-handoff：先驗證非 root cifleet 身分、0700 且 cifleet 擁有的 p00-runner.* stage 與 helper（不允許 helper symlink），僅接受固定測試字串，經 stdin 輸入，以 syscall.Exec 啟動相同 helper 的 probe-child，檢查精確的 HOME/USER/LOGNAME/PATH/ACTIONS_RUNNER_INPUT_JITCONFIG 環境且不在 argv 或檔案寫入值。子程序移除變數後只回報 synthetic_handoff、minimal_environment、dedicated_identity true、live_jit false。此階段禁止任何真正 JIT config、Runner registration、workflow 或 sudoers 修改。實機測試須先等 CI 通過；管理者建置 helper 並僅以 stdin 複製二進位至既有私有 stage、chmod 700，執行 sudo -H -u cifleet /usr/bin/env -i ... helper -probe，以 printf 傳固定非秘密字串。不能宣稱 env 對同 UID/root 不可見，沒有持久化或完整 ACL/IPC 隔離。後續整合 live 模式與程序停止/Online 驗證；ARM64 後續通知。
+
+## CI #18 已通過（2026-12-01）
+三平台實際 logs 確認 TestNativeHandoffRead、TestNativeHandoffEnvironment、套件與 SDK 回歸測試及 module verification 通過：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46616824311 。允許 x64 本機合成 handoff 測試。先 sudo -v，後續 stdin 傳輸使用 sudo -n，檢查 stage owner/mode，以 noclobber 建立 helper，不覆蓋既有檔案。只使用固定非秘密字串；不啟動 Runner、不派送工作。實際跨帳號 exec、真實 JIT、Online、S04、記憶體隔離仍未驗收。ARM64 實機 gate 保留。
