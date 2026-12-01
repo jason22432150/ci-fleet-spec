@@ -46,5 +46,15 @@ The read-only command checks an installation token's repository list and the spe
 ## CI #2 — verified
 Commit 11eabd0fdb5b19ba8ac71f60fe4aea37865f5387; run https://github.com/jason22432150/ci-fleet-spec/actions/runs/46540928792. All three hosted jobs succeeded (Windows 142279075844, Linux 142279076266, macOS 142279076440). Linux logs confirm sandbox mock tests and module verification passed. Resolved go.mod and go.sum extracted from the Linux log and committed; readonly verification on all three platforms pending. No live API or Native execution yet.
 
-## Offline listener flow extension (CI pending)
+## Offline listener flow extension (CI passed)
 Additional scripted SDK listener tests exercise initial statistics, nil long-poll responses, stable repeated demand snapshots, zero demand, message cursor advancement, maxCapacity propagation and acknowledgement only after successful processing. The callback is a test double, not a production scaler; real acquisition, JIT, persistence and server redelivery remain untested. No credentials or private repositories are used.
+
+## CI #3 and #4 — verified
+- #3: https://github.com/jason22432150/ci-fleet-spec/actions/runs/46541218807 (31374ed250fb6753391b5b929fe418c5ad67e70e), jobs Windows 142280089031, Linux 142280089237, macOS 142280089307.
+- #4: https://github.com/jason22432150/ci-fleet-spec/actions/runs/46541437219 (18c0fed32defd1693a17d5748a38ec1fa11df3d1), jobs Linux 142280865413, Windows 142280865715, macOS 142280865761.
+All six jobs and their SDK readonly, offline policy, architecture and static check steps succeeded. Evidence here is GitHub run/job/step metadata; not a live runner test.
+
+## Acquisition and JIT adapter proofs (CI pending)
+The scoped acquisition helper filters mock manual dispatch messages by owner/repository and request ID, deduplicates within the batch, limits the batch to a caller-supplied free budget, handles partial results, and stops with sanitized errors on ambiguity. The JIT proof validates a response against the intended name/set, consumes the opaque secret once and blocks concurrent/repeated issuance per attempt. Both are offline only; no live SDK calls are wired. Cross-message and restart idempotency, remote reconciliation, durable reservations and SDK-internal retries remain unverified. Manual dispatch event filtering alone is not a trust boundary. No claim of memory zeroization or actual runner launch.
+
+Next: run race-enabled SDK tests, prepare explicit scoped live API smoke and native runner cleanup; do not create a private sandbox or run any write API before authorization.
