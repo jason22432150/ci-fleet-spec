@@ -169,3 +169,6 @@ CI #44 https://github.com/jason22432150/ci-fleet-spec/actions/runs/46694296136 �
 
 ## CI #45 與 authenticated creation 離線整合（2026-12-02）
 CI #45 三平台 actual logs success，terminal/SDK/idle/recovery/modules 及適用 Unix supervisor/handoff/journal、Darwin contract 通過。新增 Unix journaled creation 內部 adapter：明確空清單、SDK 認證 exchange 後精確 URL/bearer/body、一次 POST、先保存收到的 set ID，再 GET 確認完整零統計與身分，scope 再確認才持久化 set_api_verified；舊 caller ID 路徑不能推進此 reservation。合成測試包含不明建立結果、ID 錯誤、busy、缺計數、scope/持久化失敗與 replay。CI 待驗證；未接 live CLI 或實際 scope verifier、dispatch、JIT、acquire、cleanup。嚴格 wire subset 待真實驗證。不重測 Intel preparation、不改舊 stage。
+
+## CI #46 驗收與 dispatch receipt 合約（2026-12-02）
+CI #46 三平台 success，macOS/Ubuntu 實際 logs 各 14 個 TestJournaledSetCreation 通過；Windows portable regression；三平台 terminal/SDK/idle/recovery/modules 通過。新增 Unix internal-only dispatch adapter，依 REST 2026-03-10，API verified set、分離 read/write token、持久 dispatch_intent、preflight callback、固定 nonce POST、拒絕 redirect/retry、200 exact run ID/URLs、先持久 dispatch_received 再驗證 run provenance、reserved + dispatch_api_verified。17 個合成案例待 CI。實際 preflight/Actions write token 尚未接入，mutable main 有競態，run SHA 不符不得認領；未授權 live dispatch/JIT/cleanup，不擴權、不重測 Intel preparation。

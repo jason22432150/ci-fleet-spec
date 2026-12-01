@@ -29,6 +29,7 @@ type jobJournalRecord struct {
  SetID int `json:"set_id"`
  APICreation bool `json:"api_creation,omitempty"`
  SetAPIVerified bool `json:"set_api_verified,omitempty"`
+ DispatchAPIVerified bool `json:"dispatch_api_verified,omitempty"`
  RunID int64 `json:"run_id"`
  Label string `json:"label"`
  Commit string `json:"commit"`
