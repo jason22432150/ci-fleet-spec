@@ -102,3 +102,6 @@ Commit 8269440d6b1a48f9cb83f28315a2c57beda144ec，https://github.com/jason224321
 
 ## V3 合成協議本機通過（2026-12-01）
 操作者在 /Users/cifleet/p00-runner.j6KrjCIl 編譯安裝 V3 helper、複製 archive，回報 P00_PROTOCOL_READY_V2、explicit_stop=true/live_jit=false，shell 正常完成。僅確認合成 STOP 傳遞，未證明真實 SIGINT。Sandbox 仍私人、main 僅 inactive example、runs=0，CI #24 success。確認獨占、無其他 Runner/工作/操作者及 sudo 輸入記錄政策未變後，明確批准一次 live idle probe，僅使用新 stage 的 p00-native-idle-v3；SDK 自行重新校驗 archive、準備一次性目錄、確認空 set list、online/nonbusy、STOP/SIGINT、非強制零退出、fresh offline/nonbusy、依序回收 runner 與空 set。失敗保留資源不重跑，不貼秘密，不派送 workflow。舊 stage 保留，真實停止、自動回收、本機認證清理、工作及 ARM64 尚待驗收。
+
+## V3 第三次真實 Idle JIT 完整通過（2026-12-01）
+操作者回報 set7/runner5（suffix ee7bf4ea615b6cd832121943），lifecycle created/empty_verified/deleted/absent_after_delete 及 jit_generated/runner_identity_verified/offline_nonbusy_verified/runner_removed/runner_absent/native_online/native_exited 全 true。V3 程式要求 STOP、SIGINT、直接子程序退出 0、未強制停止、helper wait 成功，後續重新核對身分/zero jobs/offline nonbusy、移除 Runner 與空 set 並確認不存在，故 macOS x64 真實 idle lifecycle 自動回收首次通過。非完整 job/三平台實測；舊三個 stage 與認證資料仍保留私人，不重用或輸出。先唯讀確認本機程序與固定認證檔存在性/權限，後續另設受控 job 模式及清理；idle timeout 與 busy/error stop 不可直接用於真實工作。Sandbox runs=0，CI #24 success，無新增派送或遠端操作。ARM64 仍延後。
