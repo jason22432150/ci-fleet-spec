@@ -2,14 +2,14 @@ name: P00 single native job
 on:
   workflow_dispatch:
     inputs:
-      runner_label:
-        description: Exact reserved P00 scale-set label
+      nonce:
+        description: Exact reserved P00 scale-set nonce (24 lowercase hex characters)
         required: true
         type: string
 permissions: {}
 jobs:
   native:
-    runs-on: ${{ inputs.runner_label }}
+    runs-on: ci-fleet-p00-job-${{ inputs.nonce }}
     timeout-minutes: 2
     steps:
       - name: Native platform smoke

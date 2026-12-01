@@ -58,7 +58,7 @@ func jobServiceURL(raw string)(*url.URL,error){
 type singleJobTransport struct{
  mu sync.Mutex
  next http.RoundTripper
- queue,acquireURL,token string
+ queue,acquireURL,token,label string
  pollSent,pollOK,acquireSent bool
  requestID int64
 }
@@ -74,7 +74,7 @@ func newSingleJobTransport(next http.RoundTripper,s scaleset.RunnerScaleSetSessi
  // Match pinned SDK client.requestURL: service base + exact endpoint + version.
  b.Path=strings.TrimRight(b.Path,"/")+fmt.Sprintf("/_apis/runtime/runnerscalesets/%d/acquirejobs",id)
  b.RawQuery="api-version=6.0-preview"
- return &singleJobTransport{next:next,queue:q.String(),acquireURL:b.String(),token:s.MessageQueueAccessToken},nil
+ return &singleJobTransport{next:next,queue:q.String(),acquireURL:b.String(),token:s.MessageQueueAccessToken,label:label},nil
 }
 
 // Called only after the first poll, exact event validation by singleJobProbe,
@@ -82,7 +82,7 @@ func newSingleJobTransport(next http.RoundTripper,s scaleset.RunnerScaleSetSessi
 // The returned adapter remains responsible for calling p.acquire once.
 func(t *singleJobTransport)authorize(p *singleJobProbe,m *scaleset.RunnerScaleSetMessage,reserved bool,sha string,e jobRunEvidence,workflow []byte)error{
  t.mu.Lock();defer t.mu.Unlock()
- if !t.pollOK || t.requestID!=0 || t.acquireSent || !reserved || !verifyJobRun(p,sha,e,workflow) ||
+ if !t.pollOK || t.requestID!=0 || t.acquireSent || !reserved || !verifyJobRun(p,sha,e,workflow) || p.label!=t.label || p.attempted ||
   m==nil || m.Statistics==nil || len(m.JobAvailableMessages)!=1 || m.JobAvailableMessages[0]==nil ||
   !p.matches(m.JobAvailableMessages[0].JobMessageBase) ||
   len(m.JobAssignedMessages)!=0 || len(m.JobStartedMessages)!=0 || len(m.JobCompletedMessages)!=0 {

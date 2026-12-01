@@ -64,6 +64,13 @@ func TestSingleJobTransport(t *testing.T){
  if _,err:=g.RoundTrip(jobReq("GET",testQueue,""));err!=nil{t.Fatal(err)}
  denied(jobReq("GET",testQueue,""))
  if g.authorize(p,probeMessage(),false,reviewedSHA,verifiedRun(),reviewedJobWorkflow)==nil{t.Fatal("no reservation accepted")}
+ otherLabel:="ci-fleet-p00-job-aaaaaaaaaaaaaaaaaaaaaaaa"
+ other,_:=newSingleJobProbe(99,otherLabel)
+ wrong:=probeMessage();wrong.JobAvailableMessages[0].RequestLabels=[]string{otherLabel}
+ if g.authorize(other,wrong,true,reviewedSHA,verifiedRun(),reviewedJobWorkflow)==nil{t.Fatal("cross-set label accepted")}
+ p.attempted=true
+ if authorize()==nil{t.Fatal("attempted probe authorized")}
+ p.attempted=false
  if err:=authorize();err!=nil{t.Fatal(err)}
  if authorize()==nil{t.Fatal("repeat authorization")}
  for _,r:=range []*http.Request{
