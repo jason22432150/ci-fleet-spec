@@ -99,7 +99,7 @@ func TestSingleJobTransport(t *testing.T){
 func TestSingleJobTransportUnauthorized(t *testing.T){
  g,calls:=testJobGate(t,401)
  p,_:=newSingleJobProbe(99,probeLabel)
- if _,err:=g.RoundTrip(jobReq("GET",testQueue,""));err!=nil{t.Fatal(err)}
+ if _,err:=g.RoundTrip(jobReq("GET",testQueue,""));err==nil{t.Fatal("401 response exposed to SDK refresh")}
  if g.authorize(p,probeMessage(),true,reviewedSHA,verifiedRun(),reviewedJobWorkflow)==nil{t.Fatal("401 poll authorized acquisition")}
  if _,err:=g.RoundTrip(jobReq("POST",testBase+"/_apis/runtime/runnerscalesets/7/sessions","{}"));err==nil{t.Fatal("refresh allowed")}
  if _,err:=g.RoundTrip(jobReq("GET",testQueue,""));err==nil{t.Fatal("retry allowed")}

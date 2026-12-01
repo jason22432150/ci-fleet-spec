@@ -28,6 +28,8 @@ func TestSingleJobSDKBootstrap(t *testing.T){
   {name:"unknown mixed wire",wire:"unknown",calls:4,want:true},
   {name:"missing statistic",wire:"missing",calls:4,want:true},
   {name:"invalid acquisition count",wire:"wrong-count",calls:4,want:true},
+  {name:"poll unauthorized",wire:"poll-401",calls:4,want:true},
+  {name:"acquisition unauthorized",wire:"acquire-401",calls:4,want:true},
   {name:"untrusted base",badBase:true,calls:2},
   {name:"busy set",busy:true,calls:3},
   {name:"wrong set",wrongSet:true,calls:3},
@@ -57,11 +59,13 @@ func TestSingleJobSDKBootstrap(t *testing.T){
     return syntheticResponse(200,scaleset.RunnerScaleSetSession{SessionID:[16]byte{1},OwnerName:owner,RunnerScaleSet:&scaleset.RunnerScaleSet{ID:7,Name:probeLabel,RunnerGroupID:1},Statistics:&scaleset.RunnerScaleSetStatistic{},MessageQueueURL:testQueue,MessageQueueAccessToken:"synthetic"}),nil
    case testQueue:
     if tc.wire==""{return syntheticResponse(202,map[string]any{}),nil}
+    if tc.wire=="poll-401"{return syntheticResponse(401,map[string]any{}),nil}
     raw:=admissionTestWire()
     if tc.wire=="unknown"{raw=admissionTestWire(probeMessage().JobAvailableMessages[0],map[string]string{"messageType":"Unknown"})}
     if tc.wire=="missing"{var v map[string]any;_ = json.Unmarshal(raw,&v);delete(v["statistics"].(map[string]any),"totalBusyRunners");raw,_=json.Marshal(v)}
     return &http.Response{StatusCode:200,Header:make(http.Header),Body:io.NopCloser(strings.NewReader(string(raw)))},nil
    case testAcquire:
+    if tc.wire=="acquire-401"{return syntheticResponse(401,map[string]any{}),nil}
     count:=1;if tc.wire=="wrong-count"{count=2}
     return syntheticResponse(200,map[string]any{"count":count,"value":[]int64{42}}),nil
    default:t.Error("unexpected forwarded request");return syntheticResponse(500,map[string]any{}),nil
@@ -75,7 +79,7 @@ func TestSingleJobSDKBootstrap(t *testing.T){
    switch tc.wire{
    case "":
     if err!=nil || m!=nil || calls!=5{t.Fatal("actual SDK poll contract")}
-   case "unknown","missing":
+   case "unknown","missing","poll-401":
     if err==nil || m!=nil || calls!=5{t.Fatal("unsafe wire forwarded to SDK")}
     p,_:=newSingleJobProbe(99,probeLabel)
     if g.authorize(p,probeMessage(),true,reviewedSHA,verifiedRun(),reviewedJobWorkflow)==nil{t.Fatal("unsafe wire authorized")}
