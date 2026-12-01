@@ -74,6 +74,7 @@ func main(){
 	group:=flag.Int("runner-group-id",-1,"verified repository runner group ID")
 	exchange:=flag.Bool("allow-token-exchange",false,"allow SDK credential exchange POSTs, no resource writes")
 	inspect:=flag.String("inspect-set","","read-only exact name lookup of a P00 empty set")
+	idle:=flag.String("allow-idle-native-jit","","explicit idle native JIT lifecycle; absolute staged helper path")
 	jit:=flag.Bool("allow-unstarted-jit-lifecycle",false,"generate and remove one unstarted sandbox JIT runner; no jobs")
 	poll:=flag.Bool("allow-zero-capacity-poll",false,"create an empty sandbox session, perform one zero-capacity poll, then close and clean up")
 	session:=flag.Bool("allow-empty-session-lifecycle",false,"create and close one session on a new empty sandbox set; no polling or jobs")
@@ -83,8 +84,16 @@ func main(){
 	flag.Parse()
 	timeout:=time.Minute
 	if *poll || *jit{timeout=4*time.Minute}
+	if *idle!=""{timeout=6*time.Minute}
 	ctx,cancel:=context.WithTimeout(context.Background(),timeout)
 	defer cancel()
+	if *idle!="" {
+		if *inspect!="" || *jit || *poll || *session || *lifecycle || *repo!=poc.AppSandboxName || *group!=1 || *appID=="" || *key=="" || !*exchange {
+			fmt.Fprintln(os.Stderr,"P00 idle: explicit sandbox App mode required; other modes disabled");os.Exit(1)
+		}
+		if err:=runLocalIdleJIT(ctx,*appID,*key,*idle);err!=nil{fmt.Fprintln(os.Stderr,"P00 idle:",err);os.Exit(1)}
+		return
+	}
 	if *inspect!="" {
 		if *lifecycle || *session || *poll || *jit || *repo!=poc.AppSandboxName || *group!=1 || *appID=="" || *key=="" || !*exchange {
 			fmt.Fprintln(os.Stderr,"P00 inspect: sandbox App mode and exchange approval required; lifecycle must be disabled")

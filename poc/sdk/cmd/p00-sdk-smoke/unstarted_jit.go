@@ -30,6 +30,8 @@ type jitEvidence struct {
 	OfflineVerified bool `json:"offline_nonbusy_verified"`
 	RunnerRemoved bool `json:"runner_removed"`
 	RunnerAbsent bool `json:"runner_absent"`
+	NativeOnline bool `json:"native_online,omitempty"`
+	NativeExited bool `json:"native_exited,omitempty"`
 }
 
 type jitClient interface {
@@ -121,13 +123,20 @@ func noJITJobs(s *scaleset.RunnerScaleSet,name string,id int)bool{
 }
 
 func exerciseUnstartedJIT(ctx context.Context,c jitClient,setName,runnerName string,setID int,authorize func(int),checkScope func(context.Context)error,checkOffline func(context.Context,int)(restRunnerState,error),e *jitEvidence)error{
-	// Single new set, unique runner name, never launch or pass config to a consumer.
+	return exerciseJITWithHook(ctx,c,setName,runnerName,setID,authorize,checkScope,checkOffline,e,nil)
+}
+
+type nativeJITHook func(context.Context,string,int,string,*jitEvidence)error
+
+func exerciseJITWithHook(ctx context.Context,c jitClient,setName,runnerName string,setID int,authorize func(int),checkScope func(context.Context)error,checkOffline func(context.Context,int)(restRunnerState,error),e *jitEvidence,hook nativeJITHook)error{
+	// The default path discards the config without launch. Live mode is separate.
 	existing,err:=c.GetRunnerByName(ctx,runnerName)
 	if err!=nil || existing!=nil{return errors.New("runner name not confirmed absent; retain set")}
 	if err:=checkScope(ctx);err!=nil{return errors.New("scope changed before JIT; retain set")}
 	response,err:=c.GenerateJitRunnerConfig(ctx,&scaleset.RunnerScaleSetJitRunnerSetting{Name:runnerName,WorkFolder:"_work"},setID)
 	if err!=nil || response==nil{return errors.New("JIT creation outcome unknown; retain set")}
-	hasConfig:=strings.TrimSpace(response.EncodedJITConfig)!=""
+	config:=response.EncodedJITConfig
+	hasConfig:=strings.TrimSpace(config)!=""
 	response.EncodedJITConfig=""
 	if response.Runner==nil || !matchesRunner(response.Runner,runnerName,response.Runner.ID,setID) || !hasConfig{return errors.New("JIT response identity or config invalid; retain set")}
 	e.RunnerID=response.Runner.ID
@@ -143,6 +152,19 @@ func exerciseUnstartedJIT(ctx context.Context,c jitClient,setName,runnerName str
 	state,err:=checkOffline(ctx,e.RunnerID)
 	if err!=nil{return err}
 	if !offlineRunner(state,e.RunnerID,runnerName){return errors.New("runner offline/nonbusy state not verified; retain resources")}
+	if hook!=nil{
+		if err:=hook(ctx,config,e.RunnerID,runnerName,e);err!=nil{return err}
+		config=""
+		if !e.NativeOnline || !e.NativeExited{return errors.New("native evidence incomplete; retain resources")}
+		if err:=checkScope(ctx);err!=nil{return errors.New("scope changed after native exit; retain resources")}
+		ref,err=c.GetRunner(ctx,e.RunnerID)
+		if err!=nil || !matchesRunner(ref,runnerName,e.RunnerID,setID){return errors.New("post-exit runner identity not verified; retain resources")}
+		set,err=c.GetRunnerScaleSetByID(ctx,setID)
+		if err!=nil || !noJITJobs(set,setName,setID){return errors.New("post-exit zero jobs not verified; retain resources")}
+		state,err=checkOffline(ctx,e.RunnerID)
+		if err!=nil || !offlineRunner(state,e.RunnerID,runnerName){return errors.New("post-exit offline/nonbusy state not verified; retain resources")}
+	}
+	config=""
 	e.OfflineVerified=true
 	if err:=c.RemoveRunner(ctx,int64(e.RunnerID));err!=nil{return errors.New("runner removal outcome unknown; retain set")}
 	e.RunnerRemoved=true
@@ -152,7 +174,9 @@ func exerciseUnstartedJIT(ctx context.Context,c jitClient,setName,runnerName str
 	return nil
 }
 
-func runLocalJIT(ctx context.Context,appID,key string)error{
+func runLocalJIT(ctx context.Context,appID,key string)error{return runLocalJITMode(ctx,appID,key,"")}
+
+func runLocalJITMode(ctx context.Context,appID,key,helper string)error{
 	var nonce [12]byte
 	if _,err:=rand.Read(nonce[:]);err!=nil{return errors.New("cannot generate unique name")}
 	suffix:=hex.EncodeToString(nonce[:])
@@ -173,8 +197,12 @@ func runLocalJIT(ctx context.Context,appID,key string)error{
 		sets,err:=c.ListRunnerScaleSets(ctx,1)
 		if err!=nil || len(sets)!=0{stepErr=errors.New("JIT requires empty sandbox scale-set list; no new resources");return stepErr}
 		scope:=func(ctx context.Context)error{_,err:=poc.CheckSandbox(ctx,poc.AppSandboxName,token);return err}
+		var hook nativeJITHook
+		if helper!=""{hook=func(ctx context.Context,config string,id int,name string,e *jitEvidence)error{
+			return observeIdleNative(ctx,helper,config,id,name,func(ctx context.Context,id int)(restRunnerState,error){return restRunner(ctx,rest,token,id)},e)
+		}}
 		out.Lifecycle,stepErr=exerciseLifecycleWithHook(ctx,c,name,gate.setID,scope,func(ctx context.Context,id int)error{
-			return exerciseUnstartedJIT(ctx,c,name,runner,id,gate.authorizeRunner,scope,func(ctx context.Context,id int)(restRunnerState,error){return restRunner(ctx,rest,token,id)},&out)
+			return exerciseJITWithHook(ctx,c,name,runner,id,gate.authorizeRunner,scope,func(ctx context.Context,id int)(restRunnerState,error){return restRunner(ctx,rest,token,id)},&out,hook)
 		})
 		return stepErr
 	})

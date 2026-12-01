@@ -49,3 +49,9 @@ macOS x64 v2.338.2 實際套件 archive_verified=true、native_execution_verifie
 
 ## CI #19 已通過（2026-12-01）
 三平台 CI 成功：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46617689575 。實際 macOS ARM64 logs 確認 TestNativeProcessSupervision 六案例 ok、bad、early、ignore、noack、silent 全數通過；三平台 Handoff、套件、SDK 回歸與 module verification 通過。允許現有 x64 stage 以 cifleet 執行合成 -process-probe，先 sudo -v，使用 sudo -n、0700 owner 檢查、noclobber 安裝新 p00-native-supervise，不覆蓋原 helper。只傳固定非秘密字串。尚未驗證真實 Runner/JIT、Online、子孫程序隔離、崩潰恢復或完整 S04；不派送 workflow。ARM64 實機 gate 保留。
+
+## 合成程序管理實機通過（2026-12-01）
+五個 true、live_jit=false，已確認直接子程序啟停與回收。
+
+## 真實 Idle Native JIT（CI 待通過）
+新增 p00-native-idle helper 與 SDK -allow-idle-native-jit <helper> 模式。僅 darwin/amd64、指定 sandbox、group 1、App scoped token、明確同意且獨占無 workflow/jobs/其他操作者。以 cifleet 重新驗證 archive 並建立全新 idle-runner 目錄，先驗證版本，再建立遠端資源。不可覆蓋舊 helper/目錄。管理者先 sudo -v，需確認 sudo 不會記錄 stdin（log_input/iolog）；不傳 PEM/token 到 Runner。JIT 透過 stdin 單行，EOF 停止；官方 Runner.Listener run 使用最小環境。官方程式會寫入認證檔案，idle-runner 必須保持私人，測試後保留供受控清理，不輸出診斷內容。REST exact ID/name online nonbusy、程序退出、offline nonbusy、scope/SDK 身分/無工作統計均確認後才清理本次 Runner 和 Scale Set。任何未知/錯誤保留資源，不盲目重跑。100 秒 idle 上限、40 秒 SIGTERM grace（逾時強制停止直接子程序）；此限無工作測試，不適用 busy job、子孫程序或崩潰恢復。CI 通過才提供實測指令，ARM64 另驗收。
