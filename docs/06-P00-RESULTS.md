@@ -62,5 +62,11 @@ Next: run race-enabled SDK tests, prepare explicit scoped live API smoke and nat
 ## CI #5 — verified
 Commit 97049327352b32a27d4e6f81e2ee40f33f69e3b2; run https://github.com/jason22432150/ci-fleet-spec/actions/runs/46549917689. Linux 142310259724, macOS 142310259743, Windows 142310261055: all jobs succeeded. Actual logs on each platform show PASS for TestAcquireAvailable, TestJITSingleAttempt, TestJITInvalidAndAmbiguousResponses and TestJITConsumerFailure, plus all modules verified. SDK tests ran with -mod=readonly -race. This is offline evidence only.
 
-## Read-only permissions and cleanup review (CI pending)
+## Read-only permissions and cleanup review (CI passed)
 Optional sandbox diagnostics probe read-only runner, variables and PR endpoints after private installation scope checks. No response content is printed; success establishes endpoint readability only. Cleanup model rejects unknown, stale, busy, online, mismatched and nonterminal resources; an offline candidate is only for review, not deletion. Durable ownership, process fencing, atomic operations and real GitHub/host reconciliation remain unimplemented. No real credentials, repositories, runner registration or deletion used. Next: verify CI, then prepare the minimal scoped live SDK smoke and operator checklist.
+
+## CI #6 — verified
+Commit e7f0498162b9e44652ab261cb544df2dbbe71cc1; run https://github.com/jason22432150/ci-fleet-spec/actions/runs/46552350665. macOS 142318665116, Linux 142318665326, Windows 142318665458 all concluded success. Evidence checked this round: GitHub run/job metadata. Prior report recorded permission and cleanup test success; no live API calls or actual deletion.
+
+## Scoped SDK list smoke (CI pending)
+Added poc/sdk/cmd/p00-sdk-smoke. Reuses the exact installation token verified by CheckSandbox and a restricted HTTP transport. The pinned SDK's list call performs two authentication POSTs, requiring explicit opt-in; no resource mutation methods are allowed. The PAT-named constructor passes the token unchanged as Bearer in v0.5.0; actual installation-token compatibility, repository runner group ID and service host remain unverified. This is a diagnostic, not full App authentication automation. Offline transport tests do not prove live authorization. Source: https://github.com/actions/scaleset/blob/v0.5.0/client.go. Next: verify CI, then request authorization for private sandbox and operator live validation as needed.
