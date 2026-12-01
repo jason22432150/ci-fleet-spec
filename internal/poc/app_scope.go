@@ -40,6 +40,13 @@ func WithSandboxAppWriteToken(ctx context.Context, appID, keyPath string, approv
 	return withSandboxAppToken(ctx,appID,keyPath,"write",consume)
 }
 
+// WithSandboxJobReadToken issues a separate Actions/Contents read-only token.
+// No Administration permission is requested, even when installed App has it.
+func WithSandboxJobReadToken(ctx context.Context,appID,keyPath string,approved bool,consume func(string)error)(SandboxEvidence,error){
+ if !approved || consume==nil{return SandboxEvidence{},errors.New("explicit job-read token exchange approval required")}
+ return withSandboxAppToken(ctx,appID,keyPath,"job-read",consume)
+}
+
 func withSandboxAppToken(ctx context.Context, appID, keyPath, permission string, consume func(string)error) (SandboxEvidence,error) {
 	if !appIdentifier.MatchString(appID) || keyPath == "" {
 		return SandboxEvidence{}, errors.New("app ID and local PEM key path required")
@@ -90,7 +97,8 @@ func checkAppScope(ctx context.Context,client *http.Client,base,jwt string,now t
 }
 
 func checkAppScopeWithPermission(ctx context.Context,client *http.Client,base,jwt string,now time.Time,permission string,consume func(string)error)(SandboxEvidence,error){
-	if permission!="read" && permission!="write" {return SandboxEvidence{},errors.New("invalid token permission")}
+	requested:=map[string]string{"administration":permission}
+ if permission=="job-read"{requested=map[string]string{"actions":"read","contents":"read"}}else if permission!="read" && permission!="write"{return SandboxEvidence{},errors.New("invalid token permission")}
 	var install struct{
 		ID int64 `json:"id"`
 		Selection string `json:"repository_selection"`
@@ -106,10 +114,13 @@ func checkAppScopeWithPermission(ctx context.Context,client *http.Client,base,jw
 	if permission=="write" && install.Permissions["administration"]!="write" {
 		return SandboxEvidence{},errors.New("sandbox installation Administration write not approved; review installed App permissions")
 	}
-	body,err:=json.Marshal(struct{
+	if permission=="job-read" {
+ for _,k:=range []string{"actions","contents"}{if install.Permissions[k]!="read" && install.Permissions[k]!="write"{return SandboxEvidence{},fmt.Errorf("sandbox installation %s read not approved",k)}}
+ }
+ body,err:=json.Marshal(struct{
 		Repositories []int64 `json:"repository_ids"`
 		Permissions map[string]string `json:"permissions"`
-	}{[]int64{appSandboxID},map[string]string{"administration":permission}})
+	}{[]int64{appSandboxID},requested})
 	if err!=nil{return SandboxEvidence{},errors.New("cannot build token request")}
 	req,err:=http.NewRequestWithContext(ctx,http.MethodPost,fmt.Sprintf("%s/app/installations/%d/access_tokens",base,install.ID),bytes.NewReader(body))
 	if err!=nil{return SandboxEvidence{},errors.New("cannot build token request")}
@@ -129,12 +140,15 @@ func checkAppScopeWithPermission(ctx context.Context,client *http.Client,base,jw
 	raw,err:=io.ReadAll(io.LimitReader(resp.Body,(1<<20)+1))
 	if err!=nil || len(raw)>1<<20 || json.Unmarshal(raw,&token)!=nil ||
 		token.Value=="" || !token.Expires.After(now) || token.Expires.After(now.Add(65*time.Minute)) ||
-		token.Permissions["administration"]!=permission {
+		token.Permissions==nil {
 		return SandboxEvidence{},errors.New("invalid installation token response")
 	}
-	for key,value:=range token.Permissions{
-		if (key=="administration" && value!=permission) || (key=="metadata" && value!="read") || (key!="administration" && key!="metadata") {return SandboxEvidence{},errors.New("unexpected token permission")}
-	}
+	for key,value:=range requested{if token.Permissions[key]!=value{return SandboxEvidence{},errors.New("invalid installation token response")}}
+ if permission=="job-read" && token.Permissions["metadata"]!="read"{return SandboxEvidence{},errors.New("invalid installation token metadata permission")}
+ for key,value:=range token.Permissions{
+  if key=="metadata"{if value!="read"{return SandboxEvidence{},errors.New("unexpected token permission")};continue}
+  if requested[key]=="" || requested[key]!=value{return SandboxEvidence{},errors.New("unexpected token permission")}
+ }
 	scope,err:=checkSandbox(ctx,client,base,AppSandboxName,token.Value)
 	if err!=nil{return SandboxEvidence{},err}
 	var metadata repository

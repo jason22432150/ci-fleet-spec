@@ -113,3 +113,6 @@ Commit 8269440d6b1a48f9cb83f28315a2c57beda144ec，https://github.com/jason224321
 CI #25 三平台 26 案例及回歸/module verification 通過。新增 inactive p00-job.yml.example（手動觸發、指定 label、僅 macOS x64 smoke、無 checkout/外部 Action/秘密、permissions 空、2 分鐘 job timeout）、immutable commit exact workflow bytes 與 REST run/repo/head repo/attempt/path/event 驗證模型。獨立 transport 依 SDK v0.5.0 精確 queue GET capacity=1/session bearer、單次 acquirejobs POST exact ID body、禁止額外方法/ack/refresh/retry。仍未接入 live tool，需先取得可信 session/base、REST provenance 與 reservation；Actions read 權限及實際欄位待驗。尚未啟用 workflow、認領工作、刪除任何資源或本機資料。舊 stage 清理另行明確批准；CI 待通過，ARM64 延後。
 
 補強：session/probe label 必須完全一致，已嘗試 probe 不可重新授權，新增反例。inactive workflow 改為 nonce input 並固定 ci-fleet-p00-job- 前綴，避免輸入 hosted label 而誤選雲端；後續 dispatch gate 仍需精確驗證 24 hex nonce。CI #26 由本次更新取代，尚未啟用或執行 workflow。
+
+## CI #27 與 REST 唯讀整合（2026-12-01）
+三平台 TestJobRunProvenance 12 cases、transport/Unauthorized、單工作及 idle/recovery 回歸/module verification 通過，#26 cancelled。新增獨立 job-read token：僅 Actions:read、Contents:read、Metadata:read，不含 Administration；固定 sandbox、拒絕額外權限。cmd/p00-job-read 僅明確批准憑證交換後 GET runs/workflows 與 immutable commit README，另實作 run ID/repo/attempt/event/path/SHA/immutable workflow bytes 讀取，尚未接 live acquisition。CI 待驗證，App 權限待實測；不啟用/派送 workflow、不建立 runner、不清理本機資料，ARM 延後。
