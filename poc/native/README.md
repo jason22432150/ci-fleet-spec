@@ -93,3 +93,6 @@ Set6 / Runner4，名稱 suffix b97b71cb987b58eade310e98。實測 reason=stop_fra
 
 ## CI #24 V3 與第二次回收模組驗證通過（2026-12-01）
 Commit 8269440d6b1a48f9cb83f28315a2c57beda144ec，https://github.com/jason22432150/ci-fleet-spec/actions/runs/46634441589 三平台 success。逐一核對 Ubuntu amd64 142597132372、macOS ARM64 142597132508、Windows amd64 142597132521 logs：TestIdleStopEvidenceV3/V2、TestIdleNativeGuards、TestSecondResidualTransport/Recovery、TestResidualRecovery 十案例、TestResidualTransport、TestIdleJITHookCleanupGuard、go vet、offline policy、SDK contract、all modules verified 通過。非真實 SIGINT 驗收。先取得最新本機程序與 set6/runner4 唯讀狀態，確認無程序、zero jobs、offline/nonbusy、獨占，再明確批准專用回收。未執行刪除、啟動或 workflow，保留兩舊 stage，ARM64 實機延後。
+
+## 第二次殘留資源唯讀驗收通過（2026-12-01）
+操作者回報 cifleet 僅 OS services；set6/group1 四種 jobs 與 busy 均 0、registered=1/idle=1、runner4 exact name offline/busy=false。CI #24 已通過。即時重新確認本機無程序、Sandbox 獨占且無重啟後，操作者可明確批准 -allow-recover-second-idle-incident -confirm-local-runner-stopped，僅移除本次固定 ID4/6，程式重新確認遠端條件。尚未回收，保留兩舊 stage，不重跑真實 JIT。V3 SIGINT 真實驗收仍待完成、ARM64 延後。
