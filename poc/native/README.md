@@ -128,3 +128,6 @@ CI #30 三平台實際 logs：Admission 7 cases、WaitJobProcess 2 cases/guards�
 
 ## CI #31 與工作事件／ACK（2026-12-01）
 CI #31 三平台七個 SDK Bootstrap 案例及回歸/module verification 通過。新增獨立 post-acquisition event state/transport：SDK v0.5.0 忽略未知內部事件，故先 bounded wire decode 拒絕未知、available、stale、重複/亂序；核對 assignment/start/completion 與 runner；記錄 admission message ID，checkpoint callback 先保存，再 exact queue DELETE ACK；歧義隔離、不重試，cursor poll capacity=1/max12，no-message/timeout 停止。仍為離線測試合約，checkpoint 模擬非真實 fsync，durable journal、initial wire proof、SDK phase handoff、真實訊息時序及 job supervisor/cleanup 未完成；不派送/認領/清除資源。CI 待通過，ARM64 延後。
+
+## CI #32 驗收（2026-12-01）
+三平台 8 wire / 6 ACK 案例與回歸、module verification 通過。新增獨立 initial admission wire decoder 與七案例，尚未接 authenticated transport，durable journal/phase handoff 待完成；不派送、認領或刪除資源。
