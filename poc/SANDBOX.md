@@ -65,3 +65,6 @@ CI #11 three-platform offline diagnostics passed: https://github.com/jason224321
 四個 true，確認指定 repo/group 的 credential exchange 與 list 成功。下一階段先驗證空 Scale Set 的建立、身分檢查、零統計、刪除及刪除後清單確認。新增 -allow-empty-set-lifecycle（另需 -allow-token-exchange），僅限指定 App/sandbox/group 1。程式不啟用 workflow、不開 session、不建立 JIT/Runner、不執行 CI。此模式會建立與刪除一個真實資源，須先確認 sandbox 無其他操作者或 workflow、取得使用者明確同意，且本次 CI 通過後才執行。碰到未知結果或零統計無法確認，保留資源供人工核對；記錄非敏感名稱與 ID，不直接重跑。尚未實測、不等同正式回收機制。
 
 CI #12 三平台實際 logs 已通過 TestEmptyLifecycle 六個案例與 TestLifecycleTransport：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46598797785 。連接器無法查詢 sandbox workflow 清單，操作者須先確認無啟用 workflow、無其他操作者，再明確同意本次建立及刪除。於本機執行新增旗標 -allow-empty-set-lifecycle；失敗或中斷保留名稱與 ID，勿盲目重試。尚未完成 live lifecycle。
+
+## Lifecycle create failure (SDK query compatibility)
+操作者回報 planned name ci-fleet-p00-empty-cab3917b6c29694f9f944306、建立結果不明。原 transport 拒絕 SDK 自動加上的 api-version=6.0-preview，已修正精確 query allowlist；CI 待驗證。先用新增 -inspect-set ci-fleet-p00-empty-cab3917b6c29694f9f944306（不得同時加 -allow-empty-set-lifecycle）查詢指定名稱。保留 -repo、-runner-group-id、-app-id、-private-key、-allow-token-exchange。此模式只交換認證、列出集合並過濾名稱，不會建立或刪除任何集合。回報 found、ID、group_id、statistics_present、statistics_zero；found=false 僅表示當次清單未找到。若存在或查詢不明確，不可重跑 lifecycle。待 CI 通過才執行。

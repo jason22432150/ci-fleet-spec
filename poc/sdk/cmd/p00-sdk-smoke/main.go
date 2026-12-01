@@ -73,12 +73,21 @@ func main(){
 	repo:=flag.String("repo","","explicitly authorized private owner/repository")
 	group:=flag.Int("runner-group-id",-1,"verified repository runner group ID")
 	exchange:=flag.Bool("allow-token-exchange",false,"allow SDK credential exchange POSTs, no resource writes")
+	inspect:=flag.String("inspect-set","","read-only exact name lookup of a P00 empty set")
 	lifecycle:=flag.Bool("allow-empty-set-lifecycle",false,"create and remove one new empty sandbox scale set; no runners or jobs")
 	appID:=flag.String("app-id","","GitHub App ID or Client ID (local PEM mode)")
 	key:=flag.String("private-key","","local PEM path (local App mode)")
 	flag.Parse()
 	ctx,cancel:=context.WithTimeout(context.Background(),time.Minute)
 	defer cancel()
+	if *inspect!="" {
+		if *lifecycle || *repo!=poc.AppSandboxName || *group!=1 || *appID=="" || *key=="" || !*exchange {
+			fmt.Fprintln(os.Stderr,"P00 inspect: sandbox App mode and exchange approval required; lifecycle must be disabled")
+			os.Exit(1)
+		}
+		if err:=runLocalInspect(ctx,*appID,*key,*inspect);err!=nil{fmt.Fprintln(os.Stderr,"P00 inspect:",err);os.Exit(1)}
+		return
+	}
 	if *lifecycle {
 		if *repo!=poc.AppSandboxName || *group!=1 || *appID=="" || *key=="" || !*exchange {
 			fmt.Fprintln(os.Stderr,"P00 lifecycle: sandbox App mode and both explicit approvals required")

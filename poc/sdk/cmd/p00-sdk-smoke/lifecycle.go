@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -57,7 +58,7 @@ func(t *lifecycleTransport)RoundTrip(req *http.Request)(*http.Response,error){
 func(t *lifecycleTransport)permits(req *http.Request)bool{
 	if t.base.permits(req){return true}
 	u:=req.URL
-	if u==nil || u.Scheme!="https" || u.User!=nil || u.Port()!="" || u.Fragment!="" || u.RawPath!="" || u.RawQuery!="" || !strings.HasSuffix(strings.ToLower(u.Hostname()),".actions.githubusercontent.com"){return false}
+	if u==nil || u.Scheme!="https" || u.User!=nil || u.Port()!="" || u.Fragment!="" || u.RawPath!="" || !validLifecycleQuery(u) || !strings.HasSuffix(strings.ToLower(u.Hostname()),".actions.githubusercontent.com"){return false}
 	if req.Method==http.MethodPost && strings.HasSuffix(u.Path,setSuffix) && !t.createSent {
 		t.createSent=true
 		return true
@@ -69,6 +70,12 @@ func(t *lifecycleTransport)permits(req *http.Request)bool{
 		return true
 	}
 	return false
+}
+
+// The pinned SDK adds api-version to every Actions service request.
+func validLifecycleQuery(u *url.URL) bool {
+	q,err:=url.ParseQuery(u.RawQuery)
+	return err==nil && len(q)==1 && len(q["api-version"])==1 && q.Get("api-version")=="6.0-preview"
 }
 
 func(t *lifecycleTransport)setID(id int){
@@ -92,7 +99,8 @@ func exerciseLifecycle(ctx context.Context,c lifecycleClient,name string,authori
 	for _,s:=range list{if strings.EqualFold(s.Name,name){return e,errors.New("scale-set name collision; no mutation attempted")}}
 	if err:=recheckScope(ctx);err!=nil{return e,errors.New("scope changed before create")}
 	created,err:=c.CreateRunnerScaleSet(ctx,&scaleset.RunnerScaleSet{Name:name,RunnerGroupID:1,Labels:[]scaleset.Label{{Name:name,Type:"System"}}})
-	if err!=nil || created==nil || !matchesSet(created,name,created.ID){return e,errors.New("create result unknown or mismatched; inspect named set manually; no automatic deletion")}
+	if err!=nil{return e,errors.New("create API failed; inspect named set manually; no automatic deletion")}
+	if created==nil || !matchesSet(created,name,created.ID){return e,errors.New("create response identity mismatched; inspect named set manually; no automatic deletion")}
 	e.ID=created.ID
 	e.Created=true
 	// Non-secret identity is emitted immediately for manual recovery if interrupted.

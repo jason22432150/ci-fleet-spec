@@ -53,18 +53,23 @@ func TestEmptyLifecycle(t *testing.T){
 func TestLifecycleTransport(t *testing.T){
 	g:=&lifecycleTransport{base:smokeTransport{repo:"jason22432150/ci-fleet-sandbox"}}
 	base:="https://test.actions.githubusercontent.com"+setSuffix
+	version:="?api-version=6.0-preview"
 	check:=func(method,url string,want bool){
 		req,err:=http.NewRequest(method,url,nil)
 		if err!=nil || g.permits(req)!=want{t.Fatalf("unexpected permission for %s %s",method,url)}
 	}
-	check("DELETE",base+"/42",false)
-	check("POST",base,true)
+	check("DELETE",base+"/42"+version,false)
 	check("POST",base,false)
+	check("POST",base+"?api-version=6.0-preview&extra=x",false)
+	check("POST",base+"?api-version=6.0-preview&api-version=6.0-preview",false)
+	check("POST",base+"?api-version=7.0",false)
+	check("POST",base+version,true)
+	check("POST",base+version,false)
 	g.setID(42)
-	check("GET",base+"/42",true)
-	check("DELETE",base+"/43",false)
-	check("POST",base+"/42/sessions",false)
-	check("POST",base+"/42/generatejitconfig",false)
-	check("DELETE",base+"/42",true)
+	check("GET",base+"/42"+version,true)
+	check("DELETE",base+"/43"+version,false)
+	check("POST",base+"/42/sessions"+version,false)
+	check("POST",base+"/42/generatejitconfig"+version,false)
+	check("DELETE",base+"/42"+version,true)
 	check("DELETE",base+"/42",false)
 }
