@@ -72,7 +72,7 @@ func readJobContent(ctx context.Context,c *http.Client,base,token,file,sha strin
 type JobRunRead struct{
  RunID,RepoID,HeadRepoID int64
  Attempt int
- Event,Branch,Path,HeadSHA,Status string
+ Event,Branch,Path,HeadSHA,Status,Conclusion string
  Private,NonFork,Enabled bool
  Workflow []byte
 }
@@ -80,6 +80,9 @@ func ReadSandboxJobRun(ctx context.Context,token string,runID int64,sha string)(
  return readSandboxJobRun(ctx,jobReadClient(),"https://api.github.com",token,runID,sha)
 }
 func readSandboxJobRun(ctx context.Context,c *http.Client,base,token string,runID int64,sha string)(JobRunRead,error){
+ return readSandboxJobRunState(ctx,c,base,token,runID,sha,false)
+}
+func readSandboxJobRunState(ctx context.Context,c *http.Client,base,token string,runID int64,sha string,terminal bool)(JobRunRead,error){
  var e JobRunRead
  if runID<=0 || !immutableSHA.MatchString(sha){return e,errors.New("invalid run identity")}
  if _,err:=checkSandbox(ctx,c,base,AppSandboxName,token);err!=nil{return e,err}
@@ -91,16 +94,17 @@ func readSandboxJobRun(ctx context.Context,c *http.Client,base,token string,runI
   SHA string `json:"head_sha"`
   Path string `json:"path"`
   Status string `json:"status"`
+  Conclusion string `json:"conclusion"`
   Repo repository `json:"repository"`
   HeadRepo repository `json:"head_repository"`
  }
  if err:=sandboxGET(ctx,c,base,token,"/repos/"+AppSandboxName+"/actions/runs/"+strconv.FormatInt(runID,10),&run);err!=nil{return e,errors.New("sandbox run read failed")}
  if run.ID!=runID || run.Attempt!=1 || run.Event!="workflow_dispatch" || run.Branch!="main" || run.SHA!=sha ||
-  run.Path!=jobWorkflowPath || (run.Status!="queued" && run.Status!="in_progress") ||
+  run.Path!=jobWorkflowPath || (!terminal && run.Status!="queued" && run.Status!="in_progress") || (terminal && (run.Status!="completed" || !knownJobConclusion(run.Conclusion))) ||
   run.Repo.ID!=appSandboxID || run.HeadRepo.ID!=appSandboxID ||
   !strings.EqualFold(run.Repo.FullName,AppSandboxName) || !strings.EqualFold(run.HeadRepo.FullName,AppSandboxName) ||
   !run.Repo.Private || run.Repo.Fork || !run.HeadRepo.Private || run.HeadRepo.Fork{return e,errors.New("run provenance mismatch")}
  raw,err:=readJobContent(ctx,c,base,token,jobWorkflowPath,sha);if err!=nil{return e,err}
  // Scope was checked separately; don't rely on partial embedded repository flags.
- return JobRunRead{RunID:run.ID,RepoID:run.Repo.ID,HeadRepoID:run.HeadRepo.ID,Attempt:run.Attempt,Event:run.Event,Branch:run.Branch,Path:run.Path,HeadSHA:run.SHA,Status:run.Status,Private:true,NonFork:true,Enabled:true,Workflow:raw},nil
+ return JobRunRead{RunID:run.ID,RepoID:run.Repo.ID,HeadRepoID:run.HeadRepo.ID,Attempt:run.Attempt,Event:run.Event,Branch:run.Branch,Path:run.Path,HeadSHA:run.SHA,Status:run.Status,Conclusion:run.Conclusion,Private:true,NonFork:true,Enabled:true,Workflow:raw},nil
 }

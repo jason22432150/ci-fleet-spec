@@ -154,3 +154,6 @@ CI #39 macOS 142733474110、Ubuntu 142733476572 兩個 detached supervisor cases
 
 ## CI #40 驗收（2026-12-01）
 macOS 142747331812、Ubuntu 142747330999 的 TestDetachedSyntheticSupervisor 三案例（manager exit、invalid release、one command verification）及 replay guards、Unix journal、SDK/REST/idle/recovery/process/modules 通過；Windows 142747330474 portable regression/modules 通過，未執行 Unix supervisor/journal。下一步 Intel Mac cifleet 新私人目錄執行 -verify-probe，失敗保留證據、不重試。無真實 JIT/dispatch/acquisition/cleanup；僅 synthetic direct child，非完整 containment 或 job success。實機待驗。
+
+## Intel Mac synthetic supervisor 實機通過與 terminal REST（2026-12-02）
+操作者回報 /Users/cifleet/p00-job-probe.tMcEluK1、uid502 cifleet、manager_exited/child_ready_after_manager_exit/duplicate_launch_denied=true、live_jit=false、synthetic-job-v1、isolated_session=true、process started/exited/exit_zero=true。x64 合成實機通過，不重測；非真實 JIT 或完整 containment。CI #41 success。新增唯讀 terminal run + attempt1 jobs 查詢：exact run/SHA/path/scope、單一 native job、runner ID/name/group/label、時間順序及已知一致 conclusion；讀 jobs 後再核對 run/immutable content。SDK 綁定 completed event、exact workflow bytes、fresh evidence；REST numeric job ID 不等同 SDK request/JobID。18 REST fixture、11 binding cases，尚未接實際回收 gate 或真實工作，嚴格格式仍待 live 驗證。Native live supervisor、authenticated creation/dispatch、cleanup 尚待完成；CI 待驗證。
