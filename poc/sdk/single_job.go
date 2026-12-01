@@ -26,6 +26,7 @@ type singleJobProbe struct {
  label string
  attempted,acquired,quarantined bool
  requestID int64
+ admissionMessageID int
  jobID string
  runnerID int
  runnerName string
@@ -60,6 +61,7 @@ func(p *singleJobProbe)acquire(ctx context.Context,c acquirer,reserved bool,m *s
  job:=m.JobAvailableMessages[0]
  if job==nil || !p.matches(job.JobMessageBase){return p.fail()}
  p.requestID=job.RunnerRequestID
+ p.admissionMessageID=m.MessageID
  p.jobID=job.JobID
  p.attempted=true
  got,err:=c.AcquireJobs(ctx,[]int64{p.requestID})

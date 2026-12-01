@@ -125,3 +125,6 @@ Commit 60b0167d7f3a650f1fcdedf5d965211466e00d55，https://github.com/jason224321
 
 ## CI #30 與 SDK Session Bootstrap（2026-12-01）
 CI #30 三平台實際 logs：Admission 7 cases、WaitJobProcess 2 cases/guards、REST/acquisition/idle/recovery 回歸與 modules verified 通過。新增官方 SDK v0.5.0 bootstrap，精確 sandbox registration exchange/body/RemoteAuth、bounded authenticated service base、group1 單一 matching empty set/DisableUpdate=true、exact session POST/owner/body/bearer、驗證 response 後 WithHTTPClient 綁定 narrow transport，禁止 refresh/replay。七個離線案例實際 SDK + fake HTTP（含 zero message poll/replay denial）。未接 live CLI，caller 須先有可信 scoped token、獨占 reservation，持久 ownership、fresh scope、真實 response/事件時序及 native supervisor/completion/ack 尚待整合；不派送或清除資源，舊 stage 清理需明確批准。CI 待通過，ARM64 延後。
+
+## CI #31 與工作事件／ACK（2026-12-01）
+CI #31 三平台七個 SDK Bootstrap 案例及回歸/module verification 通過。新增獨立 post-acquisition event state/transport：SDK v0.5.0 忽略未知內部事件，故先 bounded wire decode 拒絕未知、available、stale、重複/亂序；核對 assignment/start/completion 與 runner；記錄 admission message ID，checkpoint callback 先保存，再 exact queue DELETE ACK；歧義隔離、不重試，cursor poll capacity=1/max12，no-message/timeout 停止。仍為離線測試合約，checkpoint 模擬非真實 fsync，durable journal、initial wire proof、SDK phase handoff、真實訊息時序及 job supervisor/cleanup 未完成；不派送/認領/清除資源。CI 待通過，ARM64 延後。
