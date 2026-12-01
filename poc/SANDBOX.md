@@ -46,10 +46,12 @@ CI #9 實際三平台 logs 已確認 JWT 簽章及 token scope 模擬測試通�
 ## 2026-12-01 — 真實 App scope 預檢成功（操作者回報）
 已取得三個 true，唯讀 token scope 預檢通過。仍未驗證 Scale Set API。
 
-### 下一步：SDK 查詢（新 CLI 待 CI）
-官方 registration-token API 需要 Administration write，僅對此專用 App、僅 sandbox 修改 Administration 為 Read and write，若 GitHub 要求核准新增權限則確認安裝範圍後核准。保留 Metadata read，其他權限不變。此權限變更需使用者親自確認。原唯讀 CLI 仍只申請 read token。新版 SDK CLI 使用同一 PEM 在程序內簽署 JWT 並申請只限指定 sandbox 的 administration write token，不輸出憑證、不建立或刪除 runner；兩次 SDK 認證交換須明確 opt-in。預設 runner group ID 1 依 v0.5.0 官方範例，仍需實際驗證。CI 通過後才執行：
+### 下一步：SDK 查詢（CI #10 離線測試通過）
+官方 registration-token API 需要 Administration write，僅對此專用 App、僅 sandbox 修改 Administration 為 Read and write，若 GitHub 要求核准新增權限則確認安裝範圍後核准。保留 Metadata read，其他權限不變。此權限變更需使用者親自確認。原唯讀 CLI 仍只申請 read token。新版 SDK CLI 使用同一 PEM 在程序內簽署 JWT 並申請只限指定 sandbox 的 administration write token，不輸出憑證、不建立或刪除 runner；兩次 SDK 認證交換須明確 opt-in。預設 runner group ID 1 依 v0.5.0 官方範例，仍需實際驗證。CI #10 已通過；使用者確認專用 App 權限與安裝範圍後才執行：
 
 `cd poc/sdk`
 `go run -mod=readonly ./cmd/p00-sdk-smoke -repo jason22432150/ci-fleet-sandbox -runner-group-id 1 -app-id 6003992 -private-key /path/to/local.pem -allow-token-exchange`
 
 成功回報 scope 與 scale_set_list_read 布林值即可。失敗停止，不換更大權限 PAT、不開放所有 repo、不啟用 workflow。不需要把 token 放入環境變數。該命令只支援已授權的 sandbox；未通過 live list 前不建立 Scale Set。 
+
+CI #10：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46594598236 。三平台 App scope 與 SDK transport 測試均通過。此為離線驗證，真實 SDK list 仍待操作者本機輸出證據。SDK module 要求 Go 1.27.3（Go 自動工具鏈下載可能需要網路）；若版本或 API 錯誤，先停止並回報固定錯誤訊息，不提供憑證。
