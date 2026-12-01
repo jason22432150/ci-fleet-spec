@@ -136,3 +136,6 @@ CI #31 三平台七個 SDK Bootstrap 案例及回歸/module verification 通過�
 CI #33 三平台 success，核對 Ubuntu 142658575176、macOS 142658575435、Windows 142658575551 admission/bootstrap/event/ACK/process/REST/idle 回歸及 module verification。初始 poll HTTP response 先 bounded wire decode，七項統計必須明確存在且非 null，SDK decoded message 必須與 wire 完全一致；acquire response 檢查 count=1、exact ID，拒絕歧義與重送，event transport 需 transport-confirmed acquisition。新增實際 SDK + fake HTTP 測試（合法／未知混合／缺統計／錯 count），非真實工作認領。202 不授權 acquire。phase transition、持久 journal、job supervisor、REST terminal、清理仍待實作，嚴格 wire 合約可能拒絕真實變體。不派送、不刪除、本機 ARM64 延後。CI 待通過。
 
 補強 401 回歸：新版 transport 直接回傳 sanitized error，不向 SDK 傳遞 401 觸發 refresh；同步修正既有測試預期，新增實際 SDK + fake HTTP poll/acquire 401 反例，禁止額外 refresh/replay。CI #34 由後續版本取代，無真實工作認領。
+
+## CI #35 與 SDK phase handoff（2026-12-01）
+CI #35 三平台 13 SDK bootstrap cases（含 401/unknown/missing/count）、wire/statistics、admission/events/ACK/REST/idle/recovery 與 modules verified，#34 cancelled。原 SDK Session transport 單向切換 admission→event gate，核對 transport-confirmed acquisition/run/label/job/request/message/session，不重建 Session、不重認領、不允許第二次切換。後續 SDK poll 使用 authenticated wire，七項統計必須存在。六個實際 SDK+fake HTTP 案例（成功、錯 Session、checkpoint 失敗、ACK 歧義、未知事件、缺統計）。尚未實作 fsync ownership journal、job supervisor、真實 terminal REST/cleanup；callback 模擬、未派送或認領真實工作，ARM64 延後。CI 待通過。

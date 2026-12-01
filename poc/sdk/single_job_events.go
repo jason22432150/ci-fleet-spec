@@ -27,7 +27,7 @@ func decodeJobEventBatch(raw []byte,after int)(*scaleset.RunnerScaleSetMessage,e
  deny:=errors.New("unrecognized job event batch; retain resources")
  var w jobEventBatch
  if len(raw)>1<<20 || json.Unmarshal(raw,&w)!=nil || w.MessageID<=after ||
-  w.MessageType!="RunnerScaleSetJobMessages" || w.Statistics==nil{return nil,deny}
+  w.MessageType!="RunnerScaleSetJobMessages" || w.Statistics==nil || !completeAdmissionStatistics(raw){return nil,deny}
  var items []json.RawMessage
  if w.Body=="" || json.Unmarshal([]byte(w.Body),&items)!=nil || items==nil || len(items)>3{return nil,deny}
  m:=&scaleset.RunnerScaleSetMessage{MessageID:w.MessageID,Statistics:w.Statistics}
@@ -114,7 +114,8 @@ func(s *jobEventState)process(m *scaleset.RunnerScaleSetMessage)error{
 // Isolated post-acquisition transport. Never permits job acquisition,
 // refresh, JIT, resource deletion, or process control. One poll per cursor
 // (bounded total), one exact acknowledgement per processed message.
-// This module is not yet attached to the live SDK bootstrap.
+// Attached to the existing SDK Session only after verified acquisition;
+// the full lifecycle is still offline until a job-capable supervisor exists.
 type jobEventTransport struct{
  mu sync.Mutex
  next http.RoundTripper

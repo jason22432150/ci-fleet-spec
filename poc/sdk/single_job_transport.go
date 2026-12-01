@@ -65,6 +65,7 @@ type singleJobTransport struct{
  pollSent,pollOK,acquireSent,acquireOK bool
  requestID int64
  admissionWire *scaleset.RunnerScaleSetMessage
+ eventPhase *jobEventTransport
 }
 func newSingleJobTransport(next http.RoundTripper,s scaleset.RunnerScaleSetSession,base,label string,id int)(*singleJobTransport,error){
  if next==nil || id<=0 || !jobProbeLabel.MatchString(label) || s.SessionID==([16]byte{}) ||
@@ -86,7 +87,7 @@ func newSingleJobTransport(next http.RoundTripper,s scaleset.RunnerScaleSetSessi
 // The returned adapter remains responsible for calling p.acquire once.
 func(t *singleJobTransport)authorize(p *singleJobProbe,m *scaleset.RunnerScaleSetMessage,reserved bool,sha string,e jobRunEvidence,workflow []byte)error{
  t.mu.Lock();defer t.mu.Unlock()
- if !t.pollOK || t.admissionWire==nil || !reflect.DeepEqual(m,t.admissionWire) || t.requestID!=0 || t.acquireSent || !reserved || !verifyJobRun(p,sha,e,workflow) || p.label!=t.label || p.attempted ||
+ if t.eventPhase!=nil || !t.pollOK || t.admissionWire==nil || !reflect.DeepEqual(m,t.admissionWire) || t.requestID!=0 || t.acquireSent || !reserved || !verifyJobRun(p,sha,e,workflow) || p.label!=t.label || p.attempted ||
   m==nil || m.Statistics==nil || len(m.JobAvailableMessages)!=1 || m.JobAvailableMessages[0]==nil ||
   !p.matches(m.JobAvailableMessages[0].JobMessageBase) ||
   len(m.JobAssignedMessages)!=0 || len(m.JobStartedMessages)!=0 || len(m.JobCompletedMessages)!=0 {
@@ -105,6 +106,7 @@ func exactHeader(h http.Header,key,value string)bool{
 }
 func(t *singleJobTransport)RoundTrip(req *http.Request)(*http.Response,error){
  t.mu.Lock()
+ if t.eventPhase!=nil{e:=t.eventPhase;t.mu.Unlock();return e.RoundTrip(req)}
  allowed,poll:=t.permit(req)
  t.mu.Unlock()
  if !allowed{return nil,errors.New("single-job transport denied request")}
@@ -148,8 +150,14 @@ func(t *singleJobTransport)RoundTrip(req *http.Request)(*http.Response,error){
 // not just a caller returning an accepted ID.
 func(t *singleJobTransport)acquisitionConfirmed(p *singleJobProbe)bool{
  t.mu.Lock();defer t.mu.Unlock()
- return p!=nil && p.acquired && t.acquireSent && t.acquireOK && t.admissionWire!=nil &&
-  p.requestID==t.requestID && p.admissionMessageID==t.admissionWire.MessageID
+ return t.acquisitionConfirmedLocked(p)
+}
+func(t *singleJobTransport)acquisitionConfirmedLocked(p *singleJobProbe)bool{
+ return p!=nil && !p.quarantined && p.acquired && p.label==t.label && t.acquireSent && t.acquireOK && t.admissionWire!=nil &&
+  p.requestID==t.requestID && p.admissionMessageID==t.admissionWire.MessageID &&
+  len(t.admissionWire.JobAvailableMessages)==1 && t.admissionWire.JobAvailableMessages[0]!=nil &&
+  p.jobID==t.admissionWire.JobAvailableMessages[0].JobID &&
+  p.matches(t.admissionWire.JobAvailableMessages[0].JobMessageBase)
 }
 func(t *singleJobTransport)permit(req *http.Request)(bool,bool){
  if req==nil || req.URL==nil || req.Host!="" && req.Host!=req.URL.Host ||
