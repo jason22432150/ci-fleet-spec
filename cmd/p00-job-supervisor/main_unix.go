@@ -81,17 +81,16 @@ func start(exe,root string)error{
  dir:=filepath.Join(root,probeDir)
  if err:=os.Mkdir(dir,0700);err!=nil{return errors.New("fresh probe reservation required")}
  if syncDir(root)!=nil || persist(dir,"launch-intent.json",map[string]bool{"synthetic":true,"live_jit":false})!=nil{return errors.New("probe launch intent not persisted")}
- cmd:=syntheticCommand(exe,"-supervise-probe",dir)
- cmd.SysProcAttr=&syscall.SysProcAttr{Setsid:true}
- if err:=cmd.Start();err!=nil{return errors.New("supervisor start unknown; retain probe")}
- if err:=cmd.Process.Release();err!=nil{return errors.New("supervisor detach unknown; retain probe")}
- return nil
+ return detachWithFrame(exe,"-supervise-probe",dir,poc.NativeProbeValue)
 }
 func supervisor(exe,dir string)error{
  if !privateDir(dir) || filepath.Base(dir)!=probeDir{return errors.New("invalid probe directory")}
  // Verify the supervisor is the leader of its own process group (Setsid
  // was requested at launch). This is not a descendant-containment proof.
  if syscall.Getpgrp()!=os.Getpid(){return errors.New("independent process group required")}
+ value,err:=readDetachedFrame(os.Stdin)
+ _=os.Stdin.Close()
+ if err!=nil || value!=poc.NativeProbeValue{return errors.New("synthetic supervisor frame required")}
  if err:=persist(dir,"supervisor-started.json",map[string]bool{"isolated_group":true});err!=nil{return err}
  cmd:=syntheticCommand(exe,"-child-probe",dir)
  if err:=cmd.Start();err!=nil{return errors.New("synthetic child start failed")}
@@ -214,6 +213,7 @@ func run()error{
  if len(os.Args)!=3{return errors.New("select one fixed synthetic probe mode and private directory")}
  exe,err:=trustedExecutable();if err!=nil{return err}
  switch os.Args[1]{
+ case "-prepare-native":return prepareNative(exe,os.Args[2])
  case "-start-probe":return start(exe,os.Args[2])
  case "-verify-probe":
   v,err:=verifyProbe(exe,os.Args[2]);if err!=nil{return err}

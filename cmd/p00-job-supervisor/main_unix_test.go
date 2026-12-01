@@ -71,5 +71,7 @@ func TestDetachedSyntheticSupervisor(t *testing.T){
  if err:=os.Chmod(root,0755);err!=nil{t.Fatal(err)}
  if err:=exec.Command(exe,"-start-probe",root).Run();err==nil{t.Fatal("nonprivate root accepted")}
  if _,err:=os.Stat(filepath.Join(root,probeDir));!os.IsNotExist(err){t.Fatal("invalid root mutated")}
- if err:=exec.Command(exe,"-live-jit",root).Run();err==nil{t.Fatal("live mode accepted")}
+ for _,mode:=range []string{"-live-jit","-supervise-native","-prepare-native"}{
+  if err:=exec.Command(exe,mode,root).Run();err==nil{t.Fatal("unapproved native mode accepted")}
+ }
 }
