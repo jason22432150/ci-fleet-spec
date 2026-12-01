@@ -166,3 +166,6 @@ CI #43 三平台 success；macOS 142803618399、Ubuntu 142803618975 實際 logs 
 
 ## CI #44 與 Intel Mac Native Preparation 實機通過（2026-12-02）
 CI #44 https://github.com/jason22432150/ci-fleet-spec/actions/runs/46694296136 三平台 success，實際 logs 確認 terminal/SDK/idle/recovery/modules，適用平台 handoff/supervisor/journal 與 Darwin command contract 通過。操作者於 a2b5403ec897245f7524ba8ece97224b149aabc0 編譯，使用 uid502 cifleet 新建 /Users/cifleet/p00-job-stage.xodd2rVI，回報 {"archive_verified":true,"live_jit":false,"prepared":true}。第一次 /usr/bin/test 不存在且在建立 stage 前停止，改用 Bash builtin 後成功。固定 x64 archive 驗證、解壓、版本/digest 與準備證據保存實機通過（操作者回報）；保留新舊 stage，不重測。這不是 live launch 或完整程序樹隔離證據，尚無派送/認領/JIT/遠端清理；接續離線 authenticated ownership/launch、cleanup gate，ARM64 延後。
+
+## CI #45 與 authenticated creation 離線整合（2026-12-02）
+CI #45 三平台 actual logs success，terminal/SDK/idle/recovery/modules 及適用 Unix supervisor/handoff/journal、Darwin contract 通過。新增 Unix journaled creation 內部 adapter：明確空清單、SDK 認證 exchange 後精確 URL/bearer/body、一次 POST、先保存收到的 set ID，再 GET 確認完整零統計與身分，scope 再確認才持久化 set_api_verified；舊 caller ID 路徑不能推進此 reservation。合成測試包含不明建立結果、ID 錯誤、busy、缺計數、scope/持久化失敗與 replay。CI 待驗證；未接 live CLI 或實際 scope verifier、dispatch、JIT、acquire、cleanup。嚴格 wire subset 待真實驗證。不重測 Intel preparation、不改舊 stage。

@@ -30,6 +30,8 @@ type jobBootstrapParent struct{
  next http.RoundTripper
  installation,registration,admin,base string
  registrationSent,adminSent,listSent,listOK bool
+ emptyList bool
+ creation *jobCreationGate
 }
 func safeJobRequest(r *http.Request)bool{
  return r!=nil && r.URL!=nil && r.URL.Scheme=="https" && r.URL.User==nil &&
@@ -85,10 +87,14 @@ func(g *jobBootstrapParent)RoundTrip(r *http.Request)(*http.Response,error){
   if err!=nil || resp==nil || resp.StatusCode!=200{if resp!=nil && resp.Body!=nil{_ = resp.Body.Close()};return nil,denied}
   // The SDK decodes the bounded list; count must agree with array length.
   var list struct{Count *int;Value []json.RawMessage}
-  if !boundedJobResponse(resp,1<<20,&list) || list.Count==nil || *list.Count!=1 || len(list.Value)!=1{if resp.Body!=nil{_ = resp.Body.Close()};return nil,denied}
+  want:=1
+  if g.emptyList{want=0}
+  if !boundedJobResponse(resp,1<<20,&list) || list.Count==nil || *list.Count!=want || len(list.Value)!=want || list.Value==nil{if resp.Body!=nil{_ = resp.Body.Close()};return nil,denied}
   g.listOK=true
   return resp,nil
- default:return nil,denied
+ default:
+  if g.emptyList && g.listOK && g.creation!=nil{return g.creation.roundTrip(r)}
+  return nil,denied
  }
 }
 type jobBootstrapSession struct{

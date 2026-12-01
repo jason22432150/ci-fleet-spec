@@ -27,6 +27,8 @@ type jobJournalRecord struct {
  Sequence int `json:"sequence"`
  RepositoryID int64 `json:"repository_id"`
  SetID int `json:"set_id"`
+ APICreation bool `json:"api_creation,omitempty"`
+ SetAPIVerified bool `json:"set_api_verified,omitempty"`
  RunID int64 `json:"run_id"`
  Label string `json:"label"`
  Commit string `json:"commit"`
@@ -103,6 +105,8 @@ func(j *jobJournal)creationStep(ctx context.Context,phase string,setID int,runID
  deny:=errors.New("creation journal transition denied")
  if ctx.Err()!=nil || j.failed{return deny}
  n:=j.record
+ // The caller-ID fixture path cannot advance an authenticated creation.
+ if n.APICreation{return deny}
  switch phase{
  case "create_intent":
   if n.Phase!="pre_create" || setID!=0 || runID!=0{return deny}
