@@ -78,3 +78,5 @@ CI #14 三平台實際 logs 已通過 Session 三組測試及 module verificatio
 
 ## 真實 Session 生命週期通過（操作者回報）
 ID 2，名稱 ci-fleet-p00-empty-8143c714cd9e012da47cdb9a，八個 true，prior ambiguous 名稱未出現在指定 group 清單。下一步 -allow-zero-capacity-poll（不可同時加其他模式旗標），只在 CI 通過、Sandbox 無其他集合/操作者/工作且明確同意建立及清理新空集合與 session 後執行。單次 GetMessage(cursor=0, maxCapacity=0)，允許精確 session queue URL 與 matching bearer，不回報 URL/token，不 ack、不 acquire、不 refresh、不 JIT、不啟動 runner、不派送 workflow。預期 poll_completed=true、poll_empty=true、poll_outcome=no_message 或 zero_statistics 並原八個 true。若不支援 queue host、逾時或有未知工作狀態，停止保留名稱與 ID，勿重試。此非完整 listener loop 或 durable recovery。
+
+CI #15 三平台實際 logs 已通過零容量輪詢測試、網址驗證、失敗保留、回歸測試及 module verification：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46608065326 。可於操作者確認獨占且無活動的 Sandbox 並同意建立/清理本次空集合與 session 後，使用 -allow-zero-capacity-poll 配合既有 App 認證及 -allow-token-exchange。整體 timeout 四分鐘，實際輪詢可能等待至 SDK 的兩分鐘上限。不執行 workflow、不啟動 runner。失敗保留名稱和 ID，不重跑；不回傳 queue URL 或 token。真實輪詢尚未驗收。
