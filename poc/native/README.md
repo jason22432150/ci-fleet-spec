@@ -105,3 +105,6 @@ Commit 8269440d6b1a48f9cb83f28315a2c57beda144ec，https://github.com/jason224321
 
 ## V3 第三次真實 Idle JIT 完整通過（2026-12-01）
 操作者回報 set7/runner5（suffix ee7bf4ea615b6cd832121943），lifecycle created/empty_verified/deleted/absent_after_delete 及 jit_generated/runner_identity_verified/offline_nonbusy_verified/runner_removed/runner_absent/native_online/native_exited 全 true。V3 程式要求 STOP、SIGINT、直接子程序退出 0、未強制停止、helper wait 成功，後續重新核對身分/zero jobs/offline nonbusy、移除 Runner 與空 set 並確認不存在，故 macOS x64 真實 idle lifecycle 自動回收首次通過。非完整 job/三平台實測；舊三個 stage 與認證資料仍保留私人，不重用或輸出。先唯讀確認本機程序與固定認證檔存在性/權限，後續另設受控 job 模式及清理；idle timeout 與 busy/error stop 不可直接用於真實工作。Sandbox runs=0，CI #24 success，無新增派送或遠端操作。ARM64 仍延後。
+
+## 本機認證 metadata 與 Job Acquisition 離線開發（2026-12-01）
+操作者 ps 僅 OS services；upu5uycy、KW66Q2ME、j6KrjCIl 三個 stage 的 idle-runner 各有 .runner/.credentials/.credentials_rsaparams，均 cifleet:0600，未讀內容，.env 未列出。三次遠端已回收，舊本機尚未清理。後續另取得明確批准，在即時程序/權限檢查後僅清理三個 exact idle-runner 子目錄，保留 archive/helper；不輸出 _diag 或認證。新增離線 single-job contract：reserved=1、sandbox/manual dispatch、指定 run ID、預定 workflow ref/unique label、單一 available 且其他 demand=0、一次 acquire、exact response、sticky quarantine、exact runner/start/completion 關聯；cleanup candidate 需 REST terminal、fenced/reaped、fresh offline/nonbusy/zero jobs，不等於可刪除。未接 live transport 或啟用 workflow，SDK 真實欄位/統計時序/provenance 仍須驗證，CI 待通過。ARM64 延後。
