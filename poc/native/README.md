@@ -78,3 +78,6 @@ CI #22 https://github.com/jason22432150/ci-fleet-spec/actions/runs/46626025935 a
 
 ## 殘留資源確認與專用回收（CI 待通過）
 實測 set 5/group1 所有 jobs=0、busy=0、registered=1、idle=1，runner 3 exact name offline/busy=false。新增僅本次固定 ID/name 的 -allow-recover-first-idle-incident，須同時 -confirm-local-runner-stopped、sandbox App/group1、token exchange 明確同意，不可和其他模式並用。操作者先即時確認 cifleet 無 runner/helper/worker、獨占無其他工作或重啟。fresh scope、唯一 set、SDK runner ID/name/association、最新 stats、REST offline/nonbusy 後才允許一次 runner DELETE；確認 name absent、scope、set fresh empty 後才一次 set DELETE，確認 absent。transport 禁止 create/JIT/session/job；不盲重試或刪除本機資料。模擬測試涵蓋 busy/online/unknown/identity/assigned/scope/ambiguous/非空等。CI 通過後才提供一次性實測指令；V2 synthetic/real stop 仍未驗收，ARM64 延後。
+
+## CI #23 回收模組通過（2026-12-01）
+三平台實際 logs 核對 TestResidualRecovery 十案例、TestResidualTransport、V2/inspection/JIT/App 回歸與 module verification 通過：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46630306555 。僅允許操作者即時確認本機無 runner/helper/worker、無並行操作或重啟後，明確批准 -allow-recover-first-idle-incident -confirm-local-runner-stopped，回收固定 ID 3/5。程式重新確認遠端資料再各執行一次刪除；結果不明停止、不重試。尚未執行真實回收，保留舊 stage，不啟動新版 Runner；原停止原因未知，V2 合成與真實實測、ARM64 仍待完成。
