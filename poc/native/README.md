@@ -40,3 +40,9 @@ macOS x64 v2.338.2 實際套件 archive_verified=true、native_execution_verifie
 
 ## CI #18 已通過（2026-12-01）
 三平台實際 logs 確認 TestNativeHandoffRead、TestNativeHandoffEnvironment、套件與 SDK 回歸測試及 module verification 通過：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46616824311 。允許 x64 本機合成 handoff 測試。先 sudo -v，後續 stdin 傳輸使用 sudo -n，檢查 stage owner/mode，以 noclobber 建立 helper，不覆蓋既有檔案。只使用固定非秘密字串；不啟動 Runner、不派送工作。實際跨帳號 exec、真實 JIT、Online、S04、記憶體隔離仍未驗收。ARM64 實機 gate 保留。
+
+## 合成 Handoff 實機通過（2026-12-01）
+操作者回報 synthetic_handoff、minimal_environment、dedicated_identity true，live_jit false。實際 x64 跨帳號固定字串傳遞與最小環境成功，不代表真實 JIT 或完整隔離。
+
+## 合成程序管理（CI 待通過）
+同一 Go command 新增 -process-probe／-process-child，另編譯並以 noclobber 安裝 p00-native-supervise（原 p00-native-handoff 保留）。只接受原固定合成字串，啟動相同 helper 的直接子程序，以 readiness marker、SIGTERM、stop acknowledgment、Wait 確認停止；逾時/異常強制終止並回收直接子程序。20 秒整體上限、5 秒優雅停止等待；測試包含異常及逾時。CI 通過後才以 cifleet 身分在原 stage 執行。預期 process_started、process_ready、stop_signal_sent、process_exited、graceful_stop true，live_jit false。不啟動官方 Runner、不使用憑證、不觸發 workflow；不宣稱子孫程序、root/同 UID、崩潰恢復或完整 S04 已驗證。ARM64 後續通知。

@@ -24,7 +24,7 @@ func privateStage() (string,error){
 	exe,err:=os.Executable()
 	if err!=nil{return "",errors.New("helper path unavailable")}
 	stage:=filepath.Dir(exe)
-	if filepath.Dir(stage)!="/Users/cifleet" || !stageName.MatchString(filepath.Base(stage)) || filepath.Base(exe)!="p00-native-handoff"{return "",errors.New("helper must be staged in a new P00 runner directory")}
+	if filepath.Dir(stage)!="/Users/cifleet" || !stageName.MatchString(filepath.Base(stage)) || (filepath.Base(exe)!="p00-native-handoff" && filepath.Base(exe)!="p00-native-supervise"){return "",errors.New("helper must be staged in a new P00 runner directory")}
 	canonical,err:=filepath.EvalSymlinks(exe)
 	if err!=nil || canonical!=exe{return "",errors.New("helper symlink path denied")}
 	info,err:=os.Lstat(stage)
@@ -43,6 +43,15 @@ func run()error{
 	if err!=nil{return err}
 	if len(os.Args)!=2{return errors.New("select one synthetic probe mode")}
 	switch os.Args[1]{
+	case "-process-probe":
+		if filepath.Base(exe)!="p00-native-supervise"{return errors.New("process probe requires separate staged helper")}
+		if _,ok:=os.LookupEnv(poc.NativeHandoffKey);ok{return errors.New("unexpected inherited handoff environment")}
+		input,err:=poc.ReadNativeHandoff(os.Stdin)
+		if err!=nil || input!=poc.NativeProbeValue{return errors.New("synthetic probe value required")}
+		return runProcessProbe(exe,input)
+	case "-process-child":
+		if filepath.Base(exe)!="p00-native-supervise"{return errors.New("process child requires separate staged helper")}
+		return runProcessChild()
 	case "-probe":
 		if v,ok:=os.LookupEnv(poc.NativeHandoffKey);ok || v!=""{return errors.New("unexpected inherited handoff environment")}
 		input,err:=poc.ReadNativeHandoff(os.Stdin)
