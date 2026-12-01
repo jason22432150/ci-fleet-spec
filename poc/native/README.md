@@ -145,3 +145,6 @@ CI #36 三平台六個 SDK phase handoff cases 與回歸/modules verified 通過
 
 ## CI #37 驗收與資源建立前 Journal（2026-12-01）
 Ubuntu/macOS 實際 logs 確認 reservation/invalid root、四 admission、兩 checkpoint 案例通過；Windows portable suite 及三平台回歸/modules verified。新增共用獨占 slot 的離線 pre_create → create_intent → set_created → dispatch_intent → reserved 狀態模型，拒絕重複與亂序，寫入失敗保留 slot。確認 ID 仍由 caller 提供，非真實 API proof；尚未接 live adapter、帳號隔離、native supervisor、terminal REST/cleanup。未派送或認領真實工作，CI 待驗證。
+
+## CI #38 與 detached synthetic supervisor（2026-12-01）
+CI #38 三平台 success；macOS 142717003669、Ubuntu 142717005697 確認 TestPreCreationJournal/Failure、舊 journal；Windows 142717007974 portable suite；三平台 regression/modules verified。新增 Darwin/Linux cmd/p00-job-supervisor 固定 synthetic-only 模式：private canonical root、exclusive probe directory、launch intent fsync 後 Setsid supervisor、無繼承管理端 stdin/stdout/stderr/env、manager 退出不 wait/kill、supervisor 自然等待直接子程序並 fsync fixed evidence。測試建置實際 CLI，manager 先退出再 release child；成功/非零退出、重複啟動/非私人 root/live mode 拒絕。15 秒只限 synthetic release fixture，非真實工作 timeout。未接真實 Runner/JIT/Workflow/網路；process group leadership 非完整 containment，尚缺 descendant fence、controller/native 帳號隔離、斷電恢復、authenticated creation/dispatch、terminal REST/cleanup。Windows stub 不支援，portable suite 維持。CI 待通過，ARM64 實機延後。
