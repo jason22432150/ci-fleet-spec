@@ -63,3 +63,6 @@ Idle 專用 Scale Set 另設 DisableUpdate=true，fresh GET 確認後才允許 J
 
 ## Idle Helper 安裝與 sudo 前置檢查（操作者回報）
 p00-native-idle 已正確安裝至既有 stage（cifleet:staff、0700），不需要重裝。sudo 1.9.17p2、PTY 啟用、全域輸出未顯示 log_input/log_stdin/log_ttyin 開啟；log_passwords 本身不會開啟 I/O logging。cifleet 無 sudo 權限。先前 -ll -u 用法回傳 usage；改用目前管理帳號 sudo -l，核對適用 Defaults、特定 command tags/Defaults 及實際命令許可，避免只憑全域 sudo -V 判定。禁止修改 sudoers 或關閉 PTY，未知/有輸入記錄時不傳真實 JIT；仍需使用者確認 sandbox 獨占且無其他工作。ARM64 仍後續驗收。
+
+## sudo 政策前置檢查（操作者回報，2026-12-01）
+管理者 sudo -l 顯示一般 env_reset/env_keep/lecture_file/!log_allowed 及 (ALL) ALL，未顯示 log_input/log_stdin/log_ttyin 或 LOG_INPUT。與先前 sudo -V 結果合併，未見啟用 sudo 輸入記錄的證據；!log_allowed 只涉及允許命令事件日誌，不等同關閉所有 I/O logging。不是對所有 include、特定命令或第三方監控的完整稽核。不修改 sudo 設定。可在使用者明確確認 sandbox 獨占、無其他 Runner/workflow/工作且無其他輸入記錄機制時執行一次 idle live probe。既有 helper 不必重裝，先 git pull --ff-only、在 poc/sdk 執行 sudo -v 與已提供的 -allow-idle-native-jit 絕對路徑模式，管理程式不得以 root 執行。SDK 自動準備新目錄；不單獨 prepare。失敗時保留證據，不重試、不貼私鑰、JIT、認證檔或 _diag。真實上線與安全回收仍待驗收；ARM64 後續通知。
