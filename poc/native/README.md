@@ -25,3 +25,6 @@ uname x86_64、Go darwin/amd64、兩個 Apple Silicon/Rosetta sysctl unavailable
 
 ## 操作者實際 archive 校驗（2026-12-01）
 macOS x64 v2.338.2 實際套件 archive_verified=true、native_execution_verified=false。先完成 x64 路徑；使用者要求在需要 ARM 實機時再通知，ARM64 gate 仍保留。下一步建立獨立 Standard 帳號（建議短名稱 cifleet，非 admin），使用該帳號登入並確認身分。管理者需檢查該帳號無法讀取管理 PEM、SSH 等資料；勿給 Runner 帳號 PEM，勿加入 sudoers。以受控私人目錄重新校驗官方套件後，才做無憑證 version smoke。先不註冊 Runner、不派送 workflow；不要把 version smoke 當成 online 或工作執行驗收。
+
+## 專用帳號初步驗收（2026-12-01）
+操作者已建立 cifleet（UID 502、staff、非 admin），sudo -u cifleet id 成功，獨立 home /Users/cifleet。Home 顯示 ACL 存在，不可僅依 mode 或群組宣稱隔離。下一步以 cifleet 身分檢查現有管理 PEM 不可讀、存在的 SSH/keychain 目錄不可讀或搜尋，並確認無額外 sudo 授權；不存在的資料須標示 absent。若有存取權或檢查不明確，停止，不放寬 ACL 或修改 sudoers。通過後只將已校驗的官方 archive 複製至新的 cifleet 私人 staging 目錄，重新比對固定 SHA-256，以 cifleet 身分解壓並使用最小環境執行 ./bin/Runner.Listener --version。只輸出版本，不提供任何 JIT/PEM/token、不註冊、不派送 Workflow。此為 credential-free binary 啟動診斷，非完整 Native/安全驗收。官方 v2.338.2 Runner.cs 的 version 分支會回傳版本並結束：https://github.com/actions/runner/blob/v2.338.2/src/Runner.Listener/Runner.cs 。
