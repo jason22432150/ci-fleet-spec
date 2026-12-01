@@ -33,10 +33,12 @@ CI #7 三平台離線測試已通過（https://github.com/jason22432150/ci-fleet
 ## 已授權的私人測試環境（2026-12-01）
 指定 jason22432150/ci-fleet-sandbox，repo ID 1478892166，已確認 private、non-fork、未封存停用。測試範本位於 sandbox 的 p00/private-hybrid.yml.example，尚未啟用。主 repo 即使改為 private 仍禁止 Native Runner。
 
-### GitHub App 本地範圍驗證（CLI 尚待 CI）
+### GitHub App 本地範圍驗證（CLI 三平台離線 CI 已通過）
 在 https://github.com/settings/apps/new 建立專用 App，名稱自訂，Homepage URL 可填 sandbox URL，Webhook Active 關閉，不啟用 OAuth callback 或 user authorization。Repository permissions 先給 Administration read-only（metadata 自動 read），其他權限 No access；Only on this account。安裝選 Only select repositories 且僅 ci-fleet-sandbox，產生 PEM 存於本機專用目錄（不要放在 git repo 或同步磁碟）。後續實際 registration token 交換需另外授予 Administration write，不提前擴權。
 
 本機 Go 環境、在 ci-fleet-spec 根目錄執行：
 `go run ./cmd/p00-app-scope -app-id APP_ID -private-key /path/to/local.pem`
 
-APP_ID 為 GitHub App General 顯示的 App ID 或 Client ID；-private-key 只傳檔案路徑，不傳私鑰內容。程式簽署短效 JWT、發出指定 repo 的 installation 查詢並換取短效且限 scope/唯讀權限的 token，隨後驗證 repo 身分，只輸出三個布林值。不輸出 token 或 PEM。成功不表示具備 Runner 註冊或 Scale Set 權限。尚未完成 live 驗證；請等待 CI 通過才執行。官方文件：https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app
+APP_ID 為 GitHub App General 顯示的 App ID 或 Client ID；-private-key 只傳檔案路徑，不傳私鑰內容。程式簽署短效 JWT、發出指定 repo 的 installation 查詢並換取短效且限 scope/唯讀權限的 token，隨後驗證 repo 身分，只輸出三個布林值。不輸出 token 或 PEM。成功不表示具備 Runner 註冊或 Scale Set 權限。CI #9 已通過，可在本機執行唯讀範圍預檢；尚未完成 live 驗證。官方文件：https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app
+
+CI #9 實際三平台 logs 已確認 JWT 簽章及 token scope 模擬測試通過：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46589754606 。成功時僅回報 single_repository、private_non_fork、metadata_matches 三個布林值；失敗只回報固定錯誤訊息。不得回傳私鑰或 token。此階段不需要 Administration write，也不啟用 workflow。
