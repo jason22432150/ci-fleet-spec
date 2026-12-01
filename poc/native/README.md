@@ -116,3 +116,6 @@ CI #25 三平台 26 案例及回歸/module verification 通過。新增 inactive
 
 ## CI #27 與 REST 唯讀整合（2026-12-01）
 三平台 TestJobRunProvenance 12 cases、transport/Unauthorized、單工作及 idle/recovery 回歸/module verification 通過，#26 cancelled。新增獨立 job-read token：僅 Actions:read、Contents:read、Metadata:read，不含 Administration；固定 sandbox、拒絕額外權限。cmd/p00-job-read 僅明確批准憑證交換後 GET runs/workflows 與 immutable commit README，另實作 run ID/repo/attempt/event/path/SHA/immutable workflow bytes 讀取，尚未接 live acquisition。CI 待驗證，App 權限待實測；不啟用/派送 workflow、不建立 runner、不清理本機資料，ARM 延後。
+
+## CI #28 REST 唯讀測試通過（2026-12-01）
+Commit 60b0167d7f3a650f1fcdedf5d965211466e00d55，https://github.com/jason22432150/ci-fleet-spec/actions/runs/46641305767 三平台 success。核對 Ubuntu 142620862362、macOS 142620862731、Windows 142620862822 實際 logs：TestJobReadTokenScope、TestJobReadREST、TestAppScopeExchange、JobRunProvenance、SingleJobTransport/Unauthorized、Acquisition/CleanupGate、IdleStopEvidenceV3、ResidualRecovery、module verification 均通過。下一步操作者以現有本機 PEM 執行 cmd/p00-job-read，固定 sandbox commit 47690620146a8e277357cf60566626a8f7fecb14，僅交換唯讀 token 與 GET；真實 App 權限尚未驗證。未派送、認領、刪除資源或清理本機認證；ARM64 實機延後。
