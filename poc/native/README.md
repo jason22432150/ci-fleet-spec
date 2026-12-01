@@ -31,3 +31,9 @@ macOS x64 v2.338.2 實際套件 archive_verified=true、native_execution_verifie
 
 ## 管理憑證路徑與 sudo 檢查（2026-12-01）
 操作者回報 cifleet UID 502、PEM 不可讀、SSH/Keychains 目錄 read/search 檢查為不可存取，sudo -l -U cifleet 明確不允許。目錄存在性未獨立回報，缺少目錄不得視為保護證據；不是完整 S04 或所有 ACL、IPC 的驗收。允許下一階段無憑證 version smoke：重驗既有 v2.338.2 x64 archive，僅以 stdin 複製 archive bytes 至 cifleet 新建的 0700 私人目錄（不交付管理憑證）；以 cifleet 身分檢查固定長度及 SHA-256、解壓至新子目錄，再以最小 env 執行 bin/Runner.Listener --version。預期 2.338.2，回報新目錄與 exit 結果。不以 root 解壓，不執行 config.sh/run.sh、不註冊、不認領工作、不派送 workflow。版本成功不代表實際 online 或 CI 工作通過。ARM64 仍後續驗收。
+
+## macOS x64 二進位 smoke 通過（操作者回報，2026-12-01）
+已校驗與解壓至 /Users/cifleet/p00-runner.upu5uycy，UID 502，Runner.Listener --version 回傳 2.338.2，PASS。此僅為無憑證執行，未註冊或上線。
+
+## Synthetic handoff（CI 待通過）
+新增 cmd/p00-native-handoff：先驗證非 root cifleet 身分、0700 且 cifleet 擁有的 p00-runner.* stage 與 helper（不允許 helper symlink），僅接受固定測試字串，經 stdin 輸入，以 syscall.Exec 啟動相同 helper 的 probe-child，檢查精確的 HOME/USER/LOGNAME/PATH/ACTIONS_RUNNER_INPUT_JITCONFIG 環境且不在 argv 或檔案寫入值。子程序移除變數後只回報 synthetic_handoff、minimal_environment、dedicated_identity true、live_jit false。此階段禁止任何真正 JIT config、Runner registration、workflow 或 sudoers 修改。實機測試須先等 CI 通過；管理者建置 helper 並僅以 stdin 複製二進位至既有私有 stage、chmod 700，執行 sudo -H -u cifleet /usr/bin/env -i ... helper -probe，以 printf 傳固定非秘密字串。不能宣稱 env 對同 UID/root 不可見，沒有持久化或完整 ACL/IPC 隔離。後續整合 live 模式與程序停止/Online 驗證；ARM64 後續通知。
