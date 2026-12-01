@@ -73,3 +73,5 @@ CI #13 已通過三平台實際 logs 驗收：https://github.com/jason22432150/c
 
 ## 真實空白集合生命週期通過（操作者回報）
 ID 1、名稱 ci-fleet-p00-empty-6f82fadbe02b299f1c01cfca，四個 lifecycle true。原未知名稱尚無唯讀查詢輸出，下一個 session 模式先檢查它是否存在，存在或不明確則停止且不建立。新增 -allow-empty-session-lifecycle（不可同時使用 inspect 或原 lifecycle flag），CI 待通過。僅在 Sandbox 無其他操作者或工作、使用者同意建立/關閉 session 及建立/刪除本次空集合時執行。此模式不 poll、不 acquire、不 JIT、不啟動 runner、不觸發 workflow，錯誤保留資源並回報名稱及 ID，勿盲目重試。Session queue URL/token 不輸出。
+
+CI #14 三平台實際 logs 已通過 Session 三組測試及 module verification：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46606280995 。確認 sandbox 無其他操作者、無工作且明確同意本次建立及關閉 session、建立及刪除新空集合後，可於 poc/sdk 執行 -allow-empty-session-lifecycle 搭配既有 App 認證及 -allow-token-exchange。原未知名稱若存在或查詢失敗即停止。成功須回報 prior_absent、session_created、session_empty、session_closed 及 lifecycle 四個 true。失敗保留名稱及 ID，不重試或盲目刪除。不輸出憑證。不代表真實 session 已驗收。
