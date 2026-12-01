@@ -22,3 +22,6 @@
 
 ## 操作者架構識別（2026-12-01）
 uname x86_64、Go darwin/amd64、兩個 Apple Silicon/Rosetta sysctl unavailable；正確選擇 actions-runner-osx-x64-2.338.2.tar.gz。先進行現有 macOS x64 診斷，不取代 ARM64 正式驗收。下一步將官方套件下載至 mktemp 建立的私人目錄，以 -archive 驗證；只需回傳目錄位置和校驗 JSON，不提供憑證。尚未解壓或啟動 Runner。
+
+## 操作者實際 archive 校驗（2026-12-01）
+macOS x64 v2.338.2 實際套件 archive_verified=true、native_execution_verified=false。先完成 x64 路徑；使用者要求在需要 ARM 實機時再通知，ARM64 gate 仍保留。下一步建立獨立 Standard 帳號（建議短名稱 cifleet，非 admin），使用該帳號登入並確認身分。管理者需檢查該帳號無法讀取管理 PEM、SSH 等資料；勿給 Runner 帳號 PEM，勿加入 sudoers。以受控私人目錄重新校驗官方套件後，才做無憑證 version smoke。先不註冊 Runner、不派送 workflow；不要把 version smoke 當成 online 或工作執行驗收。
