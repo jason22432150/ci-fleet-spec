@@ -51,7 +51,27 @@ func checkSandbox(ctx context.Context, client *http.Client, base, name, token st
 	if strings.EqualFold(name, "jason22432150/ci-fleet-spec") {
 		return SandboxEvidence{}, errors.New("development repository prohibited")
 	}
-	get := func(path string, result any) error {
+
+	var scope installationRepositories
+	if err := sandboxGET(ctx, client, base, token, "/installation/repositories?per_page=2", &scope); err != nil { return SandboxEvidence{}, err }
+	if scope.TotalCount != 1 || len(scope.Repositories) != 1 { return SandboxEvidence{}, errors.New("installation token must be scoped to exactly one repository") }
+	r := scope.Repositories[0]
+	if r.ID <= 0 || !strings.EqualFold(r.FullName, name) || !eligible(r) {
+		return SandboxEvidence{}, errors.New("installation repository denied")
+	}
+	var metadata repository
+	if err := sandboxGET(ctx, client, base, token, "/repos/"+name, &metadata); err != nil { return SandboxEvidence{}, err }
+	if metadata.ID != r.ID || !strings.EqualFold(metadata.FullName, name) || !eligible(metadata) {
+		return SandboxEvidence{}, errors.New("repository metadata denied or changed")
+	}
+	return SandboxEvidence{true, true, true}, nil
+}
+
+func eligible(r repository) bool {
+	return r.Private && r.Visibility == "private" && !r.Fork && !r.Archived && !r.Disabled
+}
+
+func sandboxGET(ctx context.Context, client *http.Client, base, token, path string, result any) error {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
 		if err != nil { return errors.New("request construction failed") }
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -66,22 +86,4 @@ func checkSandbox(ctx context.Context, client *http.Client, base, name, token st
 		if err != nil || len(body) > maxBytes { return errors.New("invalid GitHub response size") }
 		if err := json.Unmarshal(body, result); err != nil { return errors.New("invalid GitHub response") }
 		return nil
-	}
-	var scope installationRepositories
-	if err := get("/installation/repositories?per_page=2", &scope); err != nil { return SandboxEvidence{}, err }
-	if scope.TotalCount != 1 || len(scope.Repositories) != 1 { return SandboxEvidence{}, errors.New("installation token must be scoped to exactly one repository") }
-	r := scope.Repositories[0]
-	if r.ID <= 0 || !strings.EqualFold(r.FullName, name) || !eligible(r) {
-		return SandboxEvidence{}, errors.New("installation repository denied")
-	}
-	var metadata repository
-	if err := get("/repos/"+name, &metadata); err != nil { return SandboxEvidence{}, err }
-	if metadata.ID != r.ID || !strings.EqualFold(metadata.FullName, name) || !eligible(metadata) {
-		return SandboxEvidence{}, errors.New("repository metadata denied or changed")
-	}
-	return SandboxEvidence{true, true, true}, nil
-}
-
-func eligible(r repository) bool {
-	return r.Private && r.Visibility == "private" && !r.Fork && !r.Archived && !r.Disabled
 }

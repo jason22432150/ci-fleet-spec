@@ -54,7 +54,13 @@ Additional scripted SDK listener tests exercise initial statistics, nil long-pol
 - #4: https://github.com/jason22432150/ci-fleet-spec/actions/runs/46541437219 (18c0fed32defd1693a17d5748a38ec1fa11df3d1), jobs Linux 142280865413, Windows 142280865715, macOS 142280865761.
 All six jobs and their SDK readonly, offline policy, architecture and static check steps succeeded. Evidence here is GitHub run/job/step metadata; not a live runner test.
 
-## Acquisition and JIT adapter proofs (CI pending)
+## Acquisition and JIT adapter proofs (CI passed)
 The scoped acquisition helper filters mock manual dispatch messages by owner/repository and request ID, deduplicates within the batch, limits the batch to a caller-supplied free budget, handles partial results, and stops with sanitized errors on ambiguity. The JIT proof validates a response against the intended name/set, consumes the opaque secret once and blocks concurrent/repeated issuance per attempt. Both are offline only; no live SDK calls are wired. Cross-message and restart idempotency, remote reconciliation, durable reservations and SDK-internal retries remain unverified. Manual dispatch event filtering alone is not a trust boundary. No claim of memory zeroization or actual runner launch.
 
 Next: run race-enabled SDK tests, prepare explicit scoped live API smoke and native runner cleanup; do not create a private sandbox or run any write API before authorization.
+
+## CI #5 — verified
+Commit 97049327352b32a27d4e6f81e2ee40f33f69e3b2; run https://github.com/jason22432150/ci-fleet-spec/actions/runs/46549917689. Linux 142310259724, macOS 142310259743, Windows 142310261055: all jobs succeeded. Actual logs on each platform show PASS for TestAcquireAvailable, TestJITSingleAttempt, TestJITInvalidAndAmbiguousResponses and TestJITConsumerFailure, plus all modules verified. SDK tests ran with -mod=readonly -race. This is offline evidence only.
+
+## Read-only permissions and cleanup review (CI pending)
+Optional sandbox diagnostics probe read-only runner, variables and PR endpoints after private installation scope checks. No response content is printed; success establishes endpoint readability only. Cleanup model rejects unknown, stale, busy, online, mismatched and nonterminal resources; an offline candidate is only for review, not deletion. Durable ownership, process fencing, atomic operations and real GitHub/host reconciliation remain unimplemented. No real credentials, repositories, runner registration or deletion used. Next: verify CI, then prepare the minimal scoped live SDK smoke and operator checklist.
