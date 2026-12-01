@@ -96,10 +96,15 @@ func checkAppScopeWithPermission(ctx context.Context,client *http.Client,base,jw
 		Selection string `json:"repository_selection"`
 		Account struct{Login string `json:"login"`} `json:"account"`
 		Suspended *time.Time `json:"suspended_at"`
+		Permissions map[string]string `json:"permissions"`
 	}
 	if err:=sandboxGET(ctx,client,base,jwt,"/repos/"+AppSandboxName+"/installation",&install);err!=nil{return SandboxEvidence{},errors.New("app not installed on sandbox or installation lookup failed")}
 	if install.ID<=0 || install.Selection!="selected" || !strings.EqualFold(install.Account.Login,"jason22432150") || install.Suspended!=nil{
 		return SandboxEvidence{},errors.New("installation must use selected repositories on the sandbox owner account")
+	}
+	// The installed permissions can lag behind the App registration until approved.
+	if permission=="write" && install.Permissions["administration"]!="write" {
+		return SandboxEvidence{},errors.New("sandbox installation Administration write not approved; review installed App permissions")
 	}
 	body,err:=json.Marshal(struct{
 		Repositories []int64 `json:"repository_ids"`
@@ -115,7 +120,7 @@ func checkAppScopeWithPermission(ctx context.Context,client *http.Client,base,jw
 	resp,err:=client.Do(req)
 	if err!=nil{return SandboxEvidence{},errors.New("installation token exchange failed")}
 	defer resp.Body.Close()
-	if resp.StatusCode!=http.StatusCreated{return SandboxEvidence{},errors.New("installation token exchange rejected")}
+	if resp.StatusCode!=http.StatusCreated{return SandboxEvidence{},fmt.Errorf("installation token exchange rejected (HTTP %d)",resp.StatusCode)}
 	var token struct{
 		Value string `json:"token"`
 		Expires time.Time `json:"expires_at"`

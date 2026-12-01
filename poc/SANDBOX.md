@@ -55,3 +55,6 @@ CI #9 實際三平台 logs 已確認 JWT 簽章及 token scope 模擬測試通�
 成功回報 scope 與 scale_set_list_read 布林值即可。失敗停止，不換更大權限 PAT、不開放所有 repo、不啟用 workflow。不需要把 token 放入環境變數。該命令只支援已授權的 sandbox；未通過 live list 前不建立 Scale Set。 
 
 CI #10：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46594598236 。三平台 App scope 與 SDK transport 測試均通過。此為離線驗證，真實 SDK list 仍待操作者本機輸出證據。SDK module 要求 Go 1.27.3（Go 自動工具鏈下載可能需要網路）；若版本或 API 錯誤，先停止並回報固定錯誤訊息，不提供憑證。
+
+## SDK token exchange troubleshooting
+If the local SDK CLI returns "installation token exchange rejected", check the dedicated App registration Administration permission and the installed App's approval of the new permission separately. At https://github.com/settings/installations locate CI-Fleet-P00, review the requested permissions and approve only the intended Administration write on ci-fleet-sandbox. Do not grant access to other repositories. The updated CLI checks installed Administration write before requesting the token, and reports only the numeric HTTP status on exchange rejection. No raw API response or credential is printed. No Scale Set list is attempted on rejection. See https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration .
