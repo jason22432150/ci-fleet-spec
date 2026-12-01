@@ -75,3 +75,40 @@ func TestResidualTransport(t *testing.T){
  check("DELETE",setSuffix+"/5"+q,true)
  check("DELETE",setSuffix+"/5"+q,false)
 }
+
+func TestSecondResidualTransport(t *testing.T){
+ g:=&residualTransport{target:secondResidual(),base:smokeTransport{repo:"jason22432150/ci-fleet-sandbox"}}
+ q:="?api-version=6.0-preview"
+ check:=func(method,path string,want bool){
+  req,err:=http.NewRequest(method,"https://test.actions.githubusercontent.com"+path,nil)
+  if err!=nil || g.permits(req)!=want{t.Fatal("second incident permission mismatch")}
+ }
+ check("GET",runnerSuffix+"/3"+q,false)
+ check("GET",setSuffix+"/5"+q,false)
+ check("GET",runnerSuffix+"/4"+q,true)
+ check("GET",setSuffix+"/6"+q,true)
+ g.allowRunner()
+ check("DELETE",runnerSuffix+"/3"+q,false)
+ check("DELETE",runnerSuffix+"/4"+q,true)
+ check("DELETE",runnerSuffix+"/4"+q,false)
+ g.allowSet()
+ check("DELETE",setSuffix+"/5"+q,false)
+ check("DELETE",setSuffix+"/6"+q,true)
+}
+type secondResidualFake struct{fakeJIT}
+func(f *secondResidualFake)RemoveRunner(ctx context.Context,id int64)error{
+ if id!=4{return errors.New("wrong runner")}
+ if err:=f.fakeJIT.RemoveRunner(ctx,id);err!=nil{return err}
+ f.set.Statistics=&scaleset.RunnerScaleSetStatistic{}
+ return nil
+}
+func TestSecondResidualRecovery(t *testing.T){
+ target:=secondResidual()
+ f:=&secondResidualFake{}
+ f.set=&scaleset.RunnerScaleSet{ID:target.setID,Name:target.setName,RunnerGroupID:1,Statistics:&scaleset.RunnerScaleSetStatistic{TotalRegisteredRunners:1,TotalIdleRunners:1}}
+ f.runner=&scaleset.RunnerReference{ID:target.runnerID,Name:target.runnerName,RunnerScaleSetID:target.setID}
+ busy:=false
+ e,err:=recoverResidualTarget(context.Background(),f,target,func(context.Context)error{return nil},func(context.Context,int)(restRunnerState,error){return restRunnerState{ID:target.runnerID,Name:target.runnerName,Status:"offline",Busy:&busy},nil},func(){},func(){})
+ if err!=nil || !e.SetAbsent || e.RunnerID!=4 || e.SetID!=6 || f.removed!=1 || f.deletes!=1{t.Fatal("second recovery failed")}
+ if _,err:=recoverResidualTarget(context.Background(),f,residualTarget{setID:7,runnerID:8},func(context.Context)error{return nil},nil,func(){},func(){});err==nil{t.Fatal("unapproved target accepted")}
+}

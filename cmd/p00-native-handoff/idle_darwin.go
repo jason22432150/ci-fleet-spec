@@ -53,6 +53,7 @@ func prepareIdleRunner(exe string)error{
 
 type idleProcessEvidence struct{
  Protocol string `json:"protocol"`
+ StopSignal string `json:"stop_signal"`
  Reason string `json:"reason"`
  ExitCode *int `json:"exit_code"`
  Forced bool `json:"forced"`
@@ -92,7 +93,7 @@ func runIdleRunner(exe string)error{
  cmd.Env=nil
  done:=make(chan error,1)
  go func(){done<-cmd.Wait()}()
- e:=idleProcessEvidence{Started:true,Protocol:"stop-v2",Reason:"unknown"}
+ e:=idleProcessEvidence{Started:true,Protocol:"stop-v3",Reason:"unknown"}
  // Only this fixed-schema result leaves the private runner directory.
  defer func(){_ = json.NewEncoder(os.Stdout).Encode(e)}()
  stop:=make(chan bool,1)
@@ -108,12 +109,14 @@ func runIdleRunner(exe string)error{
  case e.StopRequested=<-stop:
   if e.StopRequested{e.Reason="stop_frame"}else{e.Reason="invalid_control"}
  }
- if err:=cmd.Process.Signal(syscall.SIGTERM);err!=nil{
+ // The upstream runner manual-trap path forwards SIGINT, and Terminal handles Ctrl+C.
+ if err:=cmd.Process.Signal(os.Interrupt);err!=nil{
   e.Reason="signal_failed";e.Forced=true
   _=cmd.Process.Kill();<-done
   e.Exited=true;code:=cmd.ProcessState.ExitCode();e.ExitCode=&code
   return errors.New("idle listener stop failed")
  }
+ e.StopSignal="SIGINT"
  grace:=time.NewTimer(40*time.Second)
  defer grace.Stop()
  select{

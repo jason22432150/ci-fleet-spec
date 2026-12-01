@@ -73,6 +73,7 @@ func main(){
 	repo:=flag.String("repo","","explicitly authorized private owner/repository")
 	group:=flag.Int("runner-group-id",-1,"verified repository runner group ID")
 	exchange:=flag.Bool("allow-token-exchange",false,"allow SDK credential exchange POSTs, no resource writes")
+	recoverSecond:=flag.Bool("allow-recover-second-idle-incident",false,"explicitly approve recorded set 6 and runner 4 recovery after local stop confirmation")
 	recoverFirst:=flag.Bool("allow-recover-first-idle-incident",false,"explicitly approve removal of recorded set 5 and runner 3 after local stop confirmation")
 	localStopped:=flag.Bool("confirm-local-runner-stopped",false,"operator attests fresh process check and no restart or other sandbox operator")
 	inspectRunner:=flag.Int("inspect-runner-id",0,"read-only exact runner status; requires inspect-set")
@@ -89,13 +90,14 @@ func main(){
 	timeout:=time.Minute
 	if *poll || *jit{timeout=4*time.Minute}
 	if *idle!=""{timeout=6*time.Minute}
-	if *recoverFirst{timeout=3*time.Minute}
+	if *recoverFirst || *recoverSecond{timeout=3*time.Minute}
 	ctx,cancel:=context.WithTimeout(context.Background(),timeout)
 	defer cancel()
-	if *localStopped && !*recoverFirst{fmt.Fprintln(os.Stderr,"P00 recovery: local attestation requires incident recovery mode");os.Exit(1)}
-	if *recoverFirst {
-		if !*localStopped || *inspect!="" || *inspectRunner!=0 || *idle!="" || *jit || *poll || *session || *lifecycle || *repo!=poc.AppSandboxName || *group!=1 || *appID=="" || *key=="" || !*exchange || flag.NArg()!=0 {fmt.Fprintln(os.Stderr,"P00 recovery: exact sandbox App mode and explicit local stop attestation required");os.Exit(1)}
-		if err:=runResidualRecovery(ctx,*appID,*key);err!=nil{fmt.Fprintln(os.Stderr,"P00 recovery:",err);os.Exit(1)}
+	if *localStopped && !*recoverFirst && !*recoverSecond{fmt.Fprintln(os.Stderr,"P00 recovery: local attestation requires incident recovery mode");os.Exit(1)}
+	if *recoverFirst || *recoverSecond {
+		if (*recoverFirst && *recoverSecond) || !*localStopped || *inspect!="" || *inspectRunner!=0 || *idle!="" || *jit || *poll || *session || *lifecycle || *repo!=poc.AppSandboxName || *group!=1 || *appID=="" || *key=="" || !*exchange || flag.NArg()!=0 {fmt.Fprintln(os.Stderr,"P00 recovery: exact sandbox App mode and explicit local stop attestation required");os.Exit(1)}
+		target:=firstResidual();if *recoverSecond{target=secondResidual()}
+		if err:=runResidualRecoveryTarget(ctx,*appID,*key,target);err!=nil{fmt.Fprintln(os.Stderr,"P00 recovery:",err);os.Exit(1)}
 		return
 	}
 	if *idle!="" {
