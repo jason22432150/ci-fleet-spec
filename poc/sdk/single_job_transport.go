@@ -58,7 +58,9 @@ func jobServiceURL(raw string)(*url.URL,error){
 type singleJobTransport struct{
  mu sync.Mutex
  next http.RoundTripper
- queue,acquireURL,token,label string
+ queue,acquireURL,token,label,owner string
+ sessionID [16]byte
+ setID int
  pollSent,pollOK,acquireSent bool
  requestID int64
 }
@@ -74,7 +76,7 @@ func newSingleJobTransport(next http.RoundTripper,s scaleset.RunnerScaleSetSessi
  // Match pinned SDK client.requestURL: service base + exact endpoint + version.
  b.Path=strings.TrimRight(b.Path,"/")+fmt.Sprintf("/_apis/runtime/runnerscalesets/%d/acquirejobs",id)
  b.RawQuery="api-version=6.0-preview"
- return &singleJobTransport{next:next,queue:q.String(),acquireURL:b.String(),token:s.MessageQueueAccessToken,label:label},nil
+ return &singleJobTransport{next:next,queue:q.String(),acquireURL:b.String(),token:s.MessageQueueAccessToken,label:label,owner:s.OwnerName,sessionID:s.SessionID,setID:id},nil
 }
 
 // Called only after the first poll, exact event validation by singleJobProbe,

@@ -119,3 +119,6 @@ CI #25 三平台 26 案例及回歸/module verification 通過。新增 inactive
 
 ## CI #28 REST 唯讀測試通過（2026-12-01）
 Commit 60b0167d7f3a650f1fcdedf5d965211466e00d55，https://github.com/jason22432150/ci-fleet-spec/actions/runs/46641305767 三平台 success。核對 Ubuntu 142620862362、macOS 142620862731、Windows 142620862822 實際 logs：TestJobReadTokenScope、TestJobReadREST、TestAppScopeExchange、JobRunProvenance、SingleJobTransport/Unauthorized、Acquisition/CleanupGate、IdleStopEvidenceV3、ResidualRecovery、module verification 均通過。下一步操作者以現有本機 PEM 執行 cmd/p00-job-read，固定 sandbox commit 47690620146a8e277357cf60566626a8f7fecb14，僅交換唯讀 token 與 GET；真實 App 權限尚未驗證。未派送、認領、刪除資源或清理本機認證；ARM64 實機延後。
+
+## 真實唯讀權限通過與工作 admission（2026-12-01）
+操作者先回報 actions read not approved，批准既有 App 權限後 scope 三 true、runs_read/workflows_read/contents_read/no_runs/no_workflows 全 true。真實唯讀已驗證。新增 admission 組合：實際 REST reader adapter、session ID/owner/set/label/queue/token 綁定、poll 前後各核對 immutable workflow/run、單次 acquire、未知隔離，七個假 session/transport 案例；另新增直接子程序自然退出等待 primitive，拒絕 CommandContext kill hook、無 idle timeout/signal/kill、只證明直接子程序 reaped/exit code，非工作終態或 descendant fence。尚未接 live CLI/Runner，不能派送或認領真實工作；SDK authenticated base/bootstrap、ack/completion、持久 ownership、獨立 native supervisor、本機清理仍待完成。CI 待通過，ARM64 延後。
