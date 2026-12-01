@@ -81,3 +81,6 @@ CI #22 https://github.com/jason22432150/ci-fleet-spec/actions/runs/46626025935 a
 
 ## CI #23 回收模組通過（2026-12-01）
 三平台實際 logs 核對 TestResidualRecovery 十案例、TestResidualTransport、V2/inspection/JIT/App 回歸與 module verification 通過：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46630306555 。僅允許操作者即時確認本機無 runner/helper/worker、無並行操作或重啟後，明確批准 -allow-recover-first-idle-incident -confirm-local-runner-stopped，回收固定 ID 3/5。程式重新確認遠端資料再各執行一次刪除；結果不明停止、不重試。尚未執行真實回收，保留舊 stage，不啟動新版 Runner；原停止原因未知，V2 合成與真實實測、ARM64 仍待完成。
+
+## 第一次殘留資源回收實測通過（2026-12-01）
+操作者重新確認 cifleet 僅 OS services，回收結果 set_id=5/runner_id=3、identity_verified/offline_nonbusy_verified/runner_removed/runner_absent/set_empty_verified/set_removed/set_absent 全 true。已實際回收本次遠端資源，不再重跑 incident recovery；保留舊本機 stage 及私人認證資料，不重用或輸出。原 graceful stop 未通過且根因未知。下一步建立新的 cifleet 0700 stage，只複製舊 archive.tar.gz（不複製 Runner 或認證資料），以 noclobber 安裝 p00-native-idle-v2，執行 -idle-protocol-probe：固定合成字串、等待 P00_PROTOCOL_READY_V2、傳 P00_STOP_V2，保持 stdin open 到 helper exit，驗證 exit 0、explicit_stop=true/live_jit=false。此步無真實 JIT/遠端資源操作/工作。保留新 stage path 供後續正式 retry；SDK 屆時重新校驗 archive 並建立全新 idle-runner。真實 V2 stop、工作、舊本機資料清理、ARM64 尚未驗收。
