@@ -83,3 +83,5 @@ CI #15 三平台實際 logs 已通過零容量輪詢測試、網址驗證、失�
 
 ## 真實零容量輪詢通過（操作者回報）
 ID 3，名稱 ci-fleet-p00-empty-4114feb8aebeae534a296ec4，十個 true、poll_outcome=no_message。接著先驗證未啟動 JIT Runner 的建立及回收，避免認領工作後無可用 Runner。新增 -allow-unstarted-jit-lifecycle，CI 待通過。僅限空集合清單、獨占且無活動的 Sandbox，須明確同意新集合與 JIT Runner 建立/清理。JIT config 不輸出、不存檔、不執行；以 SDK 身分、集合無工作統計、REST exact ID/name offline/busy=false 核實後才移除本次 Runner，確認名稱不存在，再清理集合。REST 對 Scale Set Runner 的可見性尚未實測，404 不代表清理完成。錯誤保留名稱與 ID，不重試或盲目刪除。不啟動本機 Runner、不派送 Workflow、不認領工作。
+
+CI #16 三平台實際 logs 已通過 JIT lifecycle 八種案例、transport、統計、既有功能回歸及 module verification：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46609359804 。操作者確認獨占、無工作、無既有 Scale Set 的 sandbox 並明確同意建立與回收本次新集合及未啟動 Runner 後，可執行 -allow-unstarted-jit-lifecycle 搭配既有 App 認證及 -allow-token-exchange。若 REST 查詢 404 或其他錯誤、身分或狀態不明，保留名稱與 ID，停止，不重跑或刪除。JIT config 不得輸出、存檔或啟動。真實 JIT lifecycle 仍待操作者回報。
