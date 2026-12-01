@@ -108,3 +108,6 @@ Commit 8269440d6b1a48f9cb83f28315a2c57beda144ec，https://github.com/jason224321
 
 ## 本機認證 metadata 與 Job Acquisition 離線開發（2026-12-01）
 操作者 ps 僅 OS services；upu5uycy、KW66Q2ME、j6KrjCIl 三個 stage 的 idle-runner 各有 .runner/.credentials/.credentials_rsaparams，均 cifleet:0600，未讀內容，.env 未列出。三次遠端已回收，舊本機尚未清理。後續另取得明確批准，在即時程序/權限檢查後僅清理三個 exact idle-runner 子目錄，保留 archive/helper；不輸出 _diag 或認證。新增離線 single-job contract：reserved=1、sandbox/manual dispatch、指定 run ID、預定 workflow ref/unique label、單一 available 且其他 demand=0、一次 acquire、exact response、sticky quarantine、exact runner/start/completion 關聯；cleanup candidate 需 REST terminal、fenced/reaped、fresh offline/nonbusy/zero jobs，不等於可刪除。未接 live transport 或啟用 workflow，SDK 真實欄位/統計時序/provenance 仍須驗證，CI 待通過。ARM64 延後。
+
+## CI #25 與單一工作 API 邊界（2026-12-01）
+CI #25 三平台 26 案例及回歸/module verification 通過。新增 inactive p00-job.yml.example（手動觸發、指定 label、僅 macOS x64 smoke、無 checkout/外部 Action/秘密、permissions 空、2 分鐘 job timeout）、immutable commit exact workflow bytes 與 REST run/repo/head repo/attempt/path/event 驗證模型。獨立 transport 依 SDK v0.5.0 精確 queue GET capacity=1/session bearer、單次 acquirejobs POST exact ID body、禁止額外方法/ack/refresh/retry。仍未接入 live tool，需先取得可信 session/base、REST provenance 與 reservation；Actions read 權限及實際欄位待驗。尚未啟用 workflow、認領工作、刪除任何資源或本機資料。舊 stage 清理另行明確批准；CI 待通過，ARM64 延後。

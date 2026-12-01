@@ -1,0 +1,21 @@
+name: P00 single native job
+on:
+  workflow_dispatch:
+    inputs:
+      runner_label:
+        description: Exact reserved P00 scale-set label
+        required: true
+        type: string
+permissions: {}
+jobs:
+  native:
+    runs-on: ${{ inputs.runner_label }}
+    timeout-minutes: 2
+    steps:
+      - name: Native platform smoke
+        shell: bash
+        run: |
+          set -eu
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = x86_64
+          printf '%s\n' 'P00_NATIVE_JOB_OK'
