@@ -19,3 +19,6 @@
 
 ## CI #17 已通過
 三平台實際 logs 確認 TestPinnedRunnerPackage、TestRunnerArchiveBytes、TestRunnerArchiveFile 與 SDK 回歸測試通過：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46610456798 。可執行無憑證 -describe，搭配 uname -m、go env GOOS GOARCH 及 macOS sysctl -n hw.optional.arm64 / sysctl -in sysctl.proc_translated 確認主機與程序架構（不支援的 sysctl key 可回報 unavailable）。下載指定官方 archive 後用 -archive 校驗。此階段不解壓、不啟動 Runner、不建立帳號、不改權限、不派送 workflow。CI 測試使用合成資料，不代表真實 archive 或 Native 執行已通過。符號連結測試依 OS 能否建立 symlink 而定。
+
+## 操作者架構識別（2026-12-01）
+uname x86_64、Go darwin/amd64、兩個 Apple Silicon/Rosetta sysctl unavailable；正確選擇 actions-runner-osx-x64-2.338.2.tar.gz。先進行現有 macOS x64 診斷，不取代 ARM64 正式驗收。下一步將官方套件下載至 mktemp 建立的私人目錄，以 -archive 驗證；只需回傳目錄位置和校驗 JSON，不提供憑證。尚未解壓或啟動 Runner。
