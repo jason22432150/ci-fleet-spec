@@ -60,3 +60,6 @@ Idle 專用 Scale Set 另設 DisableUpdate=true，fresh GET 確認後才允許 J
 
 ## CI #21 已通過（2026-12-01）
 三平台 logs 核對 TestIdleNativeGuards、TestIdleJITHookCleanupGuard 四案例及既有回歸/module verification 通過，macOS process 六案例通過：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46620126577 。#20 已取消。Sandbox main tree 無正式 workflow，runs total=0，仍須確認 runner/workflow registry 與獨占性（connector 無法取得兩個端點）。先安裝新 p00-native-idle helper（不覆蓋、不執行），並以 sudo -ll -u cifleet 等唯讀資訊檢查管理者適用 sudo Defaults/tags 是否啟用 log_input/log_stdin/log_ttyin/LOG_INPUT 或額外 I/O plugin；不可僅依預設值判定。若有記錄或未知則不傳真實 JIT。使用者確認無其他操作者/工作，待檢查通過才允許 SDK live 模式；不單獨執行 -idle-prepare（SDK 自行一次性準備）。保留原 staging 與失敗證據，不變更 sudoers、不索取秘密、不派送 workflow。ARM64 仍延後。
+
+## Idle Helper 安裝與 sudo 前置檢查（操作者回報）
+p00-native-idle 已正確安裝至既有 stage（cifleet:staff、0700），不需要重裝。sudo 1.9.17p2、PTY 啟用、全域輸出未顯示 log_input/log_stdin/log_ttyin 開啟；log_passwords 本身不會開啟 I/O logging。cifleet 無 sudo 權限。先前 -ll -u 用法回傳 usage；改用目前管理帳號 sudo -l，核對適用 Defaults、特定 command tags/Defaults 及實際命令許可，避免只憑全域 sudo -V 判定。禁止修改 sudoers 或關閉 PTY，未知/有輸入記錄時不傳真實 JIT；仍需使用者確認 sandbox 獨占且無其他工作。ARM64 仍後續驗收。
