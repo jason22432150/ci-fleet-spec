@@ -70,3 +70,6 @@ CI #12 三平台實際 logs 已通過 TestEmptyLifecycle 六個案例與 TestLif
 操作者回報 planned name ci-fleet-p00-empty-cab3917b6c29694f9f944306、建立結果不明。原 transport 拒絕 SDK 自動加上的 api-version=6.0-preview，已修正精確 query allowlist；CI 待驗證。先用新增 -inspect-set ci-fleet-p00-empty-cab3917b6c29694f9f944306（不得同時加 -allow-empty-set-lifecycle）查詢指定名稱。保留 -repo、-runner-group-id、-app-id、-private-key、-allow-token-exchange。此模式只交換認證、列出集合並過濾名稱，不會建立或刪除任何集合。回報 found、ID、group_id、statistics_present、statistics_zero；found=false 僅表示當次清單未找到。若存在或查詢不明確，不可重跑 lifecycle。待 CI 通過才執行。
 
 CI #13 已通過三平台實際 logs 驗收：https://github.com/jason22432150/ci-fleet-spec/actions/runs/46600211503 。可執行唯讀 -inspect-set 模式（保留認證交換旗標，不加 lifecycle 旗標）。本次僅允許查詢，found=false 表示當次指定 group 清單未找到，仍須審查結果再決定後續操作；found=true 或錯誤均停止，不刪除、不重試建立。尚未完成真實生命週期驗收。
+
+## 真實空白集合生命週期通過（操作者回報）
+ID 1、名稱 ci-fleet-p00-empty-6f82fadbe02b299f1c01cfca，四個 lifecycle true。原未知名稱尚無唯讀查詢輸出，下一個 session 模式先檢查它是否存在，存在或不明確則停止且不建立。新增 -allow-empty-session-lifecycle（不可同時使用 inspect 或原 lifecycle flag），CI 待通過。僅在 Sandbox 無其他操作者或工作、使用者同意建立/關閉 session 及建立/刪除本次空集合時執行。此模式不 poll、不 acquire、不 JIT、不啟動 runner、不觸發 workflow，錯誤保留資源並回報名稱及 ID，勿盲目重試。Session queue URL/token 不輸出。

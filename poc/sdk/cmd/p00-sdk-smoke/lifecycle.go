@@ -93,6 +93,10 @@ func emptySet(s *scaleset.RunnerScaleSet)bool{
 }
 
 func exerciseLifecycle(ctx context.Context,c lifecycleClient,name string,authorizeID func(int),recheckScope func(context.Context)error)(lifecycleEvidence,error){
+	return exerciseLifecycleWithHook(ctx,c,name,authorizeID,recheckScope,nil)
+}
+
+func exerciseLifecycleWithHook(ctx context.Context,c lifecycleClient,name string,authorizeID func(int),recheckScope func(context.Context)error,beforeDelete func(context.Context,int)error)(lifecycleEvidence,error){
 	e:=lifecycleEvidence{Name:name}
 	list,err:=c.ListRunnerScaleSets(ctx,1)
 	if err!=nil{return e,errors.New("initial scale-set list failed")}
@@ -110,6 +114,12 @@ func exerciseLifecycle(ctx context.Context,c lifecycleClient,name string,authori
 	current,err:=c.GetRunnerScaleSetByID(ctx,e.ID)
 	if err!=nil || !matchesSet(current,name,e.ID) || !emptySet(current){return e,errors.New("identity or zero statistics not verified; retain set for review")}
 	e.EmptyVerified=true
+	if beforeDelete!=nil {
+		if err:=beforeDelete(ctx,e.ID);err!=nil{return e,err}
+		if err:=recheckScope(ctx);err!=nil{return e,errors.New("scope changed after session; retain set")}
+		current,err:=c.GetRunnerScaleSetByID(ctx,e.ID)
+		if err!=nil || !matchesSet(current,name,e.ID) || !emptySet(current){return e,errors.New("post-session empty state not verified; retain set")}
+	}
 	if err:=c.DeleteRunnerScaleSet(ctx,e.ID);err!=nil{return e,errors.New("delete outcome unknown; inspect named set manually; do not retry blindly")}
 	e.Deleted=true
 	list,err=c.ListRunnerScaleSets(ctx,1)
