@@ -5,6 +5,8 @@ import (
  "context"
  "encoding/json"
  "errors"
+ "fmt"
+ "github.com/jason22432150/ci-fleet-spec/internal/poc"
  "io"
  "os"
  "os/exec"
@@ -13,7 +15,7 @@ import (
  "time"
 )
 
-var idleHelperPath=regexp.MustCompile(`^/Users/cifleet/p00-runner\.[A-Za-z0-9]{8}/p00-native-idle$`)
+var idleHelperPath=regexp.MustCompile(`^/Users/cifleet/p00-runner\.[A-Za-z0-9]{8}/p00-native-idle-v2$`)
 
 func idleCommand(ctx context.Context,helper,mode string)*exec.Cmd{
  cmd:=exec.CommandContext(ctx,"/usr/bin/sudo","-n","-H","-u","cifleet","/usr/bin/env","-i","HOME=/Users/cifleet","USER=cifleet","LOGNAME=cifleet","PATH=/usr/bin:/bin:/usr/sbin:/sbin",helper,mode)
@@ -33,6 +35,10 @@ func runLocalIdleJIT(ctx context.Context,appID,key,helper string)error{
 }
 
 type idleExit struct{
+ Protocol string `json:"protocol"`
+ Reason string `json:"reason"`
+ ExitCode *int `json:"exit_code"`
+ Forced bool `json:"forced"`
  Started bool `json:"started"`
  StopRequested bool `json:"stop_requested"`
  Exited bool `json:"exited"`
@@ -41,7 +47,7 @@ type idleExit struct{
 
 func idleExitVerified(raw []byte)bool{
  var e idleExit
- return json.Unmarshal(raw,&e)==nil && e.Started && e.StopRequested && e.Exited && e.ExitZero
+ return json.Unmarshal(raw,&e)==nil && e.Protocol=="stop-v2" && e.Reason=="stop_frame" && e.ExitCode!=nil && *e.ExitCode==0 && !e.Forced && e.Started && e.StopRequested && e.Exited && e.ExitZero
 }
 func validIdleConfig(s string)bool{
  if len(s)==0 || len(s)>65536{return false}
@@ -67,7 +73,7 @@ func observeIdleNative(ctx context.Context,helper,config string,id int,name stri
   _=in.Close()
   if !reaped{<-done}
  }()
- // The newline terminates the secret frame, but EOF is the stop request.
+ // Explicit stop frame, not EOF. Keep the pipe open until helper exits.
  // sudo receives no secret in argv or inherited environment.
  if _,err:=io.WriteString(in,config+"\n");err!=nil{return errors.New("native handoff write failed; retain resources")}
  config=""
@@ -86,11 +92,11 @@ func observeIdleNative(ctx context.Context,helper,config string,id int,name stri
    e.NativeOnline=onlineIdle(s,id,name)
   }
  }
- if err:=in.Close();err!=nil{return errors.New("native stop request failed; retain resources")}
+ if _,err:=io.WriteString(in,poc.NativeStopFrame);err!=nil{return errors.New("native stop frame write failed; retain resources")}
  // Helper independently bounds listener lifetime and reaps its direct child.
- if err:=<-done;err!=nil{reaped=true;return errors.New("native helper stop not confirmed; retain resources")}
+ if err:=<-done;err!=nil{reaped=true;return idleStopFailure(raw.Bytes(),err)}
  reaped=true
- if !idleExitVerified(raw.Bytes()){return errors.New("native exit evidence invalid; retain resources")}
+ if !idleExitVerified(raw.Bytes()){return idleStopFailure(raw.Bytes(),nil)}
  e.NativeExited=true
  // Allow GitHub a short period to observe offline, but never delete on
  // absence, mismatched identity, busy, or an unknown state.
@@ -102,4 +108,19 @@ func observeIdleNative(ctx context.Context,helper,config string,id int,name stri
   select{case <-ctx.Done():return errors.New("native offline observation expired");case <-time.After(2*time.Second):}
  }
  return errors.New("native offline state not confirmed; retain resources")
+}
+
+// Never print raw output: a PTY or upstream tool may echo a secret.
+func idleStopFailure(raw []byte,waitErr error)error{
+ var e idleExit
+ reason:="unknown"
+ code:=-999
+ if json.Unmarshal(raw,&e)==nil && e.Protocol=="stop-v2"{
+  switch e.Reason{case "early_exit","signal","timeout","stop_frame","invalid_control","signal_failed","grace_timeout":reason=e.Reason}
+  if e.ExitCode!=nil && *e.ExitCode>=-1 && *e.ExitCode<=255{code=*e.ExitCode}
+ }else{e=idleExit{}}
+ helperCode:=-999
+ var exitErr *exec.ExitError
+ if errors.As(waitErr,&exitErr){helperCode=exitErr.ExitCode()}
+ return fmt.Errorf("native stop unconfirmed: reason=%s started=%t stop_frame=%t exited=%t forced=%t listener_code=%d helper_code=%d; retain resources",reason,e.Started,e.StopRequested,e.Exited,e.Forced,code,helperCode)
 }

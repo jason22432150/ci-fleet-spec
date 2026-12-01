@@ -19,3 +19,9 @@ func TestInspectListed(t *testing.T){
 	}
 	if _,err:=inspectListed("unrelated",nil);err==nil{t.Fatal("invalid name accepted")}
 }
+
+func TestInspectNonzeroStatistics(t *testing.T){
+ name:="ci-fleet-p00-empty-867d5ad0bc70e685bf1efb1e"
+ e,err:=inspectListed(name,[]scaleset.RunnerScaleSet{{Name:name,ID:5,RunnerGroupID:1,Statistics:&scaleset.RunnerScaleSetStatistic{TotalRegisteredRunners:1}}})
+ if err!=nil || e.StatisticsZero || e.Statistics==nil || e.Statistics.TotalRegisteredRunners!=1{t.Fatal("nonzero statistics not preserved")}
+}

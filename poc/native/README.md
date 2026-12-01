@@ -69,3 +69,6 @@ p00-native-idle 已正確安裝至既有 stage（cifleet:staff、0700），不�
 
 ## 首次真實 Idle JIT：Online 成功，停止未確認（2026-12-01）
 Set ID 5、ci-fleet-p00-empty-867d5ad0bc70e685bf1efb1e；Runner ID 3、fleet-p00-jit-867d5ad0bc70e685bf1efb1e。操作者回報 native helper stop not confirmed; retain resources，exit 1。依 ca0be4c 程式，此錯誤在 REST 已核對 exact ID/name online、busy=false 並關閉 stdin 後 cmd.Wait 回傳錯誤才會發生，故已取得真實上線證據；程序退出、offline、清理未證實，未走刪除路徑。Sandbox runs=0，connector 無法取得 runner REST。不得重跑或刪除資源/目錄。先查 cifleet PID/PPID/comm（不輸出 argv/env）、原 -inspect-set 唯讀 exact name、Runner UI 狀態；若需診斷只回報 _diag 固定非秘密 marker 是否存在，不貼原始日誌或認證檔。可能涉及 sudo PTY EOF 傳遞、SIGTERM、逾時或非零退出；目前 stderr 被丟棄且 Wait 錯誤合併，無法確診，需補明確 stop protocol 與安全分類測試。先保存 /Users/cifleet/p00-runner.upu5uycy/idle-runner，確認本機停止及遠端 identity/nonbusy 後才評估本次精確 ID 回收。ARM64 後續驗收。
+
+## 首次停止異常後續（CI 待通過）
+操作者 ps -U cifleet 未見 Runner.Listener/Worker/helper，僅 OS services；idle-runner 權限 0700。Set ID 5 存在，statistics_zero=false，尚未確認 busy 或 offline，不刪除。新增 -inspect-runner-id 搭配 -inspect-set 輸出詳細統計及 exact runner REST 身分/狀態。停止改明確 P00_STOP_V2 frame、不依賴 EOF，保留管道至 helper 結束；固定 schema 回報 reason/exit code/forced，拒絕舊版、不完整、強制停止證據。不輸出 raw logs。新 basename p00-native-idle-v2 避免誤用舊 helper，後續重試需全新 stage；原目錄保留。另有 -idle-protocol-probe 僅合成字串測跨 sudo 兩段協議。先等 CI、讀取本次 set/runner 詳情，再評估精確回收；無真實重試、無遠端刪除或工作派送。根因未確定、ARM64 延後。

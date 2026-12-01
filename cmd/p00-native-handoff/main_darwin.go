@@ -24,7 +24,7 @@ func privateStage() (string,error){
 	exe,err:=os.Executable()
 	if err!=nil{return "",errors.New("helper path unavailable")}
 	stage:=filepath.Dir(exe)
-	if filepath.Dir(stage)!="/Users/cifleet" || !stageName.MatchString(filepath.Base(stage)) || (filepath.Base(exe)!="p00-native-handoff" && filepath.Base(exe)!="p00-native-supervise" && filepath.Base(exe)!="p00-native-idle"){return "",errors.New("helper must be staged in a new P00 runner directory")}
+	if filepath.Dir(stage)!="/Users/cifleet" || !stageName.MatchString(filepath.Base(stage)) || (filepath.Base(exe)!="p00-native-handoff" && filepath.Base(exe)!="p00-native-supervise" && filepath.Base(exe)!="p00-native-idle-v2"){return "",errors.New("helper must be staged in a new P00 runner directory")}
 	canonical,err:=filepath.EvalSymlinks(exe)
 	if err!=nil || canonical!=exe{return "",errors.New("helper symlink path denied")}
 	info,err:=os.Lstat(stage)
@@ -43,10 +43,11 @@ func run()error{
 	if err!=nil{return err}
 	if len(os.Args)!=2{return errors.New("select one synthetic probe mode")}
 	switch os.Args[1]{
-	case "-idle-prepare", "-idle-live":
-		if filepath.Base(exe)!="p00-native-idle"{return errors.New("idle mode requires separate staged helper")}
+	case "-idle-prepare", "-idle-live", "-idle-protocol-probe":
+		if filepath.Base(exe)!="p00-native-idle-v2"{return errors.New("idle mode requires separate staged helper")}
 		if _,ok:=os.LookupEnv(poc.NativeHandoffKey);ok{return errors.New("unexpected inherited JIT environment")}
 		if os.Args[1]=="-idle-prepare"{return prepareIdleRunner(exe)}
+		if os.Args[1]=="-idle-protocol-probe"{return probeIdleProtocol()}
 		return runIdleRunner(exe)
 
 	case "-process-probe":

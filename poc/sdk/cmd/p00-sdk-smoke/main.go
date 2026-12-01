@@ -73,6 +73,7 @@ func main(){
 	repo:=flag.String("repo","","explicitly authorized private owner/repository")
 	group:=flag.Int("runner-group-id",-1,"verified repository runner group ID")
 	exchange:=flag.Bool("allow-token-exchange",false,"allow SDK credential exchange POSTs, no resource writes")
+	inspectRunner:=flag.Int("inspect-runner-id",0,"read-only exact runner status; requires inspect-set")
 	inspect:=flag.String("inspect-set","","read-only exact name lookup of a P00 empty set")
 	idle:=flag.String("allow-idle-native-jit","","explicit idle native JIT lifecycle; absolute staged helper path")
 	jit:=flag.Bool("allow-unstarted-jit-lifecycle",false,"generate and remove one unstarted sandbox JIT runner; no jobs")
@@ -82,6 +83,7 @@ func main(){
 	appID:=flag.String("app-id","","GitHub App ID or Client ID (local PEM mode)")
 	key:=flag.String("private-key","","local PEM path (local App mode)")
 	flag.Parse()
+	if *inspectRunner<0 || (*inspectRunner!=0 && *inspect==""){fmt.Fprintln(os.Stderr,"P00 inspect: runner ID requires inspect-set");os.Exit(1)}
 	timeout:=time.Minute
 	if *poll || *jit{timeout=4*time.Minute}
 	if *idle!=""{timeout=6*time.Minute}
@@ -99,7 +101,7 @@ func main(){
 			fmt.Fprintln(os.Stderr,"P00 inspect: sandbox App mode and exchange approval required; lifecycle must be disabled")
 			os.Exit(1)
 		}
-		if err:=runLocalInspect(ctx,*appID,*key,*inspect);err!=nil{fmt.Fprintln(os.Stderr,"P00 inspect:",err);os.Exit(1)}
+		if err:=runLocalInspect(ctx,*appID,*key,*inspect,*inspectRunner);err!=nil{fmt.Fprintln(os.Stderr,"P00 inspect:",err);os.Exit(1)}
 		return
 	}
 	if *jit {

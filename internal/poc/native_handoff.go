@@ -2,6 +2,7 @@ package poc
 
 import (
 	"errors"
+	"bufio"
 	"io"
 )
 
@@ -33,4 +34,13 @@ func NativeRunnerEnv(value string)[]string{
 		"PATH=/usr/bin:/bin:/usr/sbin:/sbin",
 		NativeHandoffKey+"="+value,
 	}
+}
+
+// NativeStopFrame is a fixed nonsecret control frame. EOF, malformed input
+// and oversized frames are never an acknowledged stop.
+const NativeStopFrame = "P00_STOP_V2\n"
+
+func ReadNativeStop(r *bufio.Reader) bool {
+	line,err:=r.ReadSlice('\n')
+	return err==nil && string(line)==NativeStopFrame
 }
