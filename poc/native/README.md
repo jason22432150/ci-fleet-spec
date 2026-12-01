@@ -96,3 +96,6 @@ Commit 8269440d6b1a48f9cb83f28315a2c57beda144ec，https://github.com/jason224321
 
 ## 第二次殘留資源唯讀驗收通過（2026-12-01）
 操作者回報 cifleet 僅 OS services；set6/group1 四種 jobs 與 busy 均 0、registered=1/idle=1、runner4 exact name offline/busy=false。CI #24 已通過。即時重新確認本機無程序、Sandbox 獨占且無重啟後，操作者可明確批准 -allow-recover-second-idle-incident -confirm-local-runner-stopped，僅移除本次固定 ID4/6，程式重新確認遠端條件。尚未回收，保留兩舊 stage，不重跑真實 JIT。V3 SIGINT 真實驗收仍待完成、ARM64 延後。
+
+## 第二次殘留回收實機通過（2026-12-01）
+操作者回報 set6/runner4 的 identity_verified、offline_nonbusy_verified、runner_removed、runner_absent、set_empty_verified、set_removed、set_absent 全 true。兩次遠端殘留回收已完成，不重跑回收旗標。Sandbox 仍私人 nonfork、未封存/停用，main 只有 inactive example，runs=0，CI #24 success。保留兩舊私人 stage；另建新 stage、僅複製已驗證 archive、編譯安裝 p00-native-idle-v3，合成 STOP frame 測試（wire frame 仍 V2）通過後才允許一次明確批准的 V3 live idle probe。操作者確認獨占、無其他 Runner/工作/操作者、sudo 記錄政策未變；SDK 自行重新驗證 archive、準備一次性目錄、確認空 set list，驗證 online/nonbusy、明確 STOP 與 SIGINT、非強制零退出、offline/nonbusy、回收 Runner/空 set。失敗保留資源、不重跑、不派送 workflow。V3 真實 SIGINT 退出、自動回收、本機認證清理、工作執行、ARM64 待驗收。
