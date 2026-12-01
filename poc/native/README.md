@@ -99,3 +99,6 @@ Commit 8269440d6b1a48f9cb83f28315a2c57beda144ec，https://github.com/jason224321
 
 ## 第二次殘留回收實機通過（2026-12-01）
 操作者回報 set6/runner4 的 identity_verified、offline_nonbusy_verified、runner_removed、runner_absent、set_empty_verified、set_removed、set_absent 全 true。兩次遠端殘留回收已完成，不重跑回收旗標。Sandbox 仍私人 nonfork、未封存/停用，main 只有 inactive example，runs=0，CI #24 success。保留兩舊私人 stage；另建新 stage、僅複製已驗證 archive、編譯安裝 p00-native-idle-v3，合成 STOP frame 測試（wire frame 仍 V2）通過後才允許一次明確批准的 V3 live idle probe。操作者確認獨占、無其他 Runner/工作/操作者、sudo 記錄政策未變；SDK 自行重新驗證 archive、準備一次性目錄、確認空 set list，驗證 online/nonbusy、明確 STOP 與 SIGINT、非強制零退出、offline/nonbusy、回收 Runner/空 set。失敗保留資源、不重跑、不派送 workflow。V3 真實 SIGINT 退出、自動回收、本機認證清理、工作執行、ARM64 待驗收。
+
+## V3 合成協議本機通過（2026-12-01）
+操作者在 /Users/cifleet/p00-runner.j6KrjCIl 編譯安裝 V3 helper、複製 archive，回報 P00_PROTOCOL_READY_V2、explicit_stop=true/live_jit=false，shell 正常完成。僅確認合成 STOP 傳遞，未證明真實 SIGINT。Sandbox 仍私人、main 僅 inactive example、runs=0，CI #24 success。確認獨占、無其他 Runner/工作/操作者及 sudo 輸入記錄政策未變後，明確批准一次 live idle probe，僅使用新 stage 的 p00-native-idle-v3；SDK 自行重新校驗 archive、準備一次性目錄、確認空 set list、online/nonbusy、STOP/SIGINT、非強制零退出、fresh offline/nonbusy、依序回收 runner 與空 set。失敗保留資源不重跑，不貼秘密，不派送 workflow。舊 stage 保留，真實停止、自動回收、本機認證清理、工作及 ARM64 尚待驗收。
