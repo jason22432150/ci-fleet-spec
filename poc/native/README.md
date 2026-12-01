@@ -55,3 +55,5 @@ macOS x64 v2.338.2 實際套件 archive_verified=true、native_execution_verifie
 
 ## 真實 Idle Native JIT（CI 待通過）
 新增 p00-native-idle helper 與 SDK -allow-idle-native-jit <helper> 模式。僅 darwin/amd64、指定 sandbox、group 1、App scoped token、明確同意且獨占無 workflow/jobs/其他操作者。以 cifleet 重新驗證 archive 並建立全新 idle-runner 目錄，先驗證版本，再建立遠端資源。不可覆蓋舊 helper/目錄。管理者先 sudo -v，需確認 sudo 不會記錄 stdin（log_input/iolog）；不傳 PEM/token 到 Runner。JIT 透過 stdin 單行，EOF 停止；官方 Runner.Listener run 使用最小環境。官方程式會寫入認證檔案，idle-runner 必須保持私人，測試後保留供受控清理，不輸出診斷內容。REST exact ID/name online nonbusy、程序退出、offline nonbusy、scope/SDK 身分/無工作統計均確認後才清理本次 Runner 和 Scale Set。任何未知/錯誤保留資源，不盲目重跑。100 秒 idle 上限、40 秒 SIGTERM grace（逾時強制停止直接子程序）；此限無工作測試，不適用 busy job、子孫程序或崩潰恢復。CI 通過才提供實測指令，ARM64 另驗收。
+
+Idle 專用 Scale Set 另設 DisableUpdate=true，fresh GET 確認後才允許 JIT 啟動；其他既有模式不變。管理 subprocess 加上外層 context 與 pipe WaitDelay；逾時不代表已清理本機 listener，保留遠端資源。補上 hook 失敗、退出證據不足、退出後 busy 禁止清理測試。兩輪 CI 都需核對，以最新 commit 為準。

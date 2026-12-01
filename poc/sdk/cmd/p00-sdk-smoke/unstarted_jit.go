@@ -201,9 +201,9 @@ func runLocalJITMode(ctx context.Context,appID,key,helper string)error{
 		if helper!=""{hook=func(ctx context.Context,config string,id int,name string,e *jitEvidence)error{
 			return observeIdleNative(ctx,helper,config,id,name,func(ctx context.Context,id int)(restRunnerState,error){return restRunner(ctx,rest,token,id)},e)
 		}}
-		out.Lifecycle,stepErr=exerciseLifecycleWithHook(ctx,c,name,gate.setID,scope,func(ctx context.Context,id int)error{
+		out.Lifecycle,stepErr=exerciseLifecycleWithOptions(ctx,c,name,gate.setID,scope,func(ctx context.Context,id int)error{
 			return exerciseJITWithHook(ctx,c,name,runner,id,gate.authorizeRunner,scope,func(ctx context.Context,id int)(restRunnerState,error){return restRunner(ctx,rest,token,id)},&out,hook)
-		})
+		},helper!="")
 		return stepErr
 	})
 	if stepErr!=nil{return stepErr}

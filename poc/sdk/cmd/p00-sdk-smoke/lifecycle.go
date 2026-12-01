@@ -97,12 +97,16 @@ func exerciseLifecycle(ctx context.Context,c lifecycleClient,name string,authori
 }
 
 func exerciseLifecycleWithHook(ctx context.Context,c lifecycleClient,name string,authorizeID func(int),recheckScope func(context.Context)error,beforeDelete func(context.Context,int)error)(lifecycleEvidence,error){
+	return exerciseLifecycleWithOptions(ctx,c,name,authorizeID,recheckScope,beforeDelete,false)
+}
+
+func exerciseLifecycleWithOptions(ctx context.Context,c lifecycleClient,name string,authorizeID func(int),recheckScope func(context.Context)error,beforeDelete func(context.Context,int)error,disableUpdate bool)(lifecycleEvidence,error){
 	e:=lifecycleEvidence{Name:name}
 	list,err:=c.ListRunnerScaleSets(ctx,1)
 	if err!=nil{return e,errors.New("initial scale-set list failed")}
 	for _,s:=range list{if strings.EqualFold(s.Name,name){return e,errors.New("scale-set name collision; no mutation attempted")}}
 	if err:=recheckScope(ctx);err!=nil{return e,errors.New("scope changed before create")}
-	created,err:=c.CreateRunnerScaleSet(ctx,&scaleset.RunnerScaleSet{Name:name,RunnerGroupID:1,Labels:[]scaleset.Label{{Name:name,Type:"System"}}})
+	created,err:=c.CreateRunnerScaleSet(ctx,&scaleset.RunnerScaleSet{Name:name,RunnerGroupID:1,RunnerSetting:scaleset.RunnerSetting{DisableUpdate:disableUpdate},Labels:[]scaleset.Label{{Name:name,Type:"System"}}})
 	if err!=nil{return e,errors.New("create API failed; inspect named set manually; no automatic deletion")}
 	if created==nil || !matchesSet(created,name,created.ID){return e,errors.New("create response identity mismatched; inspect named set manually; no automatic deletion")}
 	e.ID=created.ID
@@ -113,6 +117,7 @@ func exerciseLifecycleWithHook(ctx context.Context,c lifecycleClient,name string
 	if err:=recheckScope(ctx);err!=nil{return e,errors.New("scope changed; retain set for review")}
 	current,err:=c.GetRunnerScaleSetByID(ctx,e.ID)
 	if err!=nil || !matchesSet(current,name,e.ID) || !emptySet(current){return e,errors.New("identity or zero statistics not verified; retain set for review")}
+	if disableUpdate && !current.RunnerSetting.DisableUpdate{return e,errors.New("runner auto-update disabled state not confirmed; retain set")}
 	e.EmptyVerified=true
 	if beforeDelete!=nil {
 		if err:=beforeDelete(ctx,e.ID);err!=nil{return e,err}

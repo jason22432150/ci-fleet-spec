@@ -15,17 +15,18 @@ import (
 
 var idleHelperPath=regexp.MustCompile(`^/Users/cifleet/p00-runner\.[A-Za-z0-9]{8}/p00-native-idle$`)
 
-func idleCommand(helper,mode string)*exec.Cmd{
- cmd:=exec.Command("/usr/bin/sudo","-n","-H","-u","cifleet","/usr/bin/env","-i","HOME=/Users/cifleet","USER=cifleet","LOGNAME=cifleet","PATH=/usr/bin:/bin:/usr/sbin:/sbin",helper,mode)
+func idleCommand(ctx context.Context,helper,mode string)*exec.Cmd{
+ cmd:=exec.CommandContext(ctx,"/usr/bin/sudo","-n","-H","-u","cifleet","/usr/bin/env","-i","HOME=/Users/cifleet","USER=cifleet","LOGNAME=cifleet","PATH=/usr/bin:/bin:/usr/sbin:/sbin",helper,mode)
  cmd.Env=[]string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin"}
  cmd.Stderr=io.Discard
+ cmd.WaitDelay=5*time.Second
  return cmd
 }
 
 func runLocalIdleJIT(ctx context.Context,appID,key,helper string)error{
  if runtime.GOOS!="darwin" || runtime.GOARCH!="amd64" || os.Getuid()==0 || !idleHelperPath.MatchString(helper){return errors.New("idle probe requires macOS x64 management account and exact staged helper path")}
  // Preflight is credential-free and must finish before any remote mutation.
- cmd:=idleCommand(helper,"-idle-prepare")
+ cmd:=idleCommand(ctx,helper,"-idle-prepare")
  raw,err:=cmd.Output()
  if err!=nil || string(raw)!="{\"prepared\":true}\n"{return errors.New("native preparation failed; no remote resources created; retain stage")}
  return runLocalJITMode(ctx,appID,key,helper)
@@ -52,7 +53,7 @@ func onlineIdle(s restRunnerState,id int,name string)bool{
 }
 func observeIdleNative(ctx context.Context,helper,config string,id int,name string,read func(context.Context,int)(restRunnerState,error),e *jitEvidence)error{
  if !validIdleConfig(config){return errors.New("invalid JIT frame; retain resources")}
- cmd:=idleCommand(helper,"-idle-live")
+ cmd:=idleCommand(ctx,helper,"-idle-live")
  in,err:=cmd.StdinPipe()
  if err!=nil{return errors.New("native handoff pipe failed")}
  defer in.Close()

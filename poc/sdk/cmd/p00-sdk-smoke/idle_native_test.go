@@ -2,6 +2,9 @@ package main
 
 import (
  "strings"
+ "context"
+ "errors"
+ "github.com/actions/scaleset"
  "testing"
 )
 
@@ -18,4 +21,32 @@ func TestIdleNativeGuards(t *testing.T){
  if onlineIdle(s,5,"test"){t.Fatal("busy accepted")}
  s.Busy=nil
  if onlineIdle(s,5,"test"){t.Fatal("unknown busy accepted")}
+}
+
+func TestIdleJITHookCleanupGuard(t *testing.T){
+ for _,tc:=range []struct{name string;hookErr,incomplete,busyAfter bool;want bool}{
+  {"success",false,false,false,true},
+  {"hook failure",true,false,false,false},
+  {"incomplete evidence",false,true,false,false},
+  {"busy after exit",false,false,true,false},
+ }{
+  t.Run(tc.name,func(t *testing.T){
+   f:=&fakeJIT{}
+   f.set=&scaleset.RunnerScaleSet{ID:42,Name:"test-set",RunnerGroupID:1,Statistics:&scaleset.RunnerScaleSetStatistic{}}
+   var e jitEvidence
+   launched:=false
+   err:=exerciseJITWithHook(context.Background(),f,"test-set","test-runner",42,func(int){},func(context.Context)error{return nil},func(context.Context,int)(restRunnerState,error){
+    busy:=launched && tc.busyAfter
+    return restRunnerState{ID:19,Name:"test-runner",Status:"offline",Busy:&busy},nil
+   },&e,func(_ context.Context,config string,id int,name string,e *jitEvidence)error{
+    if config!="not-a-real-secret" || id!=19 || name!="test-runner"{t.Fatal("unexpected handoff identity")}
+    launched=true
+    if tc.hookErr{return errors.New("synthetic failure")}
+    e.NativeOnline=true
+    e.NativeExited=!tc.incomplete
+    return nil
+   })
+   if !launched || (err==nil)!=tc.want || (f.removed==1)!=tc.want{t.Fatal("unsafe cleanup outcome")}
+  })
+ }
 }
