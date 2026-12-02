@@ -69,15 +69,18 @@ if (os.getuid(), os.geteuid(), os.getgid(), os.getegid()) != (uid, uid, gid, gid
     print("fixture_uid_gid_mismatch", file=sys.stderr)
     raise SystemExit(2)
 # Darwin getgroups can include directory-service memberships even after
-# setgroups([]). Allow only the named ubiquitous groups for these disposable
-# service identities. Never authorize unknown or privileged memberships.
+# setgroups([]). These known ambient memberships are tolerated only in
+# the disposable hosted fixture, not a production Runner identity policy.
+# Require BOTH the expected name and numeric ID; never grant any ACL to
+# these groups or accept an arbitrary group merely because of its ID.
 allowed = {gid}
-for name in ("everyone", "localaccounts"):
+for name, expected_gid in (("everyone", 12), ("localaccounts", 61),
+                           ("_lpoperator", 100), ("com.apple.sharepoint.group.1", 701)):
     try:
         group_id = grp.getgrnam(name).gr_gid
     except KeyError:
         continue
-    if group_id <= 0:
+    if group_id != expected_gid:
         print("fixture_group_resolution_invalid", file=sys.stderr)
         raise SystemExit(2)
     allowed.add(group_id)
@@ -200,10 +203,12 @@ def probe(base, label, allow_add_file, actor, outsider):
     acl(root, "+a", "user:" + actor.pw_name + " allow " + rights)
     before = {name: signature(os.path.join(root, name)) for name in protected}
     root_before = signature(root)
-    with phase("actor_child"):
-        a = child(root, "actor", actor)
+    # Observe outsider denial while the precreated config still exists.
+    # Otherwise successful actor cleanup could produce a false negative test.
     with phase("outsider_child"):
         o = child(root, "outsider", outsider)
+    with phase("actor_child"):
+        a = child(root, "actor", actor)
     intact = True
     try:
         # Directory nlink can vary by filesystem; root metadata changes when

@@ -69,3 +69,6 @@ CI #86 Ubuntu/Windows success，macOS 15 Darwin ACL probe generic setup/executio
 
 
 CI #87 macOS actor_child returncode=2，Ubuntu/Windows success；尚未區分 UID/GID 與 supplementary groups。依 Python Darwin getgroups 文件，僅合成 daemon/_www 允許固定 primary GID 1/70 及 named everyone/localaccounts，其他群組拒絕，保留 real/effective 身分核對，新增細分原因與 bounded numeric group IDs。待 CI，不修改正式 Runner 權限，NO-GO。
+
+
+CI #88 macOS actor_child 明確 fixture_group_policy_denied，GID 100/701，Ubuntu/Windows success；尚無 ACL 結果。合成 Hosted 測試要求 expected group name+GID 同時匹配（12/61/100/701），不授予 group ACL，不放寬正式 Runner 身分；外部帳號讀取測試移至 actor 刪除前，避免檔案不存在造成假通過。待 CI，NO-GO。

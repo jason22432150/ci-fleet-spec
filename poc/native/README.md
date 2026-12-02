@@ -299,3 +299,7 @@ macOS 15 probe exited 1 before emitting results; Ubuntu/Windows succeeded. Exact
 
 ## CI #87 / synthetic Darwin group-policy compatibility
 actor_child exited 2 before policy results; exact UID/GID vs group branch unknown. Modern Darwin getgroups can return directory-service membership independently of setgroups. Only the disposable daemon/_www fixture may include named everyone/localaccounts in addition to pinned primary GID 1/70; root and unknown groups are denied. Distinct fixed diagnostics and bounded numeric unexpected group IDs added. No live identity policy changes or Intel operation. Hosted CI pending.
+
+
+## CI #88 / hosted ambient group mapping
+Darwin child rejected observed GIDs 100 and 701. Require exact expected name/ID pairs for everyone, localaccounts, _lpoperator and com.apple.sharepoint.group.1, only for hosted synthetic service identities; unknown/root groups denied and no group permissions granted. The expected mapping must be verified by the hosted runner. Outsider checks precede actor config deletion. No actual ACL results yet, no Intel operation or production permission change. NO-GO.
