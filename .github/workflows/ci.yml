@@ -66,20 +66,7 @@ jobs:
           build_dir="$(mktemp -d /private/tmp/cifleet-runtime-test.XXXXXXXX)"
           trap 'rm -rf -- "$build_dir"' EXIT
           go test -c -o "$build_dir/probe.test" ./internal/poc
-          sudo -n /usr/bin/env -i PATH=/usr/bin:/bin P00_HOSTED_PRIVATE_RUNTIME_FIXTURE=1 "$build_dir/probe.test" -test.v -test.run '^TestHostedPrivateRuntimeDistinctUID        run: go vet ./...
-      - name: Pinned SDK compile and offline contract tests
-        working-directory: poc/sdk
-        shell: bash
-        run: |
-          go test -mod=readonly -race -v ./...
-          go mod verify
-          git diff --exit-code -- go.mod go.sum
-      - uses: actions/upload-artifact@v4
-        with:
-          name: p00-hosted-${{ runner.os }}-${{ runner.arch }}
-          path: p00-hosted-platform.txt
-          retention-days: 7
- -test.timeout=60s
+          sudo -n /usr/bin/env -i PATH=/usr/bin:/bin P00_HOSTED_PRIVATE_RUNTIME_FIXTURE=1 "$build_dir/probe.test" -test.v -test.run '^TestHostedPrivateRuntimeDistinctUID$' -test.timeout=60s
       - name: Static checks
         run: go vet ./...
       - name: Pinned SDK compile and offline contract tests

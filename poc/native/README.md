@@ -347,3 +347,7 @@ Run 46933485598 passed all three platforms. Added fixed Darwin amd64 root-only p
 
 ## Private runtime candidate verified / distinct UID hosted probe
 Run 46933979332 passed all platforms; nine Unix runtime candidate cases and sealed regressions passed. Added explicit hosted macOS arm64 root test of actual Go candidate materialization with synthetic pinned archive, root-owned private ancestor and distinct daemon/_www identities. Positive account/read/write controls precede private access denial and full tree recheck. Main-push only, fixed temporary fixtures, no actual Runner, cifleet account, ACL grant or deployment. CI pending; no physical host operation.
+
+
+## Hosted fixture workflow repair
+Commit 1166951 had a failed Actions check suite with zero jobs due to a malformed workflow insertion. Reconstructed the workflow using literal insertion; local YAML parsing, matrix/step checks and bash syntax checks passed and blob hash matched. Actual hosted fixture not yet executed; no permission or test policy change.

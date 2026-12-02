@@ -105,3 +105,6 @@ Run 46933485598 三平台 raw logs 通過，Dedicated UID host/identity、Unix c
 
 
 Run 46933979332 三平台 raw logs success，Unix 各9 runtime candidate + sealed/namespace regressions。新增既有 Hosted macOS main-push root opt-in Go fixture，實際 materializeSealedRunnerLayout 小型 pinned 合成 archive、root payload/daemon placeholders、_www outsider，UID/GID與正向讀寫控制後驗證 private root/payload/config/work access denied，root 重新檢查完整 tree。僅臨時目錄、無 ACL 開放/實機安裝/JIT；待 CI，NO-GO。
+
+
+Commit 1166951 check suite 126928130424 failure / zero check runs；上一輪字串替換錯誤將 anchored regex 後的 workflow suffix 重複插入。依上一綠燈版本重建、literal insertion，PyYAML/10 steps/3 matrix/bash -n 通過，blob hash 一致。原 fixture 未改，尚待 CI，NO-GO。
