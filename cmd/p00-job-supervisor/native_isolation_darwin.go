@@ -159,8 +159,12 @@ func runIsolatedPreparedNativeJob(exe,root,config string,b poc.NativeJobBinding,
  if err!=nil || verifyIsolatedListener(root,b.ListenerSHA,i.uid)!=nil{return deny}
  cmd,err:=isolatedRunnerCommand(root,config,b,i)
  if err!=nil{return deny}
- evidence:=filepath.Join(poc.NativeSupervisorEvidenceRoot,b.Stage)
- if os.Mkdir(evidence,0700)!=nil || syncDir(poc.NativeSupervisorEvidenceRoot)!=nil{return deny}
+ // Require a root-owned one-shot approval for the exact binding,
+ // actual installed binary and target UID/GID before consuming the stage.
+ digest,err:=isolatedSupervisorDigest(exe)
+ if err!=nil{return deny}
+ evidence,err:=reserveApprovedNativeLaunch(poc.NativeSupervisorEvidenceRoot,b,digest,i,time.Now())
+ if err!=nil{return deny}
  intent:=poc.NativeJobIntent{Protocol:poc.NativeBoundJobProtocol,Binding:b,SupervisorPID:os.Getpid(),SupervisorPGID:syscall.Getpgrp()}
  if !intent.Valid() || persist(evidence,"native-launch-intent.json",intent)!=nil{return deny}
  if verifyIsolatedListener(root,b.ListenerSHA,i.uid)!=nil{return deny}
