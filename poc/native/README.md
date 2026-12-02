@@ -279,3 +279,7 @@ CI #81 三平台通過；Unix 11 sealed payload cases 及 host guard，另有 10
 
 ## Synthetic runtime POSIX mode comparison (CI #82 verified, 2026-12-02)
 新增 runtime-layout-probe.py：僅於隔離測試環境、root、Python 3.9+、明確 --synthetic-only 時使用；自行建立並回收 /tmp 下唯一合成目錄，固定 numeric UID/GID，無 GitHub 網路/憑證/Runner 或既有 stage 存取。Linux 開發容器已執行：exit 0；缺旗標 exit 2。0550 root 可寫預建 config、不可 create/delete，與官方 ephemeral cleanup 不相容；01770 sticky root + 獨立 synthetic group 可 create/delete，已測 immutable payload write/chmod/rename/delete 及祖先 rename 皆拒絕，但可新增未知 root entry。兩者 outsider listing/read/write 拒絕。這不是實機 Darwin ACL 或完整安全驗收；不要自行在 Intel Mac 執行、改 group、使用 staff 寫權限或更新 Supervisor。後續先審查 JIT/runtime 路徑、自動更新、ACL 與實際 cifleet 身分，再另行提供審核過的操作指令。Hosted Go CI 不執行此 root probe。
+
+
+## Offline JIT runtime layout candidate (CI #83 verified)
+ValidateNativeJITLayout is standalone and intentionally not wired into JIT or native launch. It checks a conservative proposed three-file base64 JSON schema, _work, Ephemeral and DisableUpdate, rejecting duplicate/case-folded keys and other root paths with fixed errors. The actual service schema has not been observed by this code; do not use it to reject or rewrite a real JIT yet. Upstream Runner.cs refresh handlers invoke SelfUpdater/SelfUpdaterV2, so DisableUpdate is not proof of containment. The synthetic Python layout probe was not run by CI #83 and prior local evidence needs independent reproduction. No operator command, Runner launch or permission change is requested in this step.

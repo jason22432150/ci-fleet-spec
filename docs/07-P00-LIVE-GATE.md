@@ -54,3 +54,6 @@ CI #81 三平台及原始 logs 已核對；Unix 各 11 sealed payload、host gua
 
 
 CI #82 三平台與原始 logs 通過，Unix 各 17 namespace + 3 pre-reservation collision + 11 sealed cases。固定上游確認 Ephemeral 完成會刪除本機 config，0550 根目錄即使預建 config 仍無法 create/delete。新增 root-only synthetic POSIX probe，在隔離 Linux 開發容器實測 0550/01770 各符合預期；sticky root 允許 config create/delete 但也允許額外 root entries，不能視為完整 launch fence。無真實 UID/ACL、Intel/macOS 驗收、安裝或權限變更。先完成 runtime path/self-update 審查及實機 probe 設計；NO-GO。
+
+
+CI #83 三平台及 logs 通過；Python POSIX probe 未由 CI 執行，先前 Linux probe 執行證據尚待獨立重現，不計正式驗收。新增獨立離線 JIT layout candidate（19 synthetic cases 本地 Linux Go race test pass，完整 CI 待確認），保守三檔假設、固定 _work、Ephemeral/DisableUpdate=true、拒絕路徑與重複 key。真實服務 schema 未確認，非完整 credential/settings 檢查；官方 refresh 分支仍呼叫 updater，不得以 DisableUpdate 單獨宣稱安全。未接入 live/idle 路徑。NO-GO。
