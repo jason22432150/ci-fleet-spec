@@ -72,3 +72,6 @@ CI #87 macOS actor_child returncode=2，Ubuntu/Windows success；尚未區分 UI
 
 
 CI #88 macOS actor_child 明確 fixture_group_policy_denied，GID 100/701，Ubuntu/Windows success；尚無 ACL 結果。合成 Hosted 測試要求 expected group name+GID 同時匹配（12/61/100/701），不授予 group ACL，不放寬正式 Runner 身分；外部帳號讀取測試移至 actor 刪除前，避免檔案不存在造成假通過。待 CI，NO-GO。
+
+
+CI #89 三平台 raw logs 通過，Darwin precreated_only 可寫/刪除既有 config 且禁止新增 root entries；file_create 可新增但不可刪除新檔且允許任意 file/symlink。兩者 payload intact、outsider denied、general config lifecycle 未通過。選擇不授予 root create 的 one-shot 三個合成 placeholder 候選，逐檔 write/read/delete/recreate denial、_diag/_work、exact root set 與 root 複核，待 CI；不是正式 JIT schema 或 Runner 驗收。NO-GO。

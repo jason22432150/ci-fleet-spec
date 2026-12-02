@@ -303,3 +303,7 @@ actor_child exited 2 before policy results; exact UID/GID vs group branch unknow
 
 ## CI #88 / hosted ambient group mapping
 Darwin child rejected observed GIDs 100 and 701. Require exact expected name/ID pairs for everyone, localaccounts, _lpoperator and com.apple.sharepoint.group.1, only for hosted synthetic service identities; unknown/root groups denied and no group permissions granted. The expected mapping must be verified by the hosted runner. Outsider checks precede actor config deletion. No actual ACL results yet, no Intel operation or production permission change. NO-GO.
+
+
+## CI #89 / one-shot precreated config candidate
+Hosted Darwin baseline probes passed; strict precreated config is writable/deletable without root creation, while add_file permits arbitrary file/symlink and newly created config cannot be deleted. Added third one_shot fixture with the three proposed JIT filenames, per-file delete ACE, no root create/delete_child, per-file write/read/delete and denied recreation, outsider checks, diag/work writes, exact root entries and root-observed absence. CI pending. Not actual service-issued config, runner, self-update containment or physical UID502 acceptance. Do not run on operator Mac yet.

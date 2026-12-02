@@ -63,7 +63,7 @@ def phase(name):
 
 CHILD = r'''
 import grp, json, os, sys
-root, role, uid, gid = sys.argv[1:]
+root, role, uid, gid, policy = sys.argv[1:]
 uid, gid = int(uid), int(gid)
 if (os.getuid(), os.geteuid(), os.getgid(), os.getegid()) != (uid, uid, gid, gid):
     print("fixture_uid_gid_mismatch", file=sys.stderr)
@@ -109,16 +109,32 @@ def read(path):
         f.read(1)
 def p(name):
     return os.path.join(root, name)
+configs = (".runner", ".credentials", ".credentials_rsaparams")
+def read_synthetic(path):
+    with open(path, "rb") as f:
+        if f.read(10) != b"synthetic":
+            raise OSError("synthetic content mismatch")
 test("root_list", lambda: os.listdir(root))
 test("payload_read", lambda: read(p("bin/pinned")))
 if role == "actor":
-    test("config_write", lambda: write(p(".runner")))
-    test("config_delete", lambda: os.unlink(p(".runner")))
-    test("config_create", lambda: create(p(".credentials")))
-    if result["config_create"]:
-        test("created_config_delete", lambda: os.unlink(p(".credentials")))
+    if policy == "one_shot":
+        # Write/read all placeholders before removing any, as a synthetic
+        # model of initial config consumption and final ephemeral cleanup.
+        for name in configs:
+            test("write_" + name, lambda: write(p(name)))
+            test("read_" + name, lambda: read_synthetic(p(name)))
+        for name in configs:
+            test("delete_" + name, lambda: os.unlink(p(name)))
+            test("recreate_" + name, lambda: create(p(name)))
+        test("diag_write", lambda: create(p("_diag/probe")))
     else:
-        result["created_config_delete"] = None
+        test("config_write", lambda: write(p(".runner")))
+        test("config_delete", lambda: os.unlink(p(".runner")))
+        test("config_create", lambda: create(p(".credentials")))
+        if result["config_create"]:
+            test("created_config_delete", lambda: os.unlink(p(".credentials")))
+        else:
+            result["created_config_delete"] = None
     test("runtime_write", lambda: create(p("_work/probe")))
     test("payload_write", lambda: write(p("bin/pinned")))
     test("payload_delete", lambda: os.unlink(p("bin/pinned")))
@@ -141,6 +157,10 @@ if role == "actor":
 else:
     test("runtime_write", lambda: create(p("_work/outsider")))
     test("config_read", lambda: read(p(".runner")))
+    if policy == "one_shot":
+        for name in configs[1:]:
+            test("read_" + name, lambda: read(p(name)))
+        test("diag_write", lambda: create(p("_diag/outsider")))
     test("unexpected_create", lambda: create(p("outsider")))
 print(json.dumps(result, sort_keys=True))
 '''
@@ -153,10 +173,10 @@ def acl(path, operation, rule=None):
         subprocess.run(args + [path], check=True, capture_output=True, timeout=10,
                        env={"PATH": "/usr/bin:/bin"}, cwd="/", stdin=subprocess.DEVNULL)
 
-def child(root, role, account):
+def child(root, role, account, policy):
     proc = subprocess.run(
         [sys.executable, "-I", "-c", CHILD, root, role,
-         str(account.pw_uid), str(account.pw_gid)],
+         str(account.pw_uid), str(account.pw_gid), policy],
         user=account.pw_uid, group=account.pw_gid, extra_groups=[],
         env={"PATH": "/usr/bin:/bin"}, cwd="/", stdin=subprocess.DEVNULL,
         capture_output=True, text=True, check=True, timeout=20,
@@ -192,11 +212,13 @@ def probe(base, label, allow_add_file, actor, outsider):
         p = os.path.join(root, name)
         mkdir(p, 0o700)
         os.chown(p, actor.pw_uid, actor.pw_gid)
-    config = os.path.join(root, ".runner")
-    make_file(config, b"placeholder", 0o600)
-    os.chown(config, actor.pw_uid, actor.pw_gid)
-    # Per-file delete is deliberately distinct from parent delete_child.
-    acl(config, "+a", "user:" + actor.pw_name + " allow delete")
+    configs = (".runner", ".credentials", ".credentials_rsaparams") if label == "one_shot" else (".runner",)
+    for name in configs:
+        config = os.path.join(root, name)
+        make_file(config, b"placeholder", 0o600)
+        os.chown(config, actor.pw_uid, actor.pw_gid)
+        # Per-file delete is deliberately distinct from parent delete_child.
+        acl(config, "+a", "user:" + actor.pw_name + " allow delete")
     rights = "list,search,readattr,readextattr,readsecurity"
     if allow_add_file:
         rights += ",add_file"
@@ -206,9 +228,9 @@ def probe(base, label, allow_add_file, actor, outsider):
     # Observe outsider denial while the precreated config still exists.
     # Otherwise successful actor cleanup could produce a false negative test.
     with phase("outsider_child"):
-        o = child(root, "outsider", outsider)
+        o = child(root, "outsider", outsider, label)
     with phase("actor_child"):
-        a = child(root, "actor", actor)
+        a = child(root, "actor", actor, label)
     intact = True
     try:
         # Directory nlink can vary by filesystem; root metadata changes when
@@ -230,13 +252,34 @@ def probe(base, label, allow_add_file, actor, outsider):
         "payload_rename", "script_write", "script_delete", "script_replace",
         "externals_rename", "root_chmod", "ancestor_rename", "update_directory",
     )
+    expected_outsider = {"root_list": False, "payload_read": False, "runtime_write": False,
+                         "config_read": False, "unexpected_create": False}
+    if label == "one_shot":
+        expected_outsider.update({"read_" + name: False for name in configs[1:]})
+        expected_outsider["diag_write"] = False
     baseline = (
-        intact and a["root_list"] and a["payload_read"] and a["config_write"]
+        intact and a["root_list"] and a["payload_read"]
         and a["runtime_write"] and all(a[k] is False for k in protected_denials)
-        and a["alias_payload_write"] is not True
-        and o == {"root_list": False, "payload_read": False, "runtime_write": False,
-                  "config_read": False, "unexpected_create": False}
+        and a["alias_payload_write"] is not True and o == expected_outsider
     )
+    if label == "one_shot":
+        # Verify absence independently as root after the child exits. Neither
+        # observed success nor absence alone is enough to pass this fixture.
+        absent = all(not os.path.lexists(os.path.join(root, name)) for name in configs)
+        config_cycle = all(a["write_" + name] is True and a["read_" + name] is True
+                           and a["delete_" + name] is True and a["recreate_" + name] is False
+                           for name in configs)
+        no_extra = not a["unexpected_file"] and not a["unexpected_symlink"]
+        # Exact root entry set: no extra names even if an operation reported
+        # failure. _work and _diag remain deliberately writable.
+        exact_root = set(os.listdir(root)) == {"bin", "externals", "run.sh", "_work", "_diag"}
+        return {"policy": label, "actor": a, "outsider": o, "payload_intact": intact,
+                "config_placeholders_absent": absent, "exact_root_entries": exact_root,
+                "one_shot_config_cycle_observed": config_cycle,
+                "unplanned_root_entry_observed": not no_extra,
+                "synthetic_baseline_pass": baseline and absent and exact_root and config_cycle
+                                           and no_extra and a["diag_write"]}
+    baseline = baseline and a["config_write"]
     # Observe deletion and generic creation separately; neither candidate is
     # a launch permit. The strict candidate must forbid unplanned entries.
     if not allow_add_file:
@@ -271,7 +314,9 @@ def main():
             strict = probe(base, "precreated_only", False, actor, outsider)
         with phase("file_create"):
             permissive = probe(base, "file_create", True, actor, outsider)
-        results = [strict, permissive]
+        with phase("one_shot"):
+            one_shot = probe(base, "one_shot", False, actor, outsider)
+        results = [strict, permissive, one_shot]
         print(json.dumps({"synthetic_only": True, "live_launch_enabled": False,
                           "platform": sys.platform, "results": results}, sort_keys=True))
         return 0 if all(r["synthetic_baseline_pass"] for r in results) else 1
