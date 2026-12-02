@@ -175,3 +175,6 @@ CI #46 三平台 success，macOS/Ubuntu 實際 logs 各 14 個 TestJournaledSetC
 
 ## CI #47 與 GET-only authenticated preflight（2026-12-02）
 CI #47 三平台 success，macOS/Ubuntu 實際 logs 各 17 dispatch、14 creation 通過；Windows portable regression；SDK/terminal/idle/recovery/modules 通過。新增兩種 token 各自 scope/metadata、固定 sandbox ID、main exact SHA 前後確認、active workflow path/ID 一致及 immutable contents 的 GET-only preflight；internal scoped creation/dispatch wrapper 綁定實際 REST reader，不開放 CLI。17 個 HTTP fixture cases 待 CI。Token 權限仍須發行時驗證，Actions-write 未發行/擴權，main 競態仍須實際 Run SHA gate；不執行真實 sandbox API mutation、不重測 Intel preparation。
+
+## CI #48 與最小權限 dispatch token 合約（2026-12-02）
+CI #48 三平台 actual logs 各17 preflight cases 通過；Unix 各17 dispatch、14 creation，三平台 SDK/terminal/idle/recovery/modules 通過。新增 internal job-dispatch token 發行合約，明確批准、僅固定 sandbox Actions write + 必要 Metadata read，拒絕 installed read-only、額外權限、錯誤期限/scope、無 consumer、secret 錯誤外洩；POST 不保留 replay body。16 個合成 HTTP case 及 approval guard 待 CI。現有 App Actions read 未變更，未真實發行 token、未擴權、未接 live CLI/dispatch。後續 token 生命週期/ownership、JIT launch/cleanup 與 live wire 待驗，不重測 Intel preparation。
