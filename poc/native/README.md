@@ -256,3 +256,6 @@ CI #74 三平台 raw logs success，各16 wire，Unix 各6 journal/root guard，
 
 ## CI #75 與實機 ACL 通過、完整 Manifest 未通過（2026-12-02）
 #75 三平台 raw logs success，各11 manifest，Unix 各10 tree/7 ACL 無適用 skip。使用者提供 exact commit 849541c888181221ff089eb4ff33d9c40129dc08 Intel Go1.27.4/UID502/GID20 實機輸出：原五項 true + protected_acl_verified=true，live_launch_enabled=false；full package manifest not verified，尚未進入 tree 比對，原因未知（原 archive pin 仍通過）。新增固定 reason + numeric entry/type/mode diagnostic、不輸出 archive path/body/raw errors，CLI 傳遞原因；6 regression cases 待 CI，另拒絕 absolute/empty directory name。未放寬 link/special entry 等限制，不刪除或修改現有套件/安裝。下一步依精確診斷及 pinned archive metadata review，僅支援可安全驗證的實際 entry type。NO-GO。
+
+## CI #76 與 pinned symbolic link 支援（2026-12-02）
+#76 三平台 raw logs success，各11 manifest/6 diagnostic，Unix 各10 tree/7 ACL 無適用 skip。使用者 Intel 實機原五項及 ACL true，manifest entry=5896 type=0x32 mode=0755，確認拒絕 tar symbolic link。新增 exact relative Linkname、manifest-only bounded resolution（禁止 escape/missing/case alias/non-directory traversal/link parent/recursive directory alias），Lstat/Readlink 核對 owner/nlink/原始 link text，不跟隨連結讀內容，實際 regular target 獨立 hash。仍拒絕 hardlink/special entry。16 link manifest +7 link tree 待 CI；實際 archive link text/layout、整包 tree 未驗，NO-GO。不修改既有 stage/archive/install、不刪除或 live mutation。

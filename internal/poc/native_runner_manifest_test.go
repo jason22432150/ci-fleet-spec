@@ -40,7 +40,7 @@ func TestNativeRunnerManifest(t *testing.T){
 func TestNativeRunnerManifestDiagnostics(t *testing.T){
  listener:=listenerTarFixture{listenerArchivePath,tar.TypeReg,"listener",0755}
  for _,tc:=range []struct{name string;entry listenerTarFixture;reason string}{
-  {"symlink",listenerTarFixture{"private-marker",tar.TypeSymlink,"",0777},"unsupported entry type (entry=2 type=0x32"},
+  {"symlink",listenerTarFixture{"private-marker",tar.TypeSymlink,"",0777},"symbolic link target missing, escaping, ambiguous or cyclic"},
   {"hardlink",listenerTarFixture{"private-marker",tar.TypeLink,"",0755},"unsupported entry type (entry=2 type=0x31"},
   {"metadata",listenerTarFixture{"private-marker",tar.TypeReg,"body",0000},"unsupported entry metadata (entry=2"},
   {"path",listenerTarFixture{"../private-marker",tar.TypeReg,"body",0644},"unsafe or unsupported path (entry=2"},

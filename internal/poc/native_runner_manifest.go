@@ -13,8 +13,8 @@ import (
 )
 
 // Immutable in-memory manifest derived from the pinned compressed stream.
-// Only ordinary files and directories are supported in this first check.
-// Links/special files and ambiguous case/path aliases fail closed.
+// Ordinary files, directories and verified internal relative symbolic links.
+// Hard links/special files and ambiguous case/path aliases fail closed.
 type RunnerTreeManifest struct{
  entries map[string]runnerTreeEntry
 }
@@ -23,6 +23,7 @@ type runnerTreeEntry struct{
  size int64
  digest string
  executable bool
+ link string // exact tar Linkname; never opened as file
 }
 func(m *RunnerTreeManifest)ListenerDigest()string{
  if m==nil{return ""}
@@ -66,6 +67,7 @@ func deriveRunnerManifest(r io.Reader,p RunnerPackage)(*RunnerTreeManifest,error
  tr:=tar.NewReader(expanded)
  m:=&RunnerTreeManifest{entries:make(map[string]runnerTreeEntry)}
  folded:=make(map[string]string);explicit:=make(map[string]bool)
+ var links []string
  add:=func(name string,e runnerTreeEntry,actual bool)bool{
   fold:=strings.ToLower(name)
   if prior,ok:=folded[fold];ok && prior!=name{return false}
@@ -83,9 +85,10 @@ func deriveRunnerManifest(r io.Reader,p RunnerPackage)(*RunnerTreeManifest,error
   if err!=nil || h==nil{return fail("tar header or truncated stream")}
   if count>=100000{return fail("entry limit")}
   dir:=h.Typeflag==tar.TypeDir
-  if !dir && h.Typeflag!=tar.TypeReg && h.Typeflag!=tar.TypeRegA{return entryFail(count,h,"unsupported entry type")}
+  symlink:=h.Typeflag==tar.TypeSymlink
+  if !dir && !symlink && h.Typeflag!=tar.TypeReg && h.Typeflag!=tar.TypeRegA{return entryFail(count,h,"unsupported entry type")}
   if h.Mode&07000!=0 || h.Size<0 || h.Size>runnerExpandedMax || h.Mode&0400==0 ||
-   (dir && (h.Size!=0 || h.Mode&0100==0)){return entryFail(count,h,"unsupported entry metadata")}
+   (dir && (h.Size!=0 || h.Mode&0100==0)) || (symlink && h.Size!=0){return entryFail(count,h,"unsupported entry metadata")}
   for k:=range h.PAXRecords{if strings.HasPrefix(k,"GNU.sparse"){return entryFail(count,h,"sparse entry")}}
   name,ok:=manifestName(h.Name,dir);if !ok{return entryFail(count,h,"unsafe or unsupported path")}
   if name==""{if !dir || explicit[""]{return entryFail(count,h,"duplicate root")};explicit[""]=true;continue}
@@ -93,7 +96,10 @@ func deriveRunnerManifest(r io.Reader,p RunnerPackage)(*RunnerTreeManifest,error
    if !add(parent,runnerTreeEntry{dir:true},false){return entryFail(count,h,"parent path conflict or entry limit")}
   }
   e:=runnerTreeEntry{dir:dir,size:h.Size,executable:h.Mode&0100!=0}
-  if !dir{
+  if symlink{
+   if !validRunnerLinkText(h.Linkname){return entryFail(count,h,"unsafe symbolic link text")}
+   e.link=h.Linkname;links=append(links,name)
+  }else if !dir{
    sum:=sha256.New();n,err:=io.Copy(sum,tr)
    if err!=nil || n!=h.Size{return entryFail(count,h,"entry body incomplete")}
    e.digest=hex.EncodeToString(sum.Sum(nil))
@@ -112,5 +118,6 @@ func deriveRunnerManifest(r io.Reader,p RunnerPackage)(*RunnerTreeManifest,error
  if expanded.N<=0{return fail("expanded size limit")}
  if _,err:=buffered.ReadByte();err!=io.EOF{return fail("trailing compressed bytes")}
  if compressed.N!=1 || hex.EncodeToString(hash.Sum(nil))!=p.SHA256{return fail("compressed pin mismatch")}
+ if !m.validateLinks(links){return fail("symbolic link target missing, escaping, ambiguous or cyclic")}
  return m,nil
 }

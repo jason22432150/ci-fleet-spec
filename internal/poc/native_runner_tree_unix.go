@@ -15,9 +15,13 @@ import (
 )
 
 func runnerTreeMetadata(info os.FileInfo,uid int,e runnerTreeEntry)bool{
- if info==nil || info.Mode()&0022!=0 || info.Mode().Perm()&0400==0{return false}
+ if info==nil{return false}
  st,ok:=info.Sys().(*syscall.Stat_t)
  if !ok || int(st.Uid)!=uid{return false}
+ // POSIX symlink mode is not the target's access mode. Never use it
+ // to infer target permissions; verify the target independently.
+ if e.link!=""{return info.Mode()&os.ModeType==os.ModeSymlink && st.Nlink==1}
+ if info.Mode()&0022!=0 || info.Mode().Perm()&0400==0{return false}
  if e.dir{return info.IsDir() && info.Mode()&os.ModeType==os.ModeDir && info.Mode()&0100!=0 &&
   info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky)==0}
  return info.Mode().IsRegular() && info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky)==0 &&
@@ -48,9 +52,15 @@ func VerifyNativeRunnerTree(ctx context.Context,m *RunnerTreeManifest,root strin
   e,ok:=m.entries[name];if !ok{return deny}
   info,err:=os.Lstat(p)
   if err!=nil || !runnerTreeMetadata(info,uid,e){return deny}
-  canon,err:=filepath.EvalSymlinks(p)
-  if err!=nil || canon!=p{return deny}
-  if !e.dir{
+  if e.link!=""{
+   // WalkDir and Lstat do not follow the final link. Verify its exact
+   // text; target content is checked at its own manifest path.
+   target,err:=os.Readlink(p);if err!=nil || target!=e.link{return deny}
+  }else{
+   canon,err:=filepath.EvalSymlinks(p)
+   if err!=nil || canon!=p{return deny}
+  }
+  if !e.dir && e.link==""{
    fd,err:=syscall.Open(p,syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC,0)
    if err!=nil{return deny}
    f:=os.NewFile(uintptr(fd),p);defer f.Close()
@@ -71,7 +81,12 @@ func VerifyNativeRunnerTree(ctx context.Context,m *RunnerTreeManifest,root strin
  for name,info:=range seen{
   if ctx.Err()!=nil{return deny}
   current,err:=os.Lstat(filepath.Join(root,filepath.FromSlash(name)))
-  if err!=nil || !runnerTreeMetadata(current,uid,m.entries[name]) || !sameTreeFile(info,current){return deny}
+  e:=m.entries[name]
+  if err!=nil || !runnerTreeMetadata(current,uid,e) || !sameTreeFile(info,current){return deny}
+  if e.link!=""{
+   target,err:=os.Readlink(filepath.Join(root,filepath.FromSlash(name)))
+   if err!=nil || target!=e.link{return deny}
+  }
  }
  after,err:=os.Lstat(root)
  if err!=nil || !sameTreeFile(rootInfo,after) || ctx.Err()!=nil{return deny}
