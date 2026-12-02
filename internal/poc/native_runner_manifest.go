@@ -6,7 +6,7 @@ import (
  "compress/gzip"
  "crypto/sha256"
  "encoding/hex"
- "errors"
+ "fmt"
  "io"
  "path"
  "strings"
@@ -37,6 +37,7 @@ func DerivePinnedMacX64RunnerManifest(r io.Reader)(*RunnerTreeManifest,error){
  return deriveRunnerManifest(r,p)
 }
 func manifestName(name string,dir bool)(string,bool){
+ if name=="" || strings.HasPrefix(name,"/"){return "",false}
  if strings.HasPrefix(name,"./"){name=name[2:]}
  if dir{name=strings.TrimSuffix(name,"/")}
  if name=="" || name=="."{return "",dir}
@@ -48,13 +49,18 @@ func manifestName(name string,dir bool)(string,bool){
  return name,true
 }
 func deriveRunnerManifest(r io.Reader,p RunnerPackage)(*RunnerTreeManifest,error){
- deny:=errors.New("pinned runner manifest not verified")
+ // Diagnostics contain fixed reasons, numeric entry positions and metadata
+ // only; never include untrusted archive names, body bytes or raw errors.
+ fail:=func(reason string)(*RunnerTreeManifest,error){return nil,fmt.Errorf("pinned runner manifest not verified: %s",reason)}
+ entryFail:=func(index int,h *tar.Header,reason string)(*RunnerTreeManifest,error){
+  return nil,fmt.Errorf("pinned runner manifest not verified: %s (entry=%d type=0x%02x mode=%04o)",reason,index+1,h.Typeflag,h.Mode)
+ }
  pin,err:=hex.DecodeString(p.SHA256)
- if r==nil || err!=nil || len(pin)!=sha256.Size || p.Size<=0 || p.Size>1<<30{return nil,deny}
+ if r==nil || err!=nil || len(pin)!=sha256.Size || p.Size<=0 || p.Size>1<<30{return fail("invalid pin or input")}
  compressed:=&io.LimitedReader{R:r,N:p.Size+1}
  hash:=sha256.New()
  buffered:=bufio.NewReader(io.TeeReader(compressed,hash))
- gz,err:=gzip.NewReader(buffered);if err!=nil{return nil,deny};defer gz.Close()
+ gz,err:=gzip.NewReader(buffered);if err!=nil{return fail("gzip header")};defer gz.Close()
  gz.Multistream(false)
  expanded:=&io.LimitedReader{R:gz,N:runnerExpandedMax+1}
  tr:=tar.NewReader(expanded)
@@ -74,36 +80,37 @@ func deriveRunnerManifest(r io.Reader,p RunnerPackage)(*RunnerTreeManifest,error
  }
  for count:=0;;count++{
   h,err:=tr.Next();if err==io.EOF{break}
-  if err!=nil || h==nil || count>=100000{return nil,deny}
+  if err!=nil || h==nil{return fail("tar header or truncated stream")}
+  if count>=100000{return fail("entry limit")}
   dir:=h.Typeflag==tar.TypeDir
-  if !dir && h.Typeflag!=tar.TypeReg && h.Typeflag!=tar.TypeRegA{return nil,deny}
+  if !dir && h.Typeflag!=tar.TypeReg && h.Typeflag!=tar.TypeRegA{return entryFail(count,h,"unsupported entry type")}
   if h.Mode&07000!=0 || h.Size<0 || h.Size>runnerExpandedMax || h.Mode&0400==0 ||
-   (dir && (h.Size!=0 || h.Mode&0100==0)){return nil,deny}
-  for k:=range h.PAXRecords{if strings.HasPrefix(k,"GNU.sparse"){return nil,deny}}
-  name,ok:=manifestName(h.Name,dir);if !ok{return nil,deny}
-  if name==""{if !dir || explicit[""]{return nil,deny};explicit[""]=true;continue}
+   (dir && (h.Size!=0 || h.Mode&0100==0)){return entryFail(count,h,"unsupported entry metadata")}
+  for k:=range h.PAXRecords{if strings.HasPrefix(k,"GNU.sparse"){return entryFail(count,h,"sparse entry")}}
+  name,ok:=manifestName(h.Name,dir);if !ok{return entryFail(count,h,"unsafe or unsupported path")}
+  if name==""{if !dir || explicit[""]{return entryFail(count,h,"duplicate root")};explicit[""]=true;continue}
   for parent:=path.Dir(name);parent!=".";parent=path.Dir(parent){
-   if !add(parent,runnerTreeEntry{dir:true},false){return nil,deny}
+   if !add(parent,runnerTreeEntry{dir:true},false){return entryFail(count,h,"parent path conflict or entry limit")}
   }
   e:=runnerTreeEntry{dir:dir,size:h.Size,executable:h.Mode&0100!=0}
   if !dir{
    sum:=sha256.New();n,err:=io.Copy(sum,tr)
-   if err!=nil || n!=h.Size{return nil,deny}
+   if err!=nil || n!=h.Size{return entryFail(count,h,"entry body incomplete")}
    e.digest=hex.EncodeToString(sum.Sum(nil))
   }
-  if !add(name,e,true){return nil,deny}
+  if !add(name,e,true){return entryFail(count,h,"duplicate path, case collision or entry limit")}
  }
  listener:=m.entries[listenerArchivePath]
- if listener.dir || !listener.executable || listener.size<=0 || listener.size>listenerArchiveMax || listener.digest==""{return nil,deny}
+ if listener.dir || !listener.executable || listener.size<=0 || listener.size>listenerArchiveMax || listener.digest==""{return fail("missing or invalid Listener")}
  var padding [32768]byte
  for{
   n,err:=expanded.Read(padding[:])
-  for _,b:=range padding[:n]{if b!=0{return nil,deny}}
+  for _,b:=range padding[:n]{if b!=0{return fail("nonzero tar padding")}}
   if err==io.EOF{break}
-  if err!=nil || n==0{return nil,deny}
+  if err!=nil || n==0{return fail("gzip trailer or expanded stream")}
  }
- if expanded.N<=0{return nil,deny}
- if _,err:=buffered.ReadByte();err!=io.EOF{return nil,deny}
- if compressed.N!=1 || hex.EncodeToString(hash.Sum(nil))!=p.SHA256{return nil,deny}
+ if expanded.N<=0{return fail("expanded size limit")}
+ if _,err:=buffered.ReadByte();err!=io.EOF{return fail("trailing compressed bytes")}
+ if compressed.N!=1 || hex.EncodeToString(hash.Sum(nil))!=p.SHA256{return fail("compressed pin mismatch")}
  return m,nil
 }

@@ -36,3 +36,5 @@
 CI #73 已通過；本輪共用 wire、durable approval publication 及內部 root command/invocation 待 CI，仍未連接 live CLI。正式 operator approval input、全包與 ACL、安全 launch-time pipe 及真實 API 未驗，NO-GO 不變。
 
 CI #74 已通過；完整 regular-file/directory manifest 與 protected path ACL observation 已實作，待 CI 與 Intel 實際 -full-package 驗收。遇未知 archive entry 或額外檔案保留現場、停止，不修改以強迫通過。此不證明 launch-time TOCTOU 或全 host effective ACL，NO-GO 不變。
+
+CI #75 三平台通過；Intel 實機 protected_acl_verified=true，完整 manifest 拒絕（尚未比對 tree，原因未知），原 archive/Listener pin 仍 true。新增安全診斷待 CI。不得把 ACL 通過解讀為整包通過，不重裝或刪除檔案，NO-GO 不變。

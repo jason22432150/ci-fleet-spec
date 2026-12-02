@@ -5,6 +5,7 @@ package sdk
 import (
  "context"
  "errors"
+ "fmt"
  "os"
  "os/exec"
  "path/filepath"
@@ -61,7 +62,7 @@ func readFullReadinessManifest(path string)(*poc.RunnerTreeManifest,error){
  opened,err:=f.Stat()
  if err!=nil || !sameNativeListenerFile(before,opened){return nil,deny}
  m,err:=poc.DerivePinnedMacX64RunnerManifest(f)
- if err!=nil{return nil,deny}
+ if err!=nil{return nil,err}
  after,err:=f.Stat();current,pathErr:=os.Lstat(path)
  if err!=nil || pathErr!=nil || !sameNativeListenerFile(opened,after) || !sameNativeListenerFile(opened,current){return nil,deny}
  return m,nil
@@ -73,7 +74,8 @@ func InspectNativeFullReadiness(ctx context.Context,stage,supervisorSHA,archive 
  if verifyProtectedNativeACL(ctx)!=nil{return v,errors.New("protected ACL check failed")}
  v.ProtectedACLVerified=true
  m,err:=readFullReadinessManifest(archive)
- if err!=nil || m.ListenerDigest()!=v.ListenerSHA{return v,errors.New("full package manifest not verified")}
+ if err!=nil{return v,fmt.Errorf("full package manifest not verified: %w",err)}
+ if m.ListenerDigest()!=v.ListenerSHA{return v,errors.New("full package manifest Listener mismatch")}
  v.PackageManifestEntries=m.EntryCount()
  if poc.VerifyNativeRunnerTree(ctx,m,filepath.Join(nativeRunnerHome,stage,"job-runner"),v.RunnerUID)!=nil ||
   !readinessSlotAvailable(poc.NativeSupervisorEvidenceRoot,stage){return v,errors.New("full runner tree not verified; retain stage")}

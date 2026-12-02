@@ -6,6 +6,7 @@ import (
  "crypto/sha256"
  "encoding/hex"
  "testing"
+ "strings"
 )
 func manifestFixture(t *testing.T,entries []listenerTarFixture)(*RunnerTreeManifest,error){
  t.Helper()
@@ -33,5 +34,21 @@ func TestNativeRunnerManifest(t *testing.T){
   want:=name=="valid" || name=="dot prefix" || name=="explicit dir"
   if (err==nil)!=want{t.Fatal("manifest decision")}
   if want && (m.EntryCount()!=3 || m.ListenerDigest()==""){t.Fatal("manifest entries")}
+ })}
+}
+
+func TestNativeRunnerManifestDiagnostics(t *testing.T){
+ listener:=listenerTarFixture{listenerArchivePath,tar.TypeReg,"listener",0755}
+ for _,tc:=range []struct{name string;entry listenerTarFixture;reason string}{
+  {"symlink",listenerTarFixture{"private-marker",tar.TypeSymlink,"",0777},"unsupported entry type (entry=2 type=0x32"},
+  {"hardlink",listenerTarFixture{"private-marker",tar.TypeLink,"",0755},"unsupported entry type (entry=2 type=0x31"},
+  {"metadata",listenerTarFixture{"private-marker",tar.TypeReg,"body",0000},"unsupported entry metadata (entry=2"},
+  {"path",listenerTarFixture{"../private-marker",tar.TypeReg,"body",0644},"unsafe or unsupported path (entry=2"},
+  {"absolute directory",listenerTarFixture{"/",tar.TypeDir,"",0755},"unsafe or unsupported path (entry=2"},
+  {"duplicate",listener,"duplicate path, case collision or entry limit (entry=2"},
+ }{t.Run(tc.name,func(t *testing.T){
+  m,err:=manifestFixture(t,[]listenerTarFixture{listener,tc.entry})
+  if m!=nil || err==nil || !strings.Contains(err.Error(),tc.reason) ||
+   strings.Contains(err.Error(),"private-marker") || strings.Contains(err.Error(),listenerArchivePath){t.Fatal("diagnostic mismatch")}
  })}
 }
