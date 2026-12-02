@@ -65,7 +65,7 @@ func TestSingleJobTokenBundle(t *testing.T){
 }
 
 func TestSingleJobAdmissionOrchestration(t *testing.T){
- for _,name:=range []string{"success","no approval","missing dispatch permission","create denied","session denied","dispatch denied","acquire denied","JIT denied","late issuer error","vertical success","vertical early ACK","vertical ambiguous ACK","vertical receipt failure","vertical intent failure","vertical wrong handle","vertical unknown event"}{t.Run(name,func(t *testing.T){
+ for _,name:=range []string{"success","no approval","missing dispatch permission","create denied","session denied","dispatch denied","acquire denied","JIT denied","late issuer error","vertical success","vertical early ACK","vertical ambiguous ACK","vertical receipt failure","vertical intent failure","vertical wrong handle","vertical unknown event","vertical terminal failed job","vertical terminal read error","vertical terminal wrong runner","vertical terminal stale","vertical terminal write failure"}{t.Run(name,func(t *testing.T){
   ctx:=context.Background()
   vertical:=strings.HasPrefix(name,"vertical ")
   if vertical && os.Geteuid()==0{t.Skip("nonroot stage fixture required")}
@@ -232,6 +232,62 @@ func verifySyntheticVerticalEvents(t *testing.T,j *jobJournal,a *admittedNativeJ
  if calls!=3 || !j.record.Completed || j.record.NativeEventAckPending!=0 ||
   j.record.NativeEventAckCursor!=p.admissionMessageID+1 || j.record.MessageID!=p.admissionMessageID ||
   j.record.Phase!="native_report_observed" || !j.record.NativeReportObserved{t.Fatal("wrong final evidence")}
+ verifySyntheticNativeTerminal(t,j,e,h,name)
  // Real journal saver remains closed, and no resource cleanup is done.
  if j.checkpoint(ctx,p,g,reviewedSHA,jobEventCheckpoint{RunID:p.runID,RequestID:p.requestID,MessageID:st.cursor,Assigned:true,Started:true,Completed:true})==nil{t.Fatal("live ACK enabled")}
+}
+
+func verifySyntheticNativeTerminal(t *testing.T,j *jobJournal,e *jobEventTransport,h *ownedNativeSupervisor,name string){
+ t.Helper()
+ ctx:=context.Background()
+ p:=e.state.p
+ now:=time.Now()
+ run:=admissionEvidence();run.Status="completed";run.Conclusion="success"
+ if name=="vertical terminal failed job"{run.Conclusion="failure"}
+ terminal:=poc.JobTerminalRead{Run:run,RESTJobID:123,RunnerID:p.runnerID,RunnerName:p.runnerName,Label:p.label,Conclusion:run.Conclusion,ObservedAt:now}
+ switch name{
+ case "vertical terminal wrong runner":terminal.RunnerID++
+ case "vertical terminal stale":terminal.ObservedAt=now.Add(-31*time.Second)
+ }
+ busy:=false
+ observation:=poc.CleanupObservation{RepoID:jobProbeRepoID,RunnerID:int64(p.runnerID),ScaleSetID:j.record.SetID,RunnerName:p.runnerName,OwnerID:j.sessionGate.owner,Status:"offline",Busy:&busy,ObservedAt:now}
+ if j.reviewNativeCleanup(ctx,e,h,reviewedSHA,observation,now)!=poc.Quarantine{t.Fatal("cleanup review before terminal receipt")}
+ reads:=0
+ read:=func(_ context.Context,probe *singleJobProbe,sha string)(poc.JobTerminalRead,error){
+  reads++
+  if probe!=p || sha!=reviewedSHA{t.Error("terminal read identity")}
+  if name=="vertical terminal read error"{return poc.JobTerminalRead{},errors.New("synthetic read error")}
+  return terminal,nil
+ }
+ copyHandle:=*h
+ if j.recordNativeTerminal(ctx,e,&copyHandle,reviewedSHA,read)==nil || reads!=0{t.Fatal("copied terminal handle")}
+ if name=="vertical terminal write failure"{
+  if os.WriteFile(filepath.Join(j.dir,fmt.Sprintf("%06d.json",j.record.Sequence+1)),[]byte("{}"),0600)!=nil{t.Fatal("fixture")}
+ }
+ err:=j.recordNativeTerminal(ctx,e,h,reviewedSHA,read)
+ want:=name=="vertical success" || name=="vertical terminal failed job"
+ if (err==nil)!=want || reads!=1{t.Fatal("terminal receipt decision")}
+ if !want{
+  if j.record.NativeRESTJobID!=0 || j.reviewNativeCleanup(ctx,e,h,reviewedSHA,observation,time.Now())!=poc.Quarantine{t.Fatal("failed terminal read qualified")}
+  return
+ }
+ if j.record.NativeRESTJobID!=123 || j.record.NativeRESTJobID==j.record.RequestID ||
+  j.record.NativeRESTConclusion!=run.Conclusion || j.record.NativeRESTObservedUnixNano!=now.UnixNano() ||
+  j.record.Phase!="native_report_observed" || !j.record.NativeReportObserved{t.Fatal("terminal receipt mismatch")}
+ if j.recordNativeTerminal(ctx,e,h,reviewedSHA,read)==nil || reads!=1{t.Fatal("terminal receipt replay")}
+ for _,tc:=range []struct{name string;edit func(*poc.CleanupObservation);advance time.Duration;want poc.CleanupDecision}{
+  {name:"offline exact identity",want:poc.ReviewCandidate},
+  {name:"online",edit:func(o *poc.CleanupObservation){o.Status="online"},want:poc.Retain},
+  {name:"busy",edit:func(o *poc.CleanupObservation){v:=true;o.Busy=&v},want:poc.Retain},
+  {name:"unknown busy",edit:func(o *poc.CleanupObservation){o.Busy=nil},want:poc.Quarantine},
+  {name:"wrong owner",edit:func(o *poc.CleanupObservation){o.OwnerID="other"},want:poc.Quarantine},
+  {name:"wrong runner",edit:func(o *poc.CleanupObservation){o.RunnerID++},want:poc.Quarantine},
+  {name:"wrong set",edit:func(o *poc.CleanupObservation){o.ScaleSetID++},want:poc.Quarantine},
+  {name:"stale runner",edit:func(o *poc.CleanupObservation){o.ObservedAt=now.Add(-31*time.Second)},want:poc.Quarantine},
+  {name:"stale terminal",edit:func(o *poc.CleanupObservation){o.ObservedAt=now.Add(31*time.Second)},advance:31*time.Second,want:poc.Quarantine},
+ }{
+  o:=observation
+  if tc.edit!=nil{tc.edit(&o)}
+  if j.reviewNativeCleanup(ctx,e,h,reviewedSHA,o,now.Add(tc.advance))!=tc.want{t.Errorf("cleanup review: %s",tc.name)}
+ }
 }

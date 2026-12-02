@@ -52,6 +52,9 @@ type jobJournalRecord struct {
  NativeReportObserved bool `json:"native_report_observed,omitempty"`
  NativeEventAckPending int `json:"native_event_ack_pending,omitempty"`
  NativeEventAckCursor int `json:"native_event_ack_cursor,omitempty"`
+ NativeRESTJobID int64 `json:"native_rest_job_id,omitempty"`
+ NativeRESTConclusion string `json:"native_rest_conclusion,omitempty"`
+ NativeRESTObservedUnixNano int64 `json:"native_rest_observed_unix_nano,omitempty"`
  Assigned bool `json:"assigned"`
  Started bool `json:"started"`
  Completed bool `json:"completed"`
