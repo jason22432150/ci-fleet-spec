@@ -291,3 +291,7 @@ ValidateNativeJITLayout is standalone and intentionally not wired into JIT or na
 
 ## CI #85 verified / hosted Darwin ACL candidate
 Ubuntu hosted logs independently verify both synthetic modes and missing-flag guard; sticky mode allows arbitrary root entries. New runtime-acl-probe-darwin.py runs only on the existing macos-15 hosted main-push CI as root with explicit synthetic flag. It compares named-user ACL on a fresh root-owned 0700 directory, per-file config delete ACE and optional add_file. Uses existing daemon/_www identities with dropped process privileges; no directory service changes, real cifleet account or secret. Baseline protection and config lifecycle/unknown-entry observations are separate; green CI is not a launch permit. Do not run on the operator Mac yet. Hosted Darwin results pending; actual JIT schema, update containment and Intel effective ACL still open.
+
+
+## CI #86 failure / Darwin diagnostic retry
+macOS 15 probe exited 1 before emitting results; Ubuntu/Windows succeeded. Exact failure cause unconfirmed. Fixed diagnostic phases and numeric errno/returncode plus limited stderr classification added, no raw exception/stderr or permission-policy changes. Do not request Intel execution until hosted diagnostic results are reviewed. NO-GO.

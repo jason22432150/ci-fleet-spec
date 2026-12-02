@@ -8,6 +8,42 @@ import stat
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
+
+
+class ProbeFailure(Exception):
+    pass
+
+
+@contextmanager
+def phase(name):
+    try:
+        yield
+    except ProbeFailure:
+        raise
+    except (OSError, KeyError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        details = {"phase": name, "error_type": type(exc).__name__}
+        if isinstance(exc, OSError):
+            details["errno"] = exc.errno
+        if isinstance(exc, subprocess.CalledProcessError):
+            details["returncode"] = exc.returncode
+            # Only classify fixed diagnostic phrases; never print raw stderr.
+            stderr = exc.stderr or b""
+            if isinstance(stderr, bytes):
+                stderr = stderr.decode("utf-8", errors="replace")
+            lower = stderr.lower()
+            for phrase, reason in (("invalid permission", "invalid_permission"),
+                                   ("invalid acl", "invalid_acl"),
+                                   ("illegal option", "illegal_option"),
+                                   ("operation not permitted", "operation_not_permitted"),
+                                   ("permission denied", "permission_denied"),
+                                   ("no such file", "not_found"),
+                                   ("invalid argument", "invalid_argument"),
+                                   ("unable to resolve", "identity_resolution")):
+                if phrase in lower:
+                    details["reason"] = reason
+                    break
+        raise ProbeFailure(json.dumps(details, sort_keys=True)) from None
 
 CHILD = r'''
 import json, os, sys
@@ -76,8 +112,9 @@ def acl(path, operation, rule=None):
     args = ["/bin/chmod", operation]
     if rule is not None:
         args.append(rule)
-    subprocess.run(args + [path], check=True, capture_output=True, timeout=10,
-                   env={"PATH": "/usr/bin:/bin"}, cwd="/", stdin=subprocess.DEVNULL)
+    with phase("acl_remove" if operation == "-N" else "acl_add"):
+        subprocess.run(args + [path], check=True, capture_output=True, timeout=10,
+                       env={"PATH": "/usr/bin:/bin"}, cwd="/", stdin=subprocess.DEVNULL)
 
 def child(root, role, account):
     proc = subprocess.run(
@@ -129,8 +166,10 @@ def probe(base, label, allow_add_file, actor, outsider):
     acl(root, "+a", "user:" + actor.pw_name + " allow " + rights)
     before = {name: signature(os.path.join(root, name)) for name in protected}
     root_before = signature(root)
-    a = child(root, "actor", actor)
-    o = child(root, "outsider", outsider)
+    with phase("actor_child"):
+        a = child(root, "actor", actor)
+    with phase("outsider_child"):
+        o = child(root, "outsider", outsider)
     intact = True
     try:
         # Directory nlink can vary by filesystem; root metadata changes when
@@ -177,25 +216,36 @@ def main():
         return 2
     # Existing service identities on a disposable hosted VM; no directory
     # service changes, no cifleet account, no shared staff write grant.
-    actor, outsider = pwd.getpwnam("daemon"), pwd.getpwnam("_www")
-    if (actor.pw_uid <= 0 or outsider.pw_uid <= 0 or actor.pw_uid == outsider.pw_uid
-            or actor.pw_gid <= 0 or outsider.pw_gid <= 0 or actor.pw_gid == outsider.pw_gid):
-        raise RuntimeError("distinct nonroot fixture identities required")
-    base = tempfile.mkdtemp(prefix="cifleet-acl-probe-", dir="/private/tmp")
+    with phase("fixture_identity_lookup"):
+        actor, outsider = pwd.getpwnam("daemon"), pwd.getpwnam("_www")
+    with phase("fixture_identity_validation"):
+        if (actor.pw_uid <= 0 or outsider.pw_uid <= 0 or actor.pw_uid == outsider.pw_uid
+                or actor.pw_gid <= 0 or outsider.pw_gid <= 0 or actor.pw_gid == outsider.pw_gid):
+            raise RuntimeError("distinct nonroot fixture identities required")
+    with phase("fixture_base_create"):
+        base = tempfile.mkdtemp(prefix="cifleet-acl-probe-", dir="/private/tmp")
     try:
-        acl(base, "-N")
-        os.chmod(base, 0o755)
-        results = [probe(base, "precreated_only", False, actor, outsider),
-                   probe(base, "file_create", True, actor, outsider)]
+        with phase("fixture_base_permissions"):
+            acl(base, "-N")
+            os.chmod(base, 0o755)
+        with phase("precreated_only"):
+            strict = probe(base, "precreated_only", False, actor, outsider)
+        with phase("file_create"):
+            permissive = probe(base, "file_create", True, actor, outsider)
+        results = [strict, permissive]
         print(json.dumps({"synthetic_only": True, "live_launch_enabled": False,
                           "platform": sys.platform, "results": results}, sort_keys=True))
         return 0 if all(r["synthetic_baseline_pass"] for r in results) else 1
     finally:
-        shutil.rmtree(base)
+        with phase("fixture_cleanup"):
+            shutil.rmtree(base)
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
+    except ProbeFailure as exc:
+        print("Darwin ACL probe failed; no acceptance: " + str(exc), file=sys.stderr)
+        sys.exit(1)
     except (OSError, KeyError, ValueError, RuntimeError, subprocess.SubprocessError):
-        print("Darwin ACL probe setup or execution failed; no acceptance", file=sys.stderr)
+        print("Darwin ACL probe failed outside classified phase; no acceptance", file=sys.stderr)
         sys.exit(1)

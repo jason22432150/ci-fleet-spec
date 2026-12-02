@@ -63,3 +63,6 @@ CI #84 三平台 raw logs 各19 JIT layout cases 通過。已於獨立 Linux 容
 
 
 CI #85 三平台及原始 logs 通過，Ubuntu synthetic probe 兩 mode expected_observation / payload_intact=true，缺旗標拒絕。新增 Hosted macos-15 Darwin ACL 合成測試：0700 root + named-user list/search、預建 config per-file delete ACE，另比較 add_file；不授予 delete_child/add_subdirectory 或 staff 寫權限。分開記錄 config lifecycle、未知 root entry 與 baseline protection，CI pending。非真實 UID502/Intel 驗收，未開放 live，NO-GO。
+
+
+CI #86 Ubuntu/Windows success，macOS 15 Darwin ACL probe generic setup/execution failure（exit 1），無 policy result JSON，不可判定 ACL 是否可行。新增固定 phase/exception class/errno/returncode/allowlisted reason 診斷，未放寬任何權限或驗收條件，待 CI。NO-GO。
