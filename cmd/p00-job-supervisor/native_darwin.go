@@ -123,22 +123,38 @@ func nativeRunnerCommand(dir,config string)(*exec.Cmd,error){
 // authenticated controller must prove acquisition and exact JIT ownership,
 // and persist its own launch intent before authorizing this supervisor.
 // It only reports a direct child's natural exit; no remote cleanup.
-func runPreparedNativeJob(exe,root,config string)error{
+func runPreparedNativeJob(exe,root,config string,binding poc.NativeJobBinding)error{
  deny:=errors.New("native job launch or exit unverified; retain resources")
- if !nativeStage(exe,root) || syscall.Getpgrp()!=os.Getpid(){return deny}
+ if !nativeStage(exe,root) || syscall.Getpgrp()!=os.Getpid() || !binding.Valid() || binding.Stage!=filepath.Base(root){return deny}
  var prepared nativePreparation
  if readProbeEvidence(root,"native-prepared.json",&prepared)!=nil ||
   prepared.Version!=poc.RunnerVersion || prepared.Arch!="amd64" || !prepared.ArchiveVerified{return deny}
  dir:=filepath.Join(root,nativeDir)
  digest,err:=listenerDigest(dir)
- if err!=nil || digest!=prepared.ListenerSHA{return deny}
+ if err!=nil || digest!=prepared.ListenerSHA || digest!=binding.ListenerSHA{return deny}
  // An existing intent is never reused even after start/exit failure.
- if persist(root,"native-launch-intent.json",map[string]bool{"live_jit":true,"prepared":true})!=nil{return deny}
+ intent:=poc.NativeJobIntent{Protocol:poc.NativeBoundJobProtocol,Binding:binding,SupervisorPID:os.Getpid(),SupervisorPGID:syscall.Getpgrp()}
+ if !intent.Valid() || persist(root,"native-launch-intent.json",intent)!=nil{return deny}
  cmd,err:=nativeRunnerCommand(dir,config)
  if err!=nil{return deny}
- if err=cmd.Start();err!=nil{return deny}
- config="";cmd.Env=nil
+ config=""
+ return runBoundNativeChild(root,intent,cmd)
+}
+
+// Only the fixed native command reaches this internal helper outside tests.
+// Persist the direct child PID immediately after Start, then always wait
+// naturally even if evidence persistence fails. Never kill or retry.
+func runBoundNativeChild(root string,intent poc.NativeJobIntent,cmd *exec.Cmd)error{
+ deny:=errors.New("native job process evidence unavailable; retain stage")
+ if !intent.Valid() || cmd==nil || cmd.Cancel!=nil || cmd.Process!=nil || cmd.ProcessState!=nil{return deny}
+ if err:=cmd.Start();err!=nil{return deny}
+ cmd.Env=nil
+ started:=poc.NativeJobStarted{Intent:intent,ChildPID:cmd.Process.Pid}
+ startOK:=poc.MatchesNativeJobStart(intent.Binding,intent.SupervisorPID,intent,started) &&
+  persist(root,"native-started.json",started)==nil
  evidence,waitErr:=poc.WaitJobProcess(cmd)
- if persist(root,"native-result.json",result{Protocol:"native-job-v1",LiveJIT:true,IsolatedSession:true,Process:evidence})!=nil{return deny}
+ exit:=poc.NativeJobExited{Start:started,Process:evidence}
+ exitErr:=persist(root,"native-result.json",exit)
+ if !startOK || exitErr!=nil || !poc.MatchesNativeJobExit(intent.Binding,intent.SupervisorPID,intent,started,exit){return deny}
  return waitErr
 }
