@@ -166,7 +166,14 @@ func runBoundNativeChildReported(root string,intent poc.NativeJobIntent,cmd *exe
  evidence,waitErr:=poc.WaitJobProcess(cmd)
  exit:=poc.NativeJobExited{Start:started,Process:evidence}
  exitErr:=persist(root,"native-result.json",exit)
- if !startOK || exitErr!=nil || !reportOK || !poc.MatchesNativeJobExit(intent.Binding,intent.SupervisorPID,intent,started,exit){return deny}
+ // Separate local diagnostic sidecar; the existing two-frame protocol stays
+ // unchanged. Never restart on update/retry/config-refresh return codes.
+ // Keep the original bound start identity with the direct-child observation.
+ dispositionErr:=persist(root,"native-exit-disposition.json",struct{
+  Start poc.NativeJobStarted `json:"start"`
+  Observation poc.NativeRunnerExitObservation `json:"observation"`
+ }{started,poc.ObserveNativeRunnerExit(cmd.ProcessState)})
+ if !startOK || exitErr!=nil || dispositionErr!=nil || !reportOK || !poc.MatchesNativeJobExit(intent.Binding,intent.SupervisorPID,intent,started,exit){return deny}
  if report!=nil && poc.WriteNativeJobExit(report,exit)!=nil{return deny}
  return waitErr
 }

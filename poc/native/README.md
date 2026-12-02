@@ -315,3 +315,7 @@ Run 46924666589 at 24c1ff0 passed all platforms; raw Darwin logs confirm three s
 
 ## Update boundary marker correction
 Run 46926821320 failed only the new work-script observation on Darwin; previous ACL and root/staging observations passed. Local Linux shell reproduction established a double-escaped newline bug (old marker gains trailing n). Use chr(10), fixed diagnostic statuses and exact output comparison; no permission relaxation or claim of Darwin execution until CI. NO-GO.
+
+
+## Update boundary verified / direct exit disposition
+Run 46928397266 passed all platforms; Darwin work script status matched and root update creation denied, staging writable. Native Listener already executes directly (no run.sh loop). Added fixed pinned-version exit classifications and exclusive bound native-exit-disposition.json local observation, no wire change or automatic restart/cleanup. Tests pending hosted CI; not a job receipt or process containment proof. No Intel operation requested.

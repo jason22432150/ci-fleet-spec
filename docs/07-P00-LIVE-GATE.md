@@ -81,3 +81,6 @@ One-shot Hosted CI https://github.com/jason22432150/ci-fleet-spec/actions/runs/4
 
 
 Run 46926821320 Ubuntu/Windows success、Darwin update boundary 失敗：原 one-shot/整包/root deny/staging write 均符合預期，僅 work script false。發現 nested raw CHILD newline bug，本地 Linux /bin/sh 重現 old stdout synthetic-markern、new synthetic-marker（皆 exit 0）；改 chr(10) 及固定 status 分類，保留 exact marker/ACL 驗收，不以失敗當作執行隔離成功。待 CI，NO-GO。
+
+
+Run 46928397266 三平台原始 logs 通過，Darwin update root denied/staging writable/work script matched 皆 true；不是 update containment。依固定官方 v2.338.2 return codes 0-7 新增 direct-child exit disposition，保留自然 Wait/原 wire、不經 run.sh、不 retry/restart，exclusive bound local sidecar 碰撞拒絕；新 reexec / collision 測試待 CI。非 terminal receipt 或 descendant proof，NO-GO。

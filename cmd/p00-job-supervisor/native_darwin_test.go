@@ -44,15 +44,15 @@ func TestBoundNativeFixtureChild(t *testing.T){
 }
 
 func TestBoundNativeChildEvidence(t *testing.T){
- for _,mode:=range []string{"success","failure","start record collision","result collision"}{t.Run(mode,func(t *testing.T){
+ for _,mode:=range []string{"success","failure","start record collision","result collision","disposition collision"}{t.Run(mode,func(t *testing.T){
   dir:=tempPrivate(t)
   b:=poc.NativeJobBinding{RepositoryID:1478892166,SetID:7,RunID:99,RequestID:42,RunnerID:5,
    Label:"ci-fleet-p00-job-0123456789abcdef01234567",Commit:strings.Repeat("a",40),
    Stage:"p00-job-stage.Abc12345",ListenerSHA:strings.Repeat("b",64)}
   intent:=poc.NativeJobIntent{Protocol:poc.NativeBoundJobProtocol,Binding:b,SupervisorPID:os.Getpid(),SupervisorPGID:os.Getpid()}
   if persist(dir,"native-launch-intent.json",intent)!=nil{t.Fatal("fixture intent")}
-  if mode=="start record collision" || mode=="result collision"{
-   name:="native-started.json";if mode=="result collision"{name="native-result.json"}
+  if mode=="start record collision" || mode=="result collision" || mode=="disposition collision"{
+   name:="native-started.json";if mode=="result collision"{name="native-result.json"};if mode=="disposition collision"{name="native-exit-disposition.json"}
    if err:=os.WriteFile(filepath.Join(dir,name),[]byte("existing"),0600);err!=nil{t.Fatal("fixture collision")}
   }
   childMode:="success";if mode=="failure"{childMode="failure"}
@@ -61,11 +61,17 @@ func TestBoundNativeChildEvidence(t *testing.T){
   var report bytes.Buffer
   err:=runBoundNativeChildReported(dir,intent,cmd,&report)
   if (err==nil)!=(mode=="success") || cmd.ProcessState==nil || !cmd.ProcessState.Exited(){t.Fatal("natural child wait or outcome incorrect")}
-  if mode=="start record collision" || mode=="result collision"{
-   name:="native-started.json";if mode=="result collision"{name="native-result.json"}
+  if mode=="start record collision" || mode=="result collision" || mode=="disposition collision"{
+   name:="native-started.json";if mode=="result collision"{name="native-result.json"};if mode=="disposition collision"{name="native-exit-disposition.json"}
    raw,err:=os.ReadFile(filepath.Join(dir,name));if err!=nil || string(raw)!="existing"{t.Fatal("evidence overwritten")}
    return
   }
+  var disposition struct{
+   Start poc.NativeJobStarted `json:"start"`
+   Observation poc.NativeRunnerExitObservation `json:"observation"`
+  }
+  if readProbeEvidence(dir,"native-exit-disposition.json",&disposition)!=nil || disposition.Start.ChildPID!=cmd.Process.Pid ||
+   disposition.Observation!=poc.ObserveNativeRunnerExit(cmd.ProcessState){t.Fatal("exit disposition mismatch")}
   var start poc.NativeJobStarted;var exit poc.NativeJobExited
   reported,reportErr:=poc.ReadNativeJobReport(&report,b,intent.SupervisorPID)
   if reportErr!=nil || reported.Start.ChildPID!=cmd.Process.Pid || reported.Process.ExitZero!=(mode=="success"){t.Fatal("direct report mismatch")}
