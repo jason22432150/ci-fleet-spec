@@ -17,6 +17,12 @@ import (
 // Once accepted, this function owns the pipe and natural Wait, even on
 // invalid reports or cancellation. Cancellation closes only the pipe.
 func collectNativeJobReport(ctx context.Context,j *jobJournal,h *ownedNativeSupervisor)error{
+ return collectNativeJobReportWithStart(ctx,j,h,nil)
+}
+
+// Notify only after the start record is durable. Notification is a fixed
+// channel close, not an arbitrary callback under the journal lock.
+func collectNativeJobReportWithStart(ctx context.Context,j *jobJournal,h *ownedNativeSupervisor,started chan<- struct{})error{
  deny:=errors.New("native supervisor report unverified; retain reservation")
  if j==nil || h==nil{return deny}
  j.mu.Lock()
@@ -46,7 +52,9 @@ func collectNativeJobReport(ctx context.Context,j *jobJournal,h *ownedNativeSupe
   n:=j.record
   if ctx.Err()!=nil || j.failed || n.Phase!="native_report_intent" || n.NativeBinding==nil || *n.NativeBinding!=binding{return deny}
   n.Phase="native_report_started";n.NativeSupervisorPID=pid;n.NativeChildPID=start.ChildPID
-  return j.write(n)
+  if err:=j.write(n);err!=nil{return err}
+  if started!=nil{close(started)}
+  return nil
  })
  _=report.Close()
  // No context-kill, signals or process release. Even malformed evidence

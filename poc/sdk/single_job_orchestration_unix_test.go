@@ -65,7 +65,7 @@ func TestSingleJobTokenBundle(t *testing.T){
 }
 
 func TestSingleJobAdmissionOrchestration(t *testing.T){
- for _,name:=range []string{"success","no approval","missing dispatch permission","create denied","session denied","dispatch denied","acquire denied","JIT denied","late issuer error","vertical success","vertical early ACK","vertical ambiguous ACK","vertical receipt failure","vertical intent failure","vertical wrong handle","vertical unknown event","vertical terminal failed job","vertical terminal read error","vertical terminal wrong runner","vertical terminal stale","vertical terminal write failure"}{t.Run(name,func(t *testing.T){
+ for _,name:=range []string{"success","no approval","missing dispatch permission","create denied","session denied","dispatch denied","acquire denied","JIT denied","late issuer error","vertical success","vertical early ACK","vertical ambiguous ACK","vertical receipt failure","vertical intent failure","vertical wrong handle","vertical unknown event","vertical terminal failed job","vertical terminal read error","vertical terminal wrong runner","vertical terminal stale","vertical terminal write failure","vertical concurrent success","vertical concurrent invalid start","vertical concurrent ambiguous ACK","vertical concurrent unknown event","vertical concurrent missing exit","vertical concurrent receipt failure"}{t.Run(name,func(t *testing.T){
   ctx:=context.Background()
   vertical:=strings.HasPrefix(name,"vertical ")
   if vertical && os.Geteuid()==0{t.Skip("nonroot stage fixture required")}
@@ -166,8 +166,12 @@ func verifySyntheticVerticalEvents(t *testing.T,j *jobJournal,a *admittedNativeJ
  raw,_:=json.Marshal(j.record.NativeBinding)
  cmd:=exec.Command(os.Args[0],"-test.run=^TestNativeReportFixtureSupervisor$")
  cmd.Env=[]string{"P00_REPORT_FIXTURE=vertical","P00_REPORT_BINDING="+string(raw)}
+ concurrent:=strings.HasPrefix(name,"vertical concurrent ")
+ release:=filepath.Join(dir,"fixture-release")
+ if concurrent{cmd.Env=[]string{"P00_REPORT_FIXTURE="+strings.TrimPrefix(name,"vertical "),"P00_REPORT_BINDING="+string(raw),"P00_REPORT_RELEASE="+release}}
  h,err:=launchOwnedNativeSupervisor(ctx,j,p,g,reviewedSHA,c,cmd,true)
  if err!=nil || h==nil{t.Fatal("launch")}
+ if concurrent{verifyConcurrentFixture(t,j,p,g,h,release,name);return}
  // No network transport, no attachment to g.eventPhase, no live ACK.
  st,err:=newJobEventState(p);if err!=nil{t.Fatal("event state")}
  calls:=0
@@ -290,4 +294,53 @@ func verifySyntheticNativeTerminal(t *testing.T,j *jobJournal,e *jobEventTranspo
   if tc.edit!=nil{tc.edit(&o)}
   if j.reviewNativeCleanup(ctx,e,h,reviewedSHA,o,now.Add(tc.advance))!=tc.want{t.Errorf("cleanup review: %s",tc.name)}
  }
+}
+
+func verifyConcurrentFixture(t *testing.T,j *jobJournal,p *singleJobProbe,g *singleJobTransport,h *ownedNativeSupervisor,release,name string){
+ t.Helper()
+ ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel()
+ st,err:=newJobEventState(p);if err!=nil{t.Fatal("event state")}
+ calls,acks:=0,0
+ releaseChild:=func(){if os.WriteFile(release,[]byte("done"),0600)!=nil{t.Error("fixture release")}}
+ e,err:=newJobEventTransport(jobRT(func(r *http.Request)(*http.Response,error){
+  calls++
+  j.mu.Lock();n:=j.record;j.mu.Unlock()
+  // The child cannot exit until released. First and terminal ACK must
+  // actually occur during the running phase, not after full report EOF.
+  if n.Phase!="native_report_started" || n.NativeReportObserved{t.Error("event outside running phase")}
+  if r.Method=="DELETE"{
+   acks++
+   if n.NativeEventAckPending!=st.pending{t.Error("missing durable intent")}
+   if name=="vertical concurrent ambiguous ACK"{releaseChild();return nil,errors.New("ambiguous")}
+   if name=="vertical concurrent receipt failure"{
+    if os.WriteFile(filepath.Join(j.dir,fmt.Sprintf("%06d.json",n.Sequence+1)),[]byte("{}"),0600)!=nil{t.Error("fixture collision")}
+    releaseChild()
+   }
+   if acks==3{releaseChild()}
+   return syntheticResponse(204,nil),nil
+  }
+  if n.NativeEventAckPending!=0 || n.NativeEventAckCursor!=st.cursor{t.Error("GET before receipt")}
+  wire:=eventWire(st.cursor+1,assignedEvent(),startedEvent())
+  if acks==2{wire=eventWire(st.cursor+1,completedEvent())}
+  if name=="vertical concurrent unknown event"{wire=eventWire(st.cursor+1,map[string]string{"messageType":"Unknown"});releaseChild()}
+  var v any;_ = json.Unmarshal(wire,&v)
+  return syntheticResponse(200,v),nil
+ }),g,st);if err!=nil{t.Fatal("fixture event transport")}
+ // Test-only attachment, with an in-memory synthetic transport. Both
+ // GetMessage and DeleteMessage traverse the actual SDK session client.
+ g.mu.Lock();g.eventPhase=e;g.mu.Unlock()
+ err=runConcurrentNativeEvents(ctx,j,h,e,reviewedSHA)
+ want:=name=="vertical concurrent success"
+ if (err==nil)!=want || h.cmd.ProcessState==nil || !h.cmd.ProcessState.Exited(){t.Fatal("concurrent completion or natural wait")}
+ if !want{
+  if !p.quarantined{t.Fatal("failed lifecycle not quarantined")}
+  expected:=map[string]int{"vertical concurrent invalid start":0,"vertical concurrent ambiguous ACK":1,"vertical concurrent unknown event":2,"vertical concurrent missing exit":5,"vertical concurrent receipt failure":1}
+  if calls!=expected[name]{t.Errorf("unexpected request count %d",calls)}
+  return
+ }
+ if calls!=5 || acks!=3 || j.record.NativeEventAckCursor!=p.admissionMessageID+2 ||
+  j.record.NativeEventAckPending!=0 || !j.record.Completed || !j.record.NativeReportObserved{t.Fatal("concurrent terminal evidence")}
+ if runConcurrentNativeEvents(ctx,j,h,e,reviewedSHA)==nil || calls!=5{t.Fatal("concurrent replay")}
+ // Reuse the terminal review tests with the completed concurrent path.
+ verifySyntheticNativeTerminal(t,j,e,h,"vertical success")
 }

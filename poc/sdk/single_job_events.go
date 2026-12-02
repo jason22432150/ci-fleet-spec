@@ -135,7 +135,7 @@ func newJobEventTransport(next http.RoundTripper,g *singleJobTransport,s *jobEve
 func(t *jobEventTransport)RoundTrip(r *http.Request)(*http.Response,error){
  t.mu.Lock();defer t.mu.Unlock()
  deny:=errors.New("job event transport denied or outcome unknown")
- if t.state.quarantined || t.state.p.quarantined || !safeJobRequest(r) ||
+ if r==nil || r.Context().Err()!=nil || t.state.quarantined || t.state.p.quarantined || !safeJobRequest(r) ||
   !exactHeader(r.Header,"Authorization","Bearer "+t.session.token){return nil,deny}
  q,err:=jobServiceURL(t.session.queue);if err!=nil{return nil,deny}
  if r.Method=="DELETE" && t.ackID>0 && !t.ackSent && t.ackID==t.state.pending{

@@ -14,6 +14,7 @@ import (
  "strings"
  "syscall"
  "testing"
+ "time"
 
  "github.com/jason22432150/ci-fleet-spec/internal/poc"
 )
@@ -29,23 +30,33 @@ func TestNativeReportFixtureSupervisor(t *testing.T){
  syscall.CloseOnExec(3)
  frame,err:=io.ReadAll(io.LimitReader(os.Stdin,jobJITMax+2))
  expected:=strings.Repeat("x",jobJITMax)+"\n"
- if mode=="vertical"{expected="synthetic-jit-secret\n"}
+ if mode=="vertical" || strings.HasPrefix(mode,"concurrent"){expected="synthetic-jit-secret\n"}
  if err!=nil || string(frame)!=expected{os.Exit(9)}
  _=os.Stdin.Close()
  child:=exec.Command(os.Args[0],"-test.run=^TestNativeReportFixtureChild$")
+ if strings.HasPrefix(mode,"concurrent") && mode!="concurrent invalid start"{child.Env=[]string{"P00_REPORT_RELEASE="+os.Getenv("P00_REPORT_RELEASE")}}
  if child.Start()!=nil{os.Exit(9)}
  s:=poc.NativeJobStarted{Intent:poc.NativeJobIntent{Protocol:poc.NativeBoundJobProtocol,Binding:b,SupervisorPID:os.Getpid(),SupervisorPGID:syscall.Getpgrp()},ChildPID:child.Process.Pid}
- if mode=="wrong binding"{s.Intent.Binding.RunID++}
+ if mode=="wrong binding" || mode=="concurrent invalid start"{s.Intent.Binding.RunID++}
  startErr:=poc.WriteNativeJobStart(report,s)
  e,err:=poc.WaitJobProcess(child)
  if err!=nil || startErr!=nil{os.Exit(9)}
  if mode=="nonzero" || mode=="mismatch"{e.ExitZero=false}
- if mode!="missing exit"{_ = poc.WriteNativeJobExit(report,poc.NativeJobExited{Start:s,Process:e})}
+ if mode!="missing exit" && mode!="concurrent missing exit"{_ = poc.WriteNativeJobExit(report,poc.NativeJobExited{Start:s,Process:e})}
  _=report.Close()
  if mode=="nonzero"{os.Exit(7)}
  os.Exit(0)
 }
-func TestNativeReportFixtureChild(t *testing.T){}
+func TestNativeReportFixtureChild(t *testing.T){
+ path:=os.Getenv("P00_REPORT_RELEASE")
+ if path==""{return}
+ until:=time.Now().Add(12*time.Second)
+ for time.Now().Before(until){
+  if _,err:=os.Stat(path);err==nil{return}
+  time.Sleep(10*time.Millisecond)
+ }
+ os.Exit(9)
+}
 func TestJournaledNativeSupervisorReport(t *testing.T){
  for _,mode:=range []string{"success","nonzero","mismatch","wrong binding","missing exit","no approval","preconfigured pipe","start failure","copied handle","cancelled collection","report intent write fails"}{t.Run(mode,func(t *testing.T){
   ctx:=context.Background();j,p,g,c:=launchFixture(t)
