@@ -6,18 +6,7 @@ const NativeBoundJobProtocol = "native-job-bound-v1"
 
 var nativeBindingStage = regexp.MustCompile(`^p00-job-stage\.[A-Za-z0-9]{8}$`)
 var nativeBindingLabel = regexp.MustCompile(`^ci-fleet-p00-job-[0-9a-f]{24}$`)
-var nativeBindingDigest = regexp.MustCompile(`^[0-9a-f]{64}package poc
-
-import "regexp"
-
-const NativeBoundJobProtocol = "native-job-bound-v1"
-
-var nativeBindingStage = regexp.MustCompile(`^p00-job-stage\.[A-Za-z0-9]{8}$`)
-var nativeBindingLabel = regexp.MustCompile(`^ci-fleet-p00-job-[0-9a-f]{24}$`)
-)
-
-// NativeStageNameValid checks the fixed stage basename, not its ownership.
-func NativeStageNameValid(name string)bool{return nativeBindingStage.MatchString(name)}
+var nativeBindingDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // Fixed, nonsecret identity supplied by a future authenticated controller.
 // The expected listener digest must come from independently verified stage
@@ -75,3 +64,6 @@ func MatchesNativeJobExit(expected NativeJobBinding,supervisorPID int,intent Nat
  return MatchesNativeJobStart(expected,supervisorPID,intent,start) && exit.Start==start &&
   exit.Process.Started && exit.Process.Exited
 }
+
+// NativeStageNameValid checks the fixed stage basename, not its ownership.
+func NativeStageNameValid(name string)bool{return nativeBindingStage.MatchString(name)}
