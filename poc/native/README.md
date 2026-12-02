@@ -295,3 +295,7 @@ Ubuntu hosted logs independently verify both synthetic modes and missing-flag gu
 
 ## CI #86 failure / Darwin diagnostic retry
 macOS 15 probe exited 1 before emitting results; Ubuntu/Windows succeeded. Exact failure cause unconfirmed. Fixed diagnostic phases and numeric errno/returncode plus limited stderr classification added, no raw exception/stderr or permission-policy changes. Do not request Intel execution until hosted diagnostic results are reviewed. NO-GO.
+
+
+## CI #87 / synthetic Darwin group-policy compatibility
+actor_child exited 2 before policy results; exact UID/GID vs group branch unknown. Modern Darwin getgroups can return directory-service membership independently of setgroups. Only the disposable daemon/_www fixture may include named everyone/localaccounts in addition to pinned primary GID 1/70; root and unknown groups are denied. Distinct fixed diagnostics and bounded numeric unexpected group IDs added. No live identity policy changes or Intel operation. Hosted CI pending.

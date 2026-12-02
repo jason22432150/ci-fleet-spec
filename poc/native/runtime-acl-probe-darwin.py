@@ -39,19 +39,53 @@ def phase(name):
                                    ("permission denied", "permission_denied"),
                                    ("no such file", "not_found"),
                                    ("invalid argument", "invalid_argument"),
-                                   ("unable to resolve", "identity_resolution")):
+                                   ("unable to resolve", "identity_resolution"),
+                                   ("fixture_uid_gid_mismatch", "fixture_uid_gid_mismatch"),
+                                   ("fixture_group_resolution_invalid", "fixture_group_resolution_invalid"),
+                                   ("fixture_group_policy_denied", "fixture_group_policy_denied")):
                 if phrase in lower:
                     details["reason"] = reason
                     break
+            if details.get("reason") == "fixture_group_policy_denied":
+                # Accept only the exact bounded numeric diagnostic frame
+                # produced by our fixed synthetic subprocess.
+                for line in stderr.splitlines():
+                    if len(line) > 1024 or not line.startswith('{"unexpected_group_ids":'):
+                        continue
+                    try:
+                        frame = json.loads(line)
+                    except ValueError:
+                        continue
+                    ids = frame.get("unexpected_group_ids") if isinstance(frame, dict) else None
+                    if (set(frame) == {"unexpected_group_ids"} if isinstance(frame, dict) else False) and isinstance(ids, list) and len(ids) <= 64 and all(type(g) is int and 0 <= g <= 4294967295 for g in ids):
+                        details["unexpected_group_ids"] = ids
         raise ProbeFailure(json.dumps(details, sort_keys=True)) from None
 
 CHILD = r'''
-import json, os, sys
+import grp, json, os, sys
 root, role, uid, gid = sys.argv[1:]
 uid, gid = int(uid), int(gid)
 if (os.getuid(), os.geteuid(), os.getgid(), os.getegid()) != (uid, uid, gid, gid):
+    print("fixture_uid_gid_mismatch", file=sys.stderr)
     raise SystemExit(2)
-if set(os.getgroups()) - {gid}:
+# Darwin getgroups can include directory-service memberships even after
+# setgroups([]). Allow only the named ubiquitous groups for these disposable
+# service identities. Never authorize unknown or privileged memberships.
+allowed = {gid}
+for name in ("everyone", "localaccounts"):
+    try:
+        group_id = grp.getgrnam(name).gr_gid
+    except KeyError:
+        continue
+    if group_id <= 0:
+        print("fixture_group_resolution_invalid", file=sys.stderr)
+        raise SystemExit(2)
+    allowed.add(group_id)
+observed = set(os.getgroups())
+if 0 in observed or observed - allowed:
+    print("fixture_group_policy_denied", file=sys.stderr)
+    # Only numeric synthetic identity metadata; parent validates this frame.
+    print(json.dumps({"unexpected_group_ids": sorted(observed - allowed)}), file=sys.stderr)
     raise SystemExit(2)
 os.umask(0o077)
 result = {}
@@ -220,7 +254,7 @@ def main():
         actor, outsider = pwd.getpwnam("daemon"), pwd.getpwnam("_www")
     with phase("fixture_identity_validation"):
         if (actor.pw_uid <= 0 or outsider.pw_uid <= 0 or actor.pw_uid == outsider.pw_uid
-                or actor.pw_gid <= 0 or outsider.pw_gid <= 0 or actor.pw_gid == outsider.pw_gid):
+                or actor.pw_gid != 1 or outsider.pw_gid != 70):
             raise RuntimeError("distinct nonroot fixture identities required")
     with phase("fixture_base_create"):
         base = tempfile.mkdtemp(prefix="cifleet-acl-probe-", dir="/private/tmp")

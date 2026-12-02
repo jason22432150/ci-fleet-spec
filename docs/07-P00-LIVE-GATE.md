@@ -66,3 +66,6 @@ CI #85 三平台及原始 logs 通過，Ubuntu synthetic probe 兩 mode expected
 
 
 CI #86 Ubuntu/Windows success，macOS 15 Darwin ACL probe generic setup/execution failure（exit 1），無 policy result JSON，不可判定 ACL 是否可行。新增固定 phase/exception class/errno/returncode/allowlisted reason 診斷，未放寬任何權限或驗收條件，待 CI。NO-GO。
+
+
+CI #87 macOS actor_child returncode=2，Ubuntu/Windows success；尚未區分 UID/GID 與 supplementary groups。依 Python Darwin getgroups 文件，僅合成 daemon/_www 允許固定 primary GID 1/70 及 named everyone/localaccounts，其他群組拒絕，保留 real/effective 身分核對，新增細分原因與 bounded numeric group IDs。待 CI，不修改正式 Runner 權限，NO-GO。
