@@ -1,0 +1,34 @@
+# P00 首次真實 Intel macOS x64 Job — Go / No-Go
+
+目前結論：NO-GO（真實 Job）；本機 Readiness 與合成端到端已驗證，不等同正式執行。
+
+## 已有實機證據
+
+- Intel Mac 專用 cifleet UID 502/GID 20，root Supervisor sentinel 存取隔離四項通過。
+- 固定 Runner 2.338.2 x64 官方 archive 驗證與 Listener SHA256 比對通過。
+- 實機 Readiness 五項 true，live_launch_enabled=false。
+- 已有 private sandbox idle JIT lifecycle、session/long-poll 等先前驗收；不可當作真實 Job。
+- 保留原安裝、stage、archive、證據。詳見 06-P00-RESULTS.md。
+
+## 最小首次 Job 的條件
+
+| 關卡 | 現況 | 必要驗收 |
+|---|---|---|
+| Repo / workflow | 固定 private non-fork sandbox | 確認唯一 installation scope、immutable workflow commit、單一 reviewed job、無外部 PR |
+| App 權限 | Actions Read，尚未批准 Actions Write | 使用者明確批准 sandbox-only Actions Write 並重新核對 scope；不擴大 repo |
+| 本機環境 | UID isolation / selected Listener 通過 | 整包檔案與 ACL/祖先安全；正式執行前重新驗證當下狀態，不重複歷史測試 |
+| Controller / Supervisor | 內部 lifecycle 整合，未公開 live entry | 固定 root-controlled entry、protected approval source、binary pin、exact command/pipe；現有舊版不含新 gate |
+| 工作生命週期 | SDK mock events + 合成子程序 | 真實 queue/no-message/timeout/refresh 行為，單 job 終止、REST evidence、憑證不外洩 |
+| 清理 | offline ReviewCandidate | 可驗證遠端 owner/runner/set、程序樹終止、確認 idle/offline；先 review 再另行批准刪除 |
+| 路由 / 平台 | 尚未完整驗證 | variables、mac local + Linux/Windows hosted、其餘 native 平台，依 P00 規格記錄 Go/No-Go |
+
+## 受控執行次序（未開放，非可執行命令）
+
+1. 完成正式入口與固定 root supervisor command、完整套件安全及操作批准來源；先離線驗證。
+2. 提供版本化 Supervisor 更新方案與預期 SHA；使用者明確批准後才安裝，不覆寫或移除證據。
+3. 確認 sandbox workflow commit、scope 與一次性操作授權；Actions Write 另行批准。
+4. 以固定 stage 建立單一 durable reservation；token bundle → create → session → dispatch → acquire → JIT → exact post-admission approval → launch → 並行事件 → REST terminal receipt。
+5. 任一未知結果保留 reservation/資源，不重跑、不強制 kill、不自動刪除；無完整清理證據就人工審查。
+6. 實機單 Job 完成後再審查清理，後續完成 routing、variables、平台驗證及 P00 決策。
+
+不需要常駐 root broker、sudoers 放寬或企業級元件。現有內部 synthetic lifecycle 不是 live CLI；不會發行真實 token 或啟動官方 Runner。一般「繼續」不等同上述高風險操作批准。

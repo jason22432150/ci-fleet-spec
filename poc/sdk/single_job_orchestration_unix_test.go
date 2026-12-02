@@ -65,7 +65,7 @@ func TestSingleJobTokenBundle(t *testing.T){
 }
 
 func TestSingleJobAdmissionOrchestration(t *testing.T){
- for _,name:=range []string{"success","no approval","missing dispatch permission","create denied","session denied","dispatch denied","acquire denied","JIT denied","late issuer error","vertical success","vertical early ACK","vertical ambiguous ACK","vertical receipt failure","vertical intent failure","vertical wrong handle","vertical unknown event","vertical terminal failed job","vertical terminal read error","vertical terminal wrong runner","vertical terminal stale","vertical terminal write failure","vertical concurrent success","vertical concurrent invalid start","vertical concurrent ambiguous ACK","vertical concurrent unknown event","vertical concurrent missing exit","vertical concurrent receipt failure","stage changed before tokens","stage changed during tokens","stage changed after JIT","copied permit","expired approval"}{t.Run(name,func(t *testing.T){
+ for _,name:=range []string{"success","no approval","missing dispatch permission","create denied","session denied","dispatch denied","acquire denied","JIT denied","late issuer error","vertical success","vertical early ACK","vertical ambiguous ACK","vertical receipt failure","vertical intent failure","vertical wrong handle","vertical unknown event","vertical terminal failed job","vertical terminal read error","vertical terminal wrong runner","vertical terminal stale","vertical terminal write failure","vertical concurrent success","vertical concurrent invalid start","vertical concurrent ambiguous ACK","vertical concurrent unknown event","vertical concurrent missing exit","vertical concurrent receipt failure","stage changed before tokens","stage changed during tokens","stage changed after JIT","copied permit","expired approval","lifecycle success","lifecycle denied","lifecycle wrong binding","lifecycle wrong pin","lifecycle expired","lifecycle command denied","lifecycle terminal denied"}{t.Run(name,func(t *testing.T){
   ctx:=context.Background()
   vertical:=strings.HasPrefix(name,"vertical ")
   if os.Geteuid()==0{t.Skip("nonroot stage fixture required")}
@@ -139,6 +139,10 @@ func TestSingleJobAdmissionOrchestration(t *testing.T){
     if token!="synthetic-job-read" || id!=99 || sha!=reviewedSHA{return poc.JobRunRead{},errors.New("wrong read")};return admissionEvidence(),nil
    }
   }}
+  if strings.HasPrefix(name,"lifecycle "){
+   verifyLifecycleFixture(t,j,permit,issue,d,name,&issued,&posts)
+   return
+  }
   result,err:=orchestrateSingleJobAdmission(ctx,j,issue,d,permit)
   want:=name=="success" || vertical
   if (err==nil)!=want || (result!=nil)!=want{t.Fatal("unexpected orchestration result")}
@@ -363,4 +367,77 @@ func admissionFixturePermit(t *testing.T,j *jobJournal)*nativeAdmissionPermit{
  permit,err:=prepareNativeAdmissionWithDigest(context.Background(),j,a,dir,digest)
  if err!=nil || permit==nil || j.record.NativeAdmissionApproval==nil{t.Fatal("fixture approval")}
  return permit
+}
+
+func verifyLifecycleFixture(t *testing.T,j *jobJournal,permit *nativeAdmissionPermit,issue jobTokenLeaseIssuer,d jobAdmissionDependencies,name string,issued *int,posts *[]string){
+ t.Helper()
+ ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel()
+ approvals,commands,events,acks,terminalReads:=0,0,0,0,0
+ release:=filepath.Join(permit.stage.path,"fixture-release")
+ var cmd *exec.Cmd
+ deps:=nativeLifecycleDependencies{
+  admission:d,issue:issue,
+  approve:func(_ context.Context,b poc.NativeJobBinding)(poc.NativeLaunchApproval,error){
+   approvals++
+   if j.record.NativeBinding==nil || b!=*j.record.NativeBinding || j.record.Phase!="jit_verified"{t.Error("approval before exact JIT binding")}
+   now:=time.Now()
+   a:=poc.NativeLaunchApproval{Protocol:poc.NativeLaunchApprovalProtocol,Binding:b,SupervisorSHA:permit.approval.SupervisorSHA,
+    RunnerUID:permit.approval.RunnerUID,RunnerGID:permit.approval.RunnerGID,IssuedUnix:now.Unix(),ExpiresUnix:now.Add(time.Minute).Unix()}
+   switch name{
+   case "lifecycle denied":return poc.NativeLaunchApproval{},errors.New("denied")
+   case "lifecycle wrong binding":a.Binding.RunID++
+   case "lifecycle wrong pin":a.SupervisorSHA=strings.Repeat("c",64)
+   case "lifecycle expired":a.IssuedUnix--;a.ExpiresUnix=now.Unix()
+   }
+   return a,nil
+  },
+  command:func(_ context.Context,a poc.NativeLaunchApproval)(*exec.Cmd,error){
+   commands++
+   if name=="lifecycle command denied"{return nil,errors.New("denied")}
+   raw,_:=json.Marshal(a.Binding)
+   cmd=exec.Command(os.Args[0],"-test.run=^TestNativeReportFixtureSupervisor$")
+   cmd.Env=[]string{"P00_REPORT_FIXTURE=concurrent success","P00_REPORT_BINDING="+string(raw),"P00_REPORT_RELEASE="+release}
+   return cmd,nil
+  },
+  events:jobRT(func(r *http.Request)(*http.Response,error){
+   events++
+   j.mu.Lock();n:=j.record;j.mu.Unlock()
+   if n.Phase!="native_report_started"{t.Error("event before start or after report")}
+   if r.Method=="DELETE"{
+    acks++
+    if n.NativeEventAckPending<=0{t.Error("missing ACK intent")}
+    if acks==3{if os.WriteFile(release,[]byte("done"),0600)!=nil{t.Error("release")}}
+    return syntheticResponse(204,nil),nil
+   }
+   if n.NativeEventAckPending!=0{t.Error("GET before receipt")}
+   wire:=eventWire(n.NativeEventAckCursor+1,assignedEvent(),startedEvent())
+   if acks==2{wire=eventWire(n.NativeEventAckCursor+1,completedEvent())}
+   var v any;_ = json.Unmarshal(wire,&v)
+   return syntheticResponse(200,v),nil
+  }),
+  terminal:func(_ context.Context,p *singleJobProbe,sha string)(poc.JobTerminalRead,error){
+   terminalReads++
+   if !j.record.NativeReportObserved || !j.record.Completed || j.record.NativeEventAckPending!=0 || sha!=reviewedSHA{t.Error("premature REST read")}
+   if name=="lifecycle terminal denied"{return poc.JobTerminalRead{},errors.New("denied")}
+   run:=admissionEvidence();run.Status="completed";run.Conclusion="success"
+   return poc.JobTerminalRead{Run:run,RESTJobID:123,RunnerID:p.runnerID,RunnerName:p.runnerName,Label:p.label,Conclusion:run.Conclusion,ObservedAt:time.Now()},nil
+  },
+ }
+ err:=runSingleJobLifecycle(ctx,j,permit,deps)
+ want:=name=="lifecycle success"
+ if (err==nil)!=want || *issued!=3 || strings.Join(*posts,",")!="create,session,dispatch,acquire,JIT" ||
+  approvals!=1 || j.credential!=nil{t.Fatal("lifecycle outcome")}
+ reached:=want || name=="lifecycle terminal denied"
+ if reached{
+  if commands!=1 || events!=5 || acks!=3 || terminalReads!=1 || cmd==nil ||
+   cmd.ProcessState==nil || !cmd.ProcessState.Exited() || !j.record.NativeReportObserved ||
+   (j.record.NativeRESTJobID==123)!=want{t.Fatal("incomplete lifecycle receipt")}
+ }else{
+  wantCommands:=0;if name=="lifecycle command denied"{wantCommands=1}
+  if commands!=wantCommands || events!=0 || terminalReads!=0 || j.nativeSupervisor!=nil ||
+   j.record.HandoffDelivered || j.record.Phase!="jit_verified"{t.Fatal("unapproved launch")}
+ }
+ if runSingleJobLifecycle(ctx,j,permit,deps)==nil || *issued!=3 || approvals!=1{t.Fatal("lifecycle replay")}
+ entries,err:=os.ReadDir(j.dir);if err!=nil{t.Fatal(err)}
+ for _,e:=range entries{raw,err:=os.ReadFile(filepath.Join(j.dir,e.Name()));if err!=nil || strings.Contains(string(raw),"synthetic-"){t.Fatal("credential persisted")}}
 }
