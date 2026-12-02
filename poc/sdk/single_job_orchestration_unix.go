@@ -80,24 +80,25 @@ type admittedNativeJob struct{
 // dependencies remain injected and there is no live CLI wiring.
 // Caller must finish stage preparation and obtain separate live approval
 // before any future invocation against actual GitHub.
-func orchestrateSingleJobAdmission(ctx context.Context,j *jobJournal,issue jobTokenLeaseIssuer,d jobAdmissionDependencies,approved bool)(*admittedNativeJob,error){
+func orchestrateSingleJobAdmission(ctx context.Context,j *jobJournal,issue jobTokenLeaseIssuer,d jobAdmissionDependencies,permit *nativeAdmissionPermit)(*admittedNativeJob,error){
  deny:=errors.New("single-job admission incomplete; retain reservation")
- if j==nil || !approved || ctx.Err()!=nil || issue==nil || d.next==nil || d.scope==nil || d.preflight==nil || d.read==nil{return nil,deny}
+ if j==nil || permit==nil || ctx.Err()!=nil || issue==nil || d.next==nil || d.scope==nil || d.preflight==nil || d.read==nil{return nil,deny}
  j.mu.Lock()
  n:=j.record
- if j.failed || n.Phase!="pre_create" || n.TokenExchangeAttempted || n.APICreation ||
+ if !j.admissionReadyLocked(permit) || n.Phase!="pre_create" || n.TokenExchangeAttempted || n.APICreation ||
   n.RepositoryID!=jobProbeRepoID || n.SetID!=0 || n.RunID!=0 || !jobProbeLabel.MatchString(n.Label) ||
   !jobSHA.MatchString(n.Commit){j.mu.Unlock();return nil,deny}
  n.TokenExchangeAttempted=true
  if j.write(n)!=nil{j.mu.Unlock();return nil,deny}
  j.mu.Unlock()
+ ctx,cancel:=context.WithDeadline(ctx,time.Unix(permit.approval.ExpiresUnix,0));defer cancel()
  var result *admittedNativeJob
  err:=withSingleJobTokenBundle(ctx,issue,func(bounded context.Context,admin,readToken,dispatch string)error{
   read:=d.read(readToken)
   if read==nil{return deny}
   j.mu.Lock()
   n:=j.record
-  if bounded.Err()!=nil || j.failed || n.Phase!="pre_create" || !n.TokenExchangeAttempted || n.TokenBundleVerified{
+  if bounded.Err()!=nil || !j.admissionReadyLocked(permit) || n.Phase!="pre_create" || !n.TokenExchangeAttempted || n.TokenBundleVerified{
    j.mu.Unlock();return deny
   }
   n.TokenBundleVerified=true
@@ -113,6 +114,7 @@ func orchestrateSingleJobAdmission(ctx context.Context,j *jobJournal,issue jobTo
   if err!=nil || g==nil || h==nil || acquireSingleJobJournaled(bounded,p,g,h,read,n.Commit,j)!=nil{return deny}
   c,err:=issueSingleJobJITJournaled(bounded,j,p,g,n.Commit,d.next,admin,d.scope,read,true)
   if err!=nil || c==nil{return deny}
+  if bindSingleJobNativeStageWithDigest(bounded,j,p,g,n.Commit,permit.stage.path,permit.stage.uid,permit.approval.ListenerSHA,true,true)!=nil{return deny}
   result=&admittedNativeJob{probe:p,gate:g,credential:c}
   return nil
  })

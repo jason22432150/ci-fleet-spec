@@ -132,12 +132,23 @@ func bindSingleJobNativeStageWithDigest(ctx context.Context,j *jobJournal,p *sin
  b:=poc.NativeJobBinding{RepositoryID:n.RepositoryID,SetID:n.SetID,RunID:n.RunID,RequestID:n.RequestID,
   RunnerID:n.RunnerID,Label:n.Label,Commit:n.Commit,Stage:filepath.Base(path),ListenerSHA:digest}
  if !b.Valid(){return deny}
- info,err:=stageInfo(path,uid)
- if err!=nil{return deny}
- stage:=&boundNativeStage{path:path,uid:uid,identity:info,binding:b}
- listener,err:=stage.inspectListener()
- if err!=nil{return deny}
- stage.listener=listener
+ var stage *boundNativeStage
+ if n.NativeAdmissionApproval!=nil{
+  permit:=j.admissionPermit
+  if !archiveVerified || !j.admissionReadyLocked(permit) ||
+   permit.stage.path!=path || permit.stage.uid!=uid ||
+   permit.approval.ListenerSHA!=digest{return deny}
+  // Keep the original inode identities, not a newly selected stage.
+  selected:=*permit.stage;selected.binding=b;stage=&selected
+ }else{
+  // Existing isolated component fixtures; no production CLI.
+  info,err:=stageInfo(path,uid)
+  if err!=nil{return deny}
+  stage=&boundNativeStage{path:path,uid:uid,identity:info,binding:b}
+  listener,err:=stage.inspectListener()
+  if err!=nil{return deny}
+  stage.listener=listener
+ }
  if !stage.fresh() || ctx.Err()!=nil{return deny}
  n.NativeBinding=&b;n.NativeArchiveVerified=archiveVerified
  if j.write(n)!=nil{return deny}

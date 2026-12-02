@@ -65,14 +65,21 @@ func TestSingleJobTokenBundle(t *testing.T){
 }
 
 func TestSingleJobAdmissionOrchestration(t *testing.T){
- for _,name:=range []string{"success","no approval","missing dispatch permission","create denied","session denied","dispatch denied","acquire denied","JIT denied","late issuer error","vertical success","vertical early ACK","vertical ambiguous ACK","vertical receipt failure","vertical intent failure","vertical wrong handle","vertical unknown event","vertical terminal failed job","vertical terminal read error","vertical terminal wrong runner","vertical terminal stale","vertical terminal write failure","vertical concurrent success","vertical concurrent invalid start","vertical concurrent ambiguous ACK","vertical concurrent unknown event","vertical concurrent missing exit","vertical concurrent receipt failure"}{t.Run(name,func(t *testing.T){
+ for _,name:=range []string{"success","no approval","missing dispatch permission","create denied","session denied","dispatch denied","acquire denied","JIT denied","late issuer error","vertical success","vertical early ACK","vertical ambiguous ACK","vertical receipt failure","vertical intent failure","vertical wrong handle","vertical unknown event","vertical terminal failed job","vertical terminal read error","vertical terminal wrong runner","vertical terminal stale","vertical terminal write failure","vertical concurrent success","vertical concurrent invalid start","vertical concurrent ambiguous ACK","vertical concurrent unknown event","vertical concurrent missing exit","vertical concurrent receipt failure","stage changed before tokens","stage changed during tokens","stage changed after JIT","copied permit","expired approval"}{t.Run(name,func(t *testing.T){
   ctx:=context.Background()
   vertical:=strings.HasPrefix(name,"vertical ")
-  if vertical && os.Geteuid()==0{t.Skip("nonroot stage fixture required")}
+  if os.Geteuid()==0{t.Skip("nonroot stage fixture required")}
   j,err:=reserveBeforeCreation(journalRoot(t),probeLabel,reviewedSHA);if err!=nil{t.Fatal(err)}
+  permit:=admissionFixturePermit(t,j)
+  if name=="no approval"{permit=nil}
+  if name=="copied permit"{copy:=*permit;permit=&copy}
+  if name=="expired approval"{permit.approval.ExpiresUnix=time.Now().Unix()-1}
+  changeStage:=func(){if os.WriteFile(filepath.Join(j.admissionPermit.stage.path,"job-runner","bin","Runner.Listener"),[]byte("changed"),0700)!=nil{t.Fatal("fixture change")}}
+  if name=="stage changed before tokens"{changeStage()}
   issued,posts:=0,[]string{}
   issue:=func(_ context.Context,role string,cb func(string,time.Time)error)error{
    issued++
+   if role=="job-dispatch" && name=="stage changed during tokens"{changeStage()}
    if role=="job-dispatch" && name=="missing dispatch permission"{return errors.New("denied")}
    err:=cb("synthetic-"+role,time.Now().Add(time.Hour))
    if role=="write" && name=="late issuer error"{return errors.New("synthetic-write")}
@@ -118,6 +125,7 @@ func TestSingleJobAdmissionOrchestration(t *testing.T){
     if mutation("jit_intent","JIT"){return nil,errors.New("unknown")}
     return syntheticResponse(200,scaleset.RunnerScaleSetJitRunnerConfig{Runner:&scaleset.RunnerReference{ID:5,Name:probeRunner,RunnerScaleSetID:7},EncodedJITConfig:"synthetic-jit-secret"}),nil
    case testBase+jobRunnerPath+"/5?api-version=6.0-preview":
+    if name=="stage changed after JIT"{changeStage()}
     return syntheticResponse(200,&scaleset.RunnerReference{ID:5,Name:probeRunner,RunnerScaleSetID:7}),nil
    default:t.Error("unexpected endpoint");return syntheticResponse(500,nil),nil
    }
@@ -131,19 +139,21 @@ func TestSingleJobAdmissionOrchestration(t *testing.T){
     if token!="synthetic-job-read" || id!=99 || sha!=reviewedSHA{return poc.JobRunRead{},errors.New("wrong read")};return admissionEvidence(),nil
    }
   }}
-  result,err:=orchestrateSingleJobAdmission(ctx,j,issue,d,name!="no approval")
+  result,err:=orchestrateSingleJobAdmission(ctx,j,issue,d,permit)
   want:=name=="success" || vertical
   if (err==nil)!=want || (result!=nil)!=want{t.Fatal("unexpected orchestration result")}
   expected:=map[string]string{"success":"create,session,dispatch,acquire,JIT","no approval":"","missing dispatch permission":"","create denied":"create","session denied":"create,session","dispatch denied":"create,session,dispatch","acquire denied":"create,session,dispatch,acquire","JIT denied":"create,session,dispatch,acquire,JIT","late issuer error":"create,session,dispatch,acquire,JIT"}
-  expectedPosts:=expected[name];if vertical{expectedPosts=expected["success"]}
+  expectedPosts:=expected[name];if vertical || name=="stage changed after JIT"{expectedPosts=expected["success"]}
+  if (name=="no approval" || name=="copied permit" || name=="expired approval" || name=="stage changed before tokens") && issued!=0{t.Fatal("token issued without valid plan")}
+  if name=="stage changed during tokens" && issued!=3{t.Fatal("bundle fixture not reached")}
   if strings.Join(posts,",")!=expectedPosts{t.Fatalf("unexpected mutation sequence %v",posts)}
   if want{
    if j.record.Phase!="jit_verified" || result.credential!=j.credential || result.credential.value!="synthetic-jit-secret"{t.Fatal("missing JIT")}
    if vertical{verifySyntheticVerticalEvents(t,j,result,name)}else{result.credential.discard()}
   }else if j.credential!=nil{t.Fatal("failed admission retained credential")}
-  if name!="no approval"{
+  if j.record.TokenExchangeAttempted{
    n:=issued
-   if _,err:=orchestrateSingleJobAdmission(ctx,j,issue,d,true);err==nil || issued!=n{t.Fatal("orchestration replay")}
+   if _,err:=orchestrateSingleJobAdmission(ctx,j,issue,d,permit);err==nil || issued!=n{t.Fatal("orchestration replay")}
   }
   entries,err:=os.ReadDir(j.dir);if err!=nil{t.Fatal(err)}
   for _,e:=range entries{raw,err:=os.ReadFile(filepath.Join(j.dir,e.Name()));if err!=nil || strings.Contains(string(raw),"synthetic-"){t.Fatal("token persisted")}}
@@ -153,16 +163,8 @@ func TestSingleJobAdmissionOrchestration(t *testing.T){
 func verifySyntheticVerticalEvents(t *testing.T,j *jobJournal,a *admittedNativeJob,name string){
  t.Helper()
  ctx:=context.Background();p,g,c:=a.probe,a.gate,a.credential
- dir:=filepath.Join(journalRoot(t),"p00-job-stage.Abc12345")
- runner:=filepath.Join(dir,"job-runner");bin:=filepath.Join(runner,"bin")
- if os.Mkdir(dir,0700)!=nil || os.Mkdir(runner,0700)!=nil || os.Mkdir(bin,0700)!=nil{t.Fatal("stage fixture")}
- data:=[]byte("synthetic listener, never executed")
- sum:=sha256.Sum256(data);digest:=hex.EncodeToString(sum[:])
- if os.WriteFile(filepath.Join(bin,"Runner.Listener"),data,0700)!=nil{t.Fatal("listener fixture")}
- writeStageFixture(t,dir,"native-prepared.json",nativeStagePreparation{Version:poc.RunnerVersion,Arch:"amd64",ArchiveVerified:true,ListenerSHA:digest})
- // Substitute only the separately tested archive proof; run the actual
- // stage verifier, one-shot pipe launcher and report collector.
- if bindSingleJobNativeStageWithDigest(ctx,j,p,g,reviewedSHA,dir,os.Geteuid(),digest,true,true)!=nil{t.Fatal("stage bind")}
+ if j.nativeStage==nil || j.record.NativeBinding==nil{t.Fatal("admission stage not bound")}
+ dir:=j.nativeStage.path
  raw,_:=json.Marshal(j.record.NativeBinding)
  cmd:=exec.Command(os.Args[0],"-test.run=^TestNativeReportFixtureSupervisor$")
  cmd.Env=[]string{"P00_REPORT_FIXTURE=vertical","P00_REPORT_BINDING="+string(raw)}
@@ -343,4 +345,22 @@ func verifyConcurrentFixture(t *testing.T,j *jobJournal,p *singleJobProbe,g *sin
  if runConcurrentNativeEvents(ctx,j,h,e,reviewedSHA)==nil || calls!=5{t.Fatal("concurrent replay")}
  // Reuse the terminal review tests with the completed concurrent path.
  verifySyntheticNativeTerminal(t,j,e,h,"vertical success")
+}
+
+func admissionFixturePermit(t *testing.T,j *jobJournal)*nativeAdmissionPermit{
+ t.Helper()
+ dir:=filepath.Join(journalRoot(t),"p00-job-stage.Abc12345")
+ runner:=filepath.Join(dir,"job-runner");bin:=filepath.Join(runner,"bin")
+ if os.Mkdir(dir,0700)!=nil || os.Mkdir(runner,0700)!=nil || os.Mkdir(bin,0700)!=nil{t.Fatal("stage fixture")}
+ data:=[]byte("synthetic listener, never executed")
+ sum:=sha256.Sum256(data);digest:=hex.EncodeToString(sum[:])
+ if os.WriteFile(filepath.Join(bin,"Runner.Listener"),data,0700)!=nil{t.Fatal("listener fixture")}
+ writeStageFixture(t,dir,"native-prepared.json",nativeStagePreparation{Version:poc.RunnerVersion,Arch:"amd64",ArchiveVerified:true,ListenerSHA:digest})
+ now:=time.Now()
+ a:=poc.NativeAdmissionApproval{Protocol:poc.NativeAdmissionApprovalProtocol,RepositoryID:jobProbeRepoID,
+  Label:probeLabel,Commit:reviewedSHA,Stage:filepath.Base(dir),ListenerSHA:digest,SupervisorSHA:strings.Repeat("b",64),
+  RunnerUID:uint32(os.Geteuid()),RunnerGID:20,IssuedUnix:now.Unix(),ExpiresUnix:now.Add(5*time.Minute).Unix()}
+ permit,err:=prepareNativeAdmissionWithDigest(context.Background(),j,a,dir,digest)
+ if err!=nil || permit==nil || j.record.NativeAdmissionApproval==nil{t.Fatal("fixture approval")}
+ return permit
 }

@@ -29,6 +29,7 @@ type jobJournalRecord struct {
  RepositoryID int64 `json:"repository_id"`
  SetID int `json:"set_id"`
  APICreation bool `json:"api_creation,omitempty"`
+ NativeAdmissionApproval *poc.NativeAdmissionApproval `json:"native_admission_approval,omitempty"`
  TokenExchangeAttempted bool `json:"token_exchange_attempted,omitempty"`
  TokenBundleVerified bool `json:"token_bundle_verified,omitempty"`
  SetAPIVerified bool `json:"set_api_verified,omitempty"`
@@ -68,6 +69,7 @@ type jobJournal struct {
  credential *jobJITCredential // memory only; exact issued instance
  session *scaleset.MessageSessionClient // memory only; no session tokens on disk
  sessionGate *singleJobTransport
+ admissionPermit *nativeAdmissionPermit // exact pre-admission plan, memory only
  nativeStage *boundNativeStage // memory-only directory identity
  nativeSupervisor *ownedNativeSupervisor // exact process and report pipe, memory only
  nativeEvents *jobEventTransport // exact event state, memory only
