@@ -205,3 +205,6 @@ CI #56 三平台原始 logs 各16 archive、Unix 各27 stage 全過無 skip、mo
 
 ## CI #57 verified; streaming start evidence (2026-12-02)
 CI #57 https://github.com/jason22432150/ci-fleet-spec/actions/runs/46791704293 success: three platforms each 14 report cases, Unix each five subprocess cases, Darwin four child cases, no skips in these cases, all modules verified. Stream first validated start frame into durable native_report_started before reading exit; retain partial evidence on missing/mismatched exit. Four new portable pipe cases pending CI. ACK remains denied; no live CLI, Runner, token, dispatch, acquisition, cleanup or permissions changed. Trusted launcher/UID isolation and official archive layout still unverified.
+
+## CI #58 與 owned supervisor launcher（2026-12-02）
+CI #57/#58 六份原始 logs success；#58 各14 report + 4 streaming、Unix 各5 subprocess、modules verified。新增 internal launcher：durable launch_intent 後建立 input/report pipe、exact trusted supplied cmd / Setsid、bounded frame、memory-only handle；collector 僅接受原 handle 一次、early failure 自然 reap，不接任意 PID/cmd/pipe。11 Unix 合成端到端案例（新增6）待 CI；固定 test executable、synthetic archive proof/credential。未接 production command factory、UID transition、executable provenance/live CLI；未真實 Runner/dispatch/acquire/JIT/token/cleanup/擴權，ACK 關閉。same UID isolation、package integrity、token orchestration、event ACK、cleanup 待完成，不重測 Intel prep。

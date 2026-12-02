@@ -62,6 +62,7 @@ type jobJournal struct {
  session *scaleset.MessageSessionClient // memory only; no session tokens on disk
  sessionGate *singleJobTransport
  nativeStage *boundNativeStage // memory-only directory identity
+ nativeSupervisor *ownedNativeSupervisor // exact process and report pipe, memory only
 }
 
 func privateJournalDir(name string)bool{

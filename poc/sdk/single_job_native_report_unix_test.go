@@ -4,6 +4,8 @@ package sdk
 
 import (
  "context"
+ "crypto/sha256"
+ "encoding/hex"
  "encoding/json"
  "io"
  "os"
@@ -25,6 +27,9 @@ func TestNativeReportFixtureSupervisor(t *testing.T){
  report:=os.NewFile(3,"report")
  if report==nil{os.Exit(9)}
  syscall.CloseOnExec(3)
+ frame,err:=io.ReadAll(io.LimitReader(os.Stdin,jobJITMax+2))
+ if err!=nil || string(frame)!=strings.Repeat("x",jobJITMax)+"\n"{os.Exit(9)}
+ _=os.Stdin.Close()
  child:=exec.Command(os.Args[0],"-test.run=^TestNativeReportFixtureChild$")
  if child.Start()!=nil{os.Exit(9)}
  s:=poc.NativeJobStarted{Intent:poc.NativeJobIntent{Protocol:poc.NativeBoundJobProtocol,Binding:b,SupervisorPID:os.Getpid(),SupervisorPGID:syscall.Getpgrp()},ChildPID:child.Process.Pid}
@@ -40,36 +45,53 @@ func TestNativeReportFixtureSupervisor(t *testing.T){
 }
 func TestNativeReportFixtureChild(t *testing.T){}
 func TestJournaledNativeSupervisorReport(t *testing.T){
- for _,mode:=range []string{"success","nonzero","mismatch","wrong binding","missing exit"}{t.Run(mode,func(t *testing.T){
+ for _,mode:=range []string{"success","nonzero","mismatch","wrong binding","missing exit","no approval","preconfigured pipe","start failure","copied handle","cancelled collection","report intent write fails"}{t.Run(mode,func(t *testing.T){
   ctx:=context.Background();j,p,g,c:=launchFixture(t)
-  b:=poc.NativeJobBinding{RepositoryID:jobProbeRepoID,SetID:7,RunID:99,RequestID:42,RunnerID:5,Label:probeLabel,Commit:reviewedSHA,Stage:"p00-job-stage.Abc12345",ListenerSHA:strings.Repeat("b",64)}
-  // Isolated end-of-handoff fixture. Stage/credential verification is
-  // exercised by TestJournaledNativeStage, not bypassed in the live path.
-  if handoffSingleJobJournaled(ctx,j,p,g,reviewedSHA,c,func(_ context.Context,r io.Reader)error{_,err:=io.Copy(io.Discard,r);return err},true)!=nil{t.Fatal("handoff fixture")}
-  n:=j.record;n.NativeBinding=&b;n.NativeArchiveVerified=true
-  if j.write(n)!=nil{t.Fatal("binding fixture")}
-  j.nativeStage=&boundNativeStage{binding:b}
-  // A forged runner-side result must never affect the pipe collector.
-  if os.WriteFile(filepath.Join(j.dir,"native-result.json"),[]byte("forged"),0600)!=nil{t.Fatal("fixture")}
-  rd,wr,err:=os.Pipe();if err!=nil{t.Fatal(err)}
-  defer rd.Close();defer wr.Close()
+  if os.Geteuid()==0{t.Skip("nonroot stage fixture required")}
+  j.record.SessionRequired=true
+  dir:=filepath.Join(journalRoot(t),"p00-job-stage.Abc12345")
+  runner:=filepath.Join(dir,"job-runner");bin:=filepath.Join(runner,"bin")
+  if os.Mkdir(dir,0700)!=nil || os.Mkdir(runner,0700)!=nil || os.Mkdir(bin,0700)!=nil{t.Fatal("stage fixture")}
+  data:=[]byte("synthetic, not an executable")
+  digest:=sha256.Sum256(data)
+  sha:=hex.EncodeToString(digest[:])
+  if os.WriteFile(filepath.Join(bin,"Runner.Listener"),data,0700)!=nil{t.Fatal("listener fixture")}
+  writeStageFixture(t,dir,"native-prepared.json",nativeStagePreparation{Version:poc.RunnerVersion,Arch:"amd64",ArchiveVerified:true,ListenerSHA:sha})
+  if bindSingleJobNativeStageWithDigest(ctx,j,p,g,reviewedSHA,dir,os.Geteuid(),sha,true,true)!=nil{t.Fatal("stage binding fixture")}
+  b:=*j.record.NativeBinding
   raw,_:=json.Marshal(b)
   cmd:=exec.Command(os.Args[0],"-test.run=^TestNativeReportFixtureSupervisor$")
   cmd.Env=[]string{"P00_REPORT_FIXTURE="+mode,"P00_REPORT_BINDING="+string(raw)}
-  cmd.ExtraFiles=[]*os.File{wr};cmd.SysProcAttr=&syscall.SysProcAttr{Setsid:true}
-  if cmd.Start()!=nil{t.Fatal("fixture supervisor start")}
-  _=wr.Close()
-  err=collectNativeJobReport(ctx,j,cmd,rd)
-  want:=mode=="success" || mode=="nonzero"
+  if mode=="preconfigured pipe"{cmd.Stdin=strings.NewReader("unsafe")}
+  if mode=="start failure"{cmd.Path=filepath.Join(dir,"missing")}
+  h,err:=launchOwnedNativeSupervisor(ctx,j,p,g,reviewedSHA,c,cmd,mode!="no approval")
+  if mode=="no approval" || mode=="preconfigured pipe" || mode=="start failure"{
+   if err==nil || h!=nil || cmd.Process!=nil{t.Fatal("unexpected launch")}
+   if mode=="start failure" && (j.record.Phase!="launch_intent" || !p.quarantined || c.value!=""){t.Fatal("ambiguous launch not fenced")}
+   return
+  }
+  if err!=nil || h==nil || j.nativeSupervisor!=h || j.record.Phase!="handoff_delivered" || c.value!=""{t.Fatal("owned launch failed")}
+  if launch,err:=launchOwnedNativeSupervisor(ctx,j,p,g,reviewedSHA,c,cmd,true);err==nil || launch!=nil{t.Fatal("launch replay")}
+  // A forged stage-side file cannot override the dedicated pipe.
+  if os.WriteFile(filepath.Join(dir,"native-result.json"),[]byte("forged"),0600)!=nil{t.Fatal("fixture")}
+  if mode=="copied handle"{copy:=*h;if collectNativeJobReport(ctx,j,&copy)==nil || h.claimed{t.Fatal("copied handle accepted")}}
+  if mode=="cancelled collection" || mode=="report intent write fails"{
+   if mode=="cancelled collection"{cancelled,cancel:=context.WithCancel(ctx);cancel();ctx=cancelled}
+   if mode=="report intent write fails"{if os.WriteFile(filepath.Join(j.dir,"000008.json"),[]byte("existing"),0600)!=nil{t.Fatal("fixture")}}
+   if collectNativeJobReport(ctx,j,h)==nil || cmd.ProcessState==nil || !h.claimed{t.Fatal("early failure did not reap")}
+   return
+  }
+  err=collectNativeJobReport(ctx,j,h)
+  want:=mode=="success" || mode=="nonzero" || mode=="copied handle"
   if (err==nil)!=want || cmd.ProcessState==nil || !cmd.ProcessState.Exited() || j.record.NativeReportObserved!=want{t.Fatal("unexpected report result")}
   if want{
    if j.record.Phase!="native_report_observed" || j.record.NativeSupervisorPID!=cmd.Process.Pid ||
-    j.record.NativeChildPID<=1 || j.record.NativeExitZero==nil || *j.record.NativeExitZero!=(mode=="success"){t.Fatal("wrong persisted report")}
+    j.record.NativeChildPID<=1 || j.record.NativeExitZero==nil || *j.record.NativeExitZero!=(mode!="nonzero"){t.Fatal("wrong persisted report")}
   }else{
    phase:="native_report_started";if mode=="wrong binding"{phase="native_report_intent"}
    if j.record.Phase!=phase || j.record.NativeExitZero!=nil{t.Fatal("ambiguous report not fenced")}
   }
-  if collectNativeJobReport(ctx,j,cmd,rd)==nil{t.Fatal("report replay")}
+  if collectNativeJobReport(ctx,j,h)==nil{t.Fatal("report replay")}
   if j.checkpoint(ctx,p,g,reviewedSHA,jobEventCheckpoint{RunID:99,RequestID:42,MessageID:1})==nil{t.Fatal("report enabled ACK")}
  })}
 }
