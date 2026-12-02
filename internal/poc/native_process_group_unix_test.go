@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -54,7 +56,7 @@ func TestNativeGroupFixture(t *testing.T) {
 			_, _ = io.Copy(io.Discard, os.Stdin)
 			close(done)
 		}()
-		if _, err := fmt.Fprintln(os.Stdout, "fixture-ready"); err != nil {
+		if _, err := fmt.Fprintf(os.Stdout, "fixture-ready %d\n", os.Getpid()); err != nil {
 			os.Exit(22)
 		}
 		select {
@@ -103,12 +105,23 @@ func TestNativeDirectExitDoesNotProveContainment(t *testing.T) {
 			}
 			reader := bufio.NewReader(output)
 			line, err := reader.ReadString('\n')
-			if err != nil || line != "fixture-ready\n" {
+			if err != nil || !strings.HasPrefix(line,"fixture-ready ") || !strings.HasSuffix(line,"\n") {
 				t.Fatal("descendant readiness not observed")
+			}
+			rawPID:=strings.TrimSuffix(strings.TrimPrefix(line,"fixture-ready "),"\n")
+			descendantPID,err:=strconv.ParseUint(rawPID,10,32)
+			if err!=nil || descendantPID<=1 || descendantPID==uint64(pgid) || strconv.FormatUint(descendantPID,10)!=rawPID {
+				t.Fatal("invalid fixture descendant identity")
 			}
 			present, err := syntheticGroupPresent(pgid)
 			if err != nil || present != tc.groupPresent {
 				t.Fatal("unexpected fixture group observation")
+			}
+			// Only the fixture's own PID and UID are compared. The snapshot
+			// must locate the known-live child even after a new session.
+			rows,err:=observeSyntheticUIDSnapshot()
+			if err!=nil || !syntheticUIDMatches(rows,descendantPID,uint64(os.Getuid())){
+				t.Fatal("live fixture descendant absent from UID observation")
 			}
 			// The release acknowledgement after the parent was reaped and
 			// after the group query independently demonstrates survival.

@@ -327,3 +327,7 @@ Run 46929442770 passed all three platforms, nine exit cases per platform and fiv
 
 ## Process group verified / native cleanup review quarantine
 Run 46930361432 passed both Unix descendant cases on macOS/Linux and all three platform jobs. The native SDK review gate now withholds offline ReviewCandidate while containment is unproven, preserving active Retain. Generic review and terminal receipt unchanged. No caller boolean, signal, cleanup or production boundary added; policy/vertical tests pending CI. No Intel operation.
+
+
+## Native cleanup verified / test-only UID snapshot
+Run 46931342589 passed all platforms, five native cleanup cases and two vertical terminal cases per Unix platform. Added bounded numeric ps observation and twelve parser cases, including Darwin kernel PID 0; group/session fixtures check their own known descendant PID against real/effective UID snapshot. No argv, environment, raw output, arbitrary PID signaling or live use. Positive observation is diagnostic only; absence is not containment and cannot lift quarantine. Hosted CI pending; no operator-host operation.

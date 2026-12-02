@@ -90,3 +90,6 @@ Run 46929442770 三平台 exit disposition raw logs success（各9、Darwin boun
 
 
 Run 46930361432 三平台 raw logs 通過，macOS/Linux parent_group 與 parent_session 各兩情境證明直接退出及原 PGID 消失不足以證明 descendant absence。僅 native SDK cleanup review 收緊：原 offline ReviewCandidate 改 Quarantine、有效 active Retain 維持、未知 decision 拒絕，不新增 caller boolean、journal mutation 或遠端刪除。terminal receipt 不變，新增5 policy cases 與 vertical regression，待 CI。獨立 containment 尚未建立，NO-GO。
+
+
+Run 46931342589 三平台 raw logs 通過，Unix 各5 native cleanup cases/vertical success/failed job。新增 test-only bounded numeric UID snapshot（PID/effective UID/real UID、5秒/1MiB、嚴格 parser），12 parser cases（容許 kernel PID 0，不作 user process match）；既有兩種 descendant fixture 驗證 UID snapshot 能辨識已知存活子程序，即使原 PGID 消失。無實際 cifleet scan、raw output、kill、清理或 production integration，待 CI。snapshot absence 非 containment；quarantine 不變，NO-GO。
