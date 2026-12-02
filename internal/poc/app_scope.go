@@ -56,7 +56,22 @@ func WithSandboxJobDispatchToken(ctx context.Context,appID,keyPath string,approv
  return withSandboxAppToken(ctx,appID,keyPath,"job-dispatch",consume)
 }
 
+// WithSandboxJobTokenLease is an internal P00 adapter for the fixed App.
+// It exposes verified expiry only to a synchronous in-memory consumer.
+// No permission change, token refresh, revocation or CLI is performed here.
+func WithSandboxJobTokenLease(ctx context.Context,appID,keyPath,role string,approved bool,consume func(string,time.Time)error)(SandboxEvidence,error){
+ if ctx.Err()!=nil || !approved || consume==nil || appID!="6003992" ||
+  (role!="write" && role!="job-read" && role!="job-dispatch"){return SandboxEvidence{},errors.New("sandbox job token lease denied")}
+ return withSandboxAppTokenLease(ctx,appID,keyPath,role,consume)
+}
 func withSandboxAppToken(ctx context.Context, appID, keyPath, permission string, consume func(string)error) (SandboxEvidence,error) {
+ return withSandboxAppTokenLease(ctx,appID,keyPath,permission,adaptSandboxTokenConsumer(consume))
+}
+func adaptSandboxTokenConsumer(consume func(string)error)func(string,time.Time)error{
+ if consume==nil{return nil}
+ return func(value string,_ time.Time)error{return consume(value)}
+}
+func withSandboxAppTokenLease(ctx context.Context, appID, keyPath, permission string, consume func(string,time.Time)error) (SandboxEvidence,error) {
 	if !appIdentifier.MatchString(appID) || keyPath == "" {
 		return SandboxEvidence{}, errors.New("app ID and local PEM key path required")
 	}
@@ -73,7 +88,7 @@ func withSandboxAppToken(ctx context.Context, appID, keyPath, permission string,
 	clear(data)
 	if err != nil {return SandboxEvidence{},err}
 	client := &http.Client{Timeout:15*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
-	return checkAppScopeWithPermission(ctx,client,"https://api.github.com",jwt,time.Now(),permission,consume)
+	return checkAppScopeWithLease(ctx,client,"https://api.github.com",jwt,time.Now(),permission,consume)
 }
 
 func signAppJWT(appID string, data []byte, now time.Time)(string,error){
@@ -106,6 +121,9 @@ func checkAppScope(ctx context.Context,client *http.Client,base,jwt string,now t
 }
 
 func checkAppScopeWithPermission(ctx context.Context,client *http.Client,base,jwt string,now time.Time,permission string,consume func(string)error)(SandboxEvidence,error){
+ return checkAppScopeWithLease(ctx,client,base,jwt,now,permission,adaptSandboxTokenConsumer(consume))
+}
+func checkAppScopeWithLease(ctx context.Context,client *http.Client,base,jwt string,now time.Time,permission string,consume func(string,time.Time)error)(SandboxEvidence,error){
 	requested:=map[string]string{"administration":permission}
  switch permission{
  case "job-read":requested=map[string]string{"actions":"read","contents":"read"}
@@ -179,7 +197,7 @@ func checkAppScopeWithPermission(ctx context.Context,client *http.Client,base,jw
   return SandboxEvidence{},errors.New("job-dispatch token no longer usable")
  }
  if consume!=nil {
-		if err:=consume(token.Value);err!=nil{return scope,errors.New("scoped SDK probe failed")}
+		if err:=consume(token.Value,token.Expires);err!=nil{return scope,errors.New("scoped SDK probe failed")}
 	}
 	return scope,nil
 }

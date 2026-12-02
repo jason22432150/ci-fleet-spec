@@ -29,6 +29,8 @@ type jobJournalRecord struct {
  RepositoryID int64 `json:"repository_id"`
  SetID int `json:"set_id"`
  APICreation bool `json:"api_creation,omitempty"`
+ TokenExchangeAttempted bool `json:"token_exchange_attempted,omitempty"`
+ TokenBundleVerified bool `json:"token_bundle_verified,omitempty"`
  SetAPIVerified bool `json:"set_api_verified,omitempty"`
  SessionRequired bool `json:"session_required,omitempty"`
  SessionAPIVerified bool `json:"session_api_verified,omitempty"`
