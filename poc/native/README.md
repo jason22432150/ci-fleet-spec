@@ -339,3 +339,7 @@ Run 46932382870 passed all platforms; Unix parser and descendant checks passed. 
 
 ## UID diagnostic verified / fixed dedicated UID observation entry
 Run 46932993164 passed all platforms; Unix parser, summary and descendant checks passed. Added fixed credential-free Supervisor -observe-native-uid mode guarded by existing Darwin amd64 root installed-executable and exact evidence-root checks, dedicated cifleet identity lookup before/after aggregate count-only observation, schema validation. No arbitrary UID/PID/command/path, write, JIT, signal or cleanup. Tests pending hosted CI; installed host binary unchanged. Do not run on operator Mac until separately reviewed and approved. Zero count is not containment.
+
+
+## Dedicated UID CLI verified / private runtime candidate
+Run 46933485598 passed all three platforms. Added fixed Darwin amd64 root-only private runtime preparation from pinned archive bytes, exclusive <stage>.runtime, three empty config files and two empty runtime directories, exact payload and placeholder checks. No ACL grant or runnable exposure; no actual credentials, operator installation or cleanup. Synthetic Unix tests pending. Distinct runner identity and effective access remain unverified on the physical host.

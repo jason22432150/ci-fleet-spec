@@ -66,6 +66,10 @@ func sealedTreeMetadataReason(info os.FileInfo,uid int,e runnerTreeEntry)string{
  return ""
 }
 func verifyRunnerTree(ctx context.Context,m *RunnerTreeManifest,root string,uid int,sealed bool)error{
+ return verifyRunnerTreeLayout(ctx,m,root,uid,sealed,nil)
+}
+
+func verifyRunnerTreeLayout(ctx context.Context,m *RunnerTreeManifest,root string,uid int,sealed bool,owner *nativeRuntimeOwner)error{
  metadata:=runnerTreeMetadataReason
  if sealed{metadata=sealedTreeMetadataReason}
  valid:=func(info os.FileInfo,uid int,e runnerTreeEntry)bool{return metadata(info,uid,e)==""}
@@ -77,22 +81,33 @@ func verifyRunnerTree(ctx context.Context,m *RunnerTreeManifest,root string,uid 
  entryFail:=func(name,reason string)error{
   return fmt.Errorf("runner package tree not verified: %s (manifest_index=%d); retain stage",reason,sort.SearchStrings(names,name)+1)
  }
- if m==nil || m.EntryCount()==0 || uid<0 || (!sealed && uid==0) || ctx.Err()!=nil ||
+ if (owner!=nil && (!sealed || !owner.valid() || !nativeRuntimeNamespaceClear(m))) ||
+  m==nil || m.EntryCount()==0 || uid<0 || (!sealed && uid==0) || ctx.Err()!=nil ||
   !filepath.IsAbs(root) || filepath.Clean(root)!=root{return fail("invalid input or cancelled")}
  canonical,err:=filepath.EvalSymlinks(root)
  if err!=nil || canonical!=root{return fail("root path not canonical")}
  rootInfo,err:=os.Lstat(root)
  if err!=nil{return fail("root metadata unavailable")}
- if reason:=metadata(rootInfo,uid,runnerTreeEntry{dir:true});reason!=""{return fail("root "+reason)}
- if sealed{if rootInfo.Mode()!=os.ModeDir|0555{return fail("sealed root mode mismatch")}}else if rootInfo.Mode()!=os.ModeDir|0700{return fail("root mode is not 0700")}
+ rootMetadata:=metadata
+ if owner!=nil{rootMetadata=runnerTreeMetadataReason}
+ if reason:=rootMetadata(rootInfo,uid,runnerTreeEntry{dir:true});reason!=""{return fail("root "+reason)}
+ if sealed && owner==nil{if rootInfo.Mode()!=os.ModeDir|0555{return fail("sealed root mode mismatch")}}else if rootInfo.Mode()!=os.ModeDir|0700{return fail("root mode is not 0700")}
  seen:=make(map[string]os.FileInfo)
  var diag *nativeDiagSnapshot
+ runtimeSeen:=map[string]os.FileInfo{}
  err=filepath.WalkDir(root,func(p string,d fs.DirEntry,walkErr error)error{
   if walkErr!=nil{return fail("directory walk failed")};if ctx.Err()!=nil{return fail("cancelled")}
   if p==root{return nil}
   rel,err:=filepath.Rel(root,p);if err!=nil{return fail("relative path failed")}
   name:=filepath.ToSlash(rel)
   e,ok:=m.entries[name];if !ok{
+   if owner!=nil && nativeRuntimePlaceholder(name){
+    info,err:=os.Lstat(p)
+    if err!=nil || !validNativeRuntimePlaceholder(p,name,info,*owner){return fail("runtime placeholder invalid")}
+    runtimeSeen[name]=info
+    if d.IsDir(){return filepath.SkipDir}
+    return nil
+   }
    if !sealed && name==nativeDiagName{
     if !d.IsDir() || diag!=nil{return fail("unexpected or unsafe preparation _diag metadata")}
     snapshot,err:=inspectNativePreparationDiag(ctx,p,uid)
@@ -144,6 +159,16 @@ func verifyRunnerTree(ctx context.Context,m *RunnerTreeManifest,root string,uid 
   if e.link!=""{
    target,err:=os.Readlink(filepath.Join(root,filepath.FromSlash(name)))
    if err!=nil || target!=e.link{return entryFail(name,"symbolic link changed on final check")}
+  }
+ }
+ if owner!=nil{
+  if len(runtimeSeen)!=len(nativeRuntimePlaceholders){return fail("runtime placeholder missing")}
+  for _,name:=range nativeRuntimePlaceholders{
+   path:=filepath.Join(root,name)
+   info,err:=os.Lstat(path)
+   if err!=nil || !validNativeRuntimePlaceholder(path,name,info,*owner) || !sameTreeFile(runtimeSeen[name],info){
+    return fail("runtime placeholder changed")
+   }
   }
  }
  if diag!=nil{

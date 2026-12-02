@@ -29,6 +29,21 @@ type NativeSealedPayload struct{
 // Root-controlled credential-free snapshot. Never copy the mutable
 // extracted stage, invoke root tar, overwrite, or delete evidence.
 func PrepareNativeSealedPayload(ctx context.Context,stage string,archive io.Reader)(NativeSealedPayload,error){
+ return prepareNativeProtectedPayload(ctx,stage,archive,nil)
+}
+
+// PrepareNativeRuntimeCandidate materializes a fresh pinned payload plus
+// empty runtime placeholders inside the PRIVATE root evidence ancestor.
+// No ACL is granted and no command can run from this candidate as Runner.
+// This is not a launch permit or a complete effective-access audit.
+func PrepareNativeRuntimeCandidate(ctx context.Context,stage string,archive io.Reader,runnerUID,runnerGID int)(NativeSealedPayload,error){
+ if runnerUID<=0 || runnerUID>2147483647 || runnerGID<=0 || runnerGID>2147483647 || runnerGID==80{
+  return NativeSealedPayload{},errors.New("protected runtime identity denied")
+ }
+ return prepareNativeProtectedPayload(ctx,stage,archive,&nativeRuntimeOwner{runnerUID,runnerGID})
+}
+
+func prepareNativeProtectedPayload(ctx context.Context,stage string,archive io.Reader,owner *nativeRuntimeOwner)(NativeSealedPayload,error){
  deny:=errors.New("protected payload preparation denied; retain evidence")
  if runtime.GOOS!="darwin" || runtime.GOARCH!="amd64" ||
   os.Getuid()!=0 || os.Geteuid()!=0 || !NativeStageNameValid(stage) ||
@@ -43,6 +58,7 @@ func PrepareNativeSealedPayload(ctx context.Context,stage string,archive io.Read
  }
  p,err:=PinnedRunnerPackage("darwin","amd64")
  if err!=nil{return NativeSealedPayload{},deny}
+ if owner!=nil{return materializeSealedRunnerLayout(ctx,parent,stage+".runtime",archive,p,0,owner)}
  return materializeSealedRunner(ctx,parent,stage+".payload",archive,p,0)
 }
 // Separate the pinned archive namespace from known v2.338.2 runtime
@@ -73,7 +89,12 @@ func syncSealedDir(path string)error{
 // any paths. Decode those same bytes; never apply tar ownership, ACLs,
 // extended attributes or arbitrary permissions. Links are created last.
 func materializeSealedRunner(ctx context.Context,parent,name string,archive io.Reader,p RunnerPackage,uid int)(NativeSealedPayload,error){
+ return materializeSealedRunnerLayout(ctx,parent,name,archive,p,uid,nil)
+}
+
+func materializeSealedRunnerLayout(ctx context.Context,parent,name string,archive io.Reader,p RunnerPackage,uid int,owner *nativeRuntimeOwner)(NativeSealedPayload,error){
  deny:=errors.New("sealed runner payload not verified; retain reservation")
+ if owner!=nil && !owner.valid(){return NativeSealedPayload{},deny}
  if ctx.Err()!=nil || archive==nil || uid!=os.Geteuid() || p.Size<=0 || p.Size>1<<30 ||
   filepath.Base(name)!=name || name=="." || name==".." || name=="" ||
   !filepath.IsAbs(parent) || filepath.Clean(parent)!=parent{return NativeSealedPayload{},deny}
@@ -146,5 +167,9 @@ func materializeSealedRunner(ctx context.Context,parent,name string,archive io.R
  }
  if os.Chmod(root,0555)!=nil || syncSealedDir(root)!=nil ||
   syncSealedDir(parent)!=nil || verifyRunnerTree(ctx,m,root,uid,true)!=nil{return NativeSealedPayload{},deny}
+ if owner!=nil{
+  if createNativeRuntimePlaceholders(ctx,root,*owner)!=nil ||
+   verifyRunnerTreeLayout(ctx,m,root,uid,true,owner)!=nil || syncSealedDir(parent)!=nil{return NativeSealedPayload{},deny}
+ }
  return NativeSealedPayload{Entries:m.EntryCount(),ListenerSHA:m.ListenerDigest()},nil
 }

@@ -99,3 +99,6 @@ Run 46932382870 三平台 raw logs 通過，Unix 各12 parser/2 descendant tests
 
 
 Run 46932993164 三平台 raw logs success，Unix 各14 parser + summary + 2 descendant。新增固定唯讀 Supervisor -observe-native-uid（既有 Darwin amd64 root/installed/evidence root gate；cifleet lookup 前後一致、count schema），不接受自訂 UID/PID/command/path、不寫檔、不接 live launch/cleanup。新增 contract/current-process/host/identity regression；待 CI，尚未安裝或掃描實機。零筆非 containment，NO-GO。
+
+
+Run 46933485598 三平台 raw logs 通過，Dedicated UID host/identity、Unix contract/current-process 驗證完成。新增離線 private <stage>.runtime 候選：精確 pinned archive + sealed payload + 三空0600 config、兩空0700 work/diag、指定非root UID/GID，root 私有0700，完整 manifest/placeholder final check。仍在私有 evidence ancestor，不授予 ACL、不接 live CLI；合成測試待 CI，正式 distinct UID/effective ACL/containment 未證實。NO-GO。
