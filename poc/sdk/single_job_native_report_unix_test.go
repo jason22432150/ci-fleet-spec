@@ -65,7 +65,10 @@ func TestJournaledNativeSupervisorReport(t *testing.T){
   if want{
    if j.record.Phase!="native_report_observed" || j.record.NativeSupervisorPID!=cmd.Process.Pid ||
     j.record.NativeChildPID<=1 || j.record.NativeExitZero==nil || *j.record.NativeExitZero!=(mode=="success"){t.Fatal("wrong persisted report")}
-  }else if j.record.Phase!="native_report_intent"{t.Fatal("ambiguous report not fenced")}
+  }else{
+   phase:="native_report_started";if mode=="wrong binding"{phase="native_report_intent"}
+   if j.record.Phase!=phase || j.record.NativeExitZero!=nil{t.Fatal("ambiguous report not fenced")}
+  }
   if collectNativeJobReport(ctx,j,cmd,rd)==nil{t.Fatal("report replay")}
   if j.checkpoint(ctx,p,g,reviewedSHA,jobEventCheckpoint{RunID:99,RequestID:42,MessageID:1})==nil{t.Fatal("report enabled ACK")}
  })}

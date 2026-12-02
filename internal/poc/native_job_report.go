@@ -46,12 +46,19 @@ func readNativeReport(r *bufio.Reader,v any)bool{
 // Only a complete ordered start, exit and EOF constitutes a report.
 // No disk fallback; a valid report is not proof of descendant containment.
 func ReadNativeJobReport(r io.Reader,b NativeJobBinding,pid int)(NativeJobExited,error){
+ return ReadNativeJobReportStreaming(r,b,pid,nil)
+}
+
+// onStart runs synchronously after the validated first frame, before reading
+// the exit frame. A start observation is not a complete report or ACK.
+func ReadNativeJobReportStreaming(r io.Reader,b NativeJobBinding,pid int,onStart func(NativeJobStarted)error)(NativeJobExited,error){
  deny:=errors.New("native supervisor report incomplete or invalid")
  var start NativeJobStarted;var exit NativeJobExited
  if r==nil || !b.Valid() || pid<=1{return exit,deny}
  br:=bufio.NewReaderSize(r,nativeReportLimit+1)
- if !readNativeReport(br,&start) || !MatchesNativeJobStart(b,pid,start.Intent,start) ||
-  !readNativeReport(br,&exit) || !MatchesNativeJobExit(b,pid,start.Intent,start,exit){return NativeJobExited{},deny}
+ if !readNativeReport(br,&start) || !MatchesNativeJobStart(b,pid,start.Intent,start){return NativeJobExited{},deny}
+ if onStart!=nil && onStart(start)!=nil{return NativeJobExited{},deny}
+ if !readNativeReport(br,&exit) || !MatchesNativeJobExit(b,pid,start.Intent,start,exit){return NativeJobExited{},deny}
  if _,err:=br.ReadByte();err!=io.EOF{return NativeJobExited{},deny}
  return exit,nil
 }

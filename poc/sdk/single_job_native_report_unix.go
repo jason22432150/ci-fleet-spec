@@ -38,7 +38,13 @@ func collectNativeJobReport(ctx context.Context,j *jobJournal,cmd *exec.Cmd,repo
  defer report.Close()
  stop:=context.AfterFunc(ctx,func(){_ = report.Close()})
  defer stop()
- exit,reportErr:=poc.ReadNativeJobReport(report,binding,pid)
+ exit,reportErr:=poc.ReadNativeJobReportStreaming(report,binding,pid,func(start poc.NativeJobStarted)error{
+  j.mu.Lock();defer j.mu.Unlock()
+  n:=j.record
+  if ctx.Err()!=nil || j.failed || n.Phase!="native_report_intent" || n.NativeBinding==nil || *n.NativeBinding!=binding{return deny}
+  n.Phase="native_report_started";n.NativeSupervisorPID=pid;n.NativeChildPID=start.ChildPID
+  return j.write(n)
+ })
  _=report.Close()
  // No context-kill, signals or process release. Even malformed evidence
  // must not kill an active job. Wait may outlast the caller context.
@@ -47,7 +53,8 @@ func collectNativeJobReport(ctx context.Context,j *jobJournal,cmd *exec.Cmd,repo
   supervisor.ExitZero!=exit.Process.ExitZero || (waitErr==nil)!=supervisor.ExitZero{return deny}
  j.mu.Lock();defer j.mu.Unlock()
  n=j.record
- if j.failed || n.Phase!="native_report_intent" || n.NativeBinding==nil || *n.NativeBinding!=binding{return deny}
+ if j.failed || n.Phase!="native_report_started" || n.NativeBinding==nil || *n.NativeBinding!=binding ||
+  n.NativeSupervisorPID!=pid || n.NativeChildPID!=exit.Start.ChildPID{return deny}
  n.Phase="native_report_observed";n.NativeSupervisorPID=pid;n.NativeChildPID=exit.Start.ChildPID
  zero:=exit.Process.ExitZero;n.NativeExitZero=&zero;n.NativeReportObserved=true
  return j.write(n)
