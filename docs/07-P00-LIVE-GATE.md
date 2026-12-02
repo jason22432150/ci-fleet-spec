@@ -102,3 +102,6 @@ Run 46932993164 三平台 raw logs success，Unix 各14 parser + summary + 2 des
 
 
 Run 46933485598 三平台 raw logs 通過，Dedicated UID host/identity、Unix contract/current-process 驗證完成。新增離線 private <stage>.runtime 候選：精確 pinned archive + sealed payload + 三空0600 config、兩空0700 work/diag、指定非root UID/GID，root 私有0700，完整 manifest/placeholder final check。仍在私有 evidence ancestor，不授予 ACL、不接 live CLI；合成測試待 CI，正式 distinct UID/effective ACL/containment 未證實。NO-GO。
+
+
+Run 46933979332 三平台 raw logs success，Unix 各9 runtime candidate + sealed/namespace regressions。新增既有 Hosted macOS main-push root opt-in Go fixture，實際 materializeSealedRunnerLayout 小型 pinned 合成 archive、root payload/daemon placeholders、_www outsider，UID/GID與正向讀寫控制後驗證 private root/payload/config/work access denied，root 重新檢查完整 tree。僅臨時目錄、無 ACL 開放/實機安裝/JIT；待 CI，NO-GO。

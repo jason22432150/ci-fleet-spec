@@ -343,3 +343,7 @@ Run 46932993164 passed all platforms; Unix parser, summary and descendant checks
 
 ## Dedicated UID CLI verified / private runtime candidate
 Run 46933485598 passed all three platforms. Added fixed Darwin amd64 root-only private runtime preparation from pinned archive bytes, exclusive <stage>.runtime, three empty config files and two empty runtime directories, exact payload and placeholder checks. No ACL grant or runnable exposure; no actual credentials, operator installation or cleanup. Synthetic Unix tests pending. Distinct runner identity and effective access remain unverified on the physical host.
+
+
+## Private runtime candidate verified / distinct UID hosted probe
+Run 46933979332 passed all platforms; nine Unix runtime candidate cases and sealed regressions passed. Added explicit hosted macOS arm64 root test of actual Go candidate materialization with synthetic pinned archive, root-owned private ancestor and distinct daemon/_www identities. Positive account/read/write controls precede private access denial and full tree recheck. Main-push only, fixed temporary fixtures, no actual Runner, cifleet account, ACL grant or deployment. CI pending; no physical host operation.
