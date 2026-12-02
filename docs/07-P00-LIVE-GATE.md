@@ -96,3 +96,6 @@ Run 46931342589 三平台 raw logs 通過，Unix 各5 native cleanup cases/verti
 
 
 Run 46932382870 三平台 raw logs 通過，Unix 各12 parser/2 descendant tests。抽出內部 Unix UID diagnostic module，1MiB/16384 rows、PID range、private bounded buffer；nonroot UID real/effective/union count + snapshot_only；零筆仍非 containment。未接正式 CLI/cleanup/實機 UID502，待 CI，NO-GO。
+
+
+Run 46932993164 三平台 raw logs success，Unix 各14 parser + summary + 2 descendant。新增固定唯讀 Supervisor -observe-native-uid（既有 Darwin amd64 root/installed/evidence root gate；cifleet lookup 前後一致、count schema），不接受自訂 UID/PID/command/path、不寫檔、不接 live launch/cleanup。新增 contract/current-process/host/identity regression；待 CI，尚未安裝或掃描實機。零筆非 containment，NO-GO。

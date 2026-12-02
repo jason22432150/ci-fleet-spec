@@ -222,6 +222,11 @@ func nativeIsolationChild(exe,dir string)(poc.NativeIsolationEvidence,error){
 func runNativeIsolationMode(mode,arg string)error{
  exe,err:=os.Executable()
  if err!=nil{return errors.New("isolation executable unavailable")}
+ if mode=="-observe-native-uid"{
+  v,err:=observeDedicatedNativeUID(exe,arg)
+  if err!=nil{return err}
+  return json.NewEncoder(os.Stdout).Encode(v)
+ }
  var v poc.NativeIsolationEvidence
  switch mode{
  case "-verify-native-isolation":v,err=verifyNativeIsolation(exe,arg)

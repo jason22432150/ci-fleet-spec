@@ -335,3 +335,7 @@ Run 46931342589 passed all platforms, five native cleanup cases and two vertical
 
 ## UID snapshot verified / internal diagnostic summary
 Run 46932382870 passed all platforms; Unix parser and descendant checks passed. Extracted internal diagnostic-only UID observation with bounded numeric parsing and aggregate counts, no process identifiers returned by the summary. Zero matches is not containment. No CLI, production scan, signal or cleanup integration. New CI pending.
+
+
+## UID diagnostic verified / fixed dedicated UID observation entry
+Run 46932993164 passed all platforms; Unix parser, summary and descendant checks passed. Added fixed credential-free Supervisor -observe-native-uid mode guarded by existing Darwin amd64 root installed-executable and exact evidence-root checks, dedicated cifleet identity lookup before/after aggregate count-only observation, schema validation. No arbitrary UID/PID/command/path, write, JIT, signal or cleanup. Tests pending hosted CI; installed host binary unchanged. Do not run on operator Mac until separately reviewed and approved. Zero count is not containment.

@@ -94,10 +94,19 @@ func summarizeNativeUIDSnapshot(rows []nativeUIDRow, uid uint64)(NativeUIDObserv
  return out,nil
 }
 
-// Internal-only candidate diagnostic. Not called by any live entrypoint.
-// Only the exact dedicated nonroot identity can eventually be supplied by
-// a trusted caller; this helper does not establish that identity itself.
-func observeNativeUID(uid uint64)(NativeUIDObservation,error){
+// Valid checks only the count schema, not the completeness of a snapshot.
+func(o NativeUIDObservation)Valid()bool{
+ return o.SnapshotOnly && o.MatchingProcesses>=0 &&
+  o.MatchingProcesses<=nativeUIDSnapshotRows &&
+  o.RealMatches>=0 && o.EffectiveMatches>=0 &&
+  o.RealMatches<=o.MatchingProcesses && o.EffectiveMatches<=o.MatchingProcesses &&
+  o.MatchingProcesses<=o.RealMatches+o.EffectiveMatches
+}
+
+// ObserveNativeUID returns only aggregate diagnostic counts. The caller
+// must establish the dedicated nonroot identity and may not treat zero
+// matching processes as a durable containment or launch/cleanup permit.
+func ObserveNativeUID(uid uint64)(NativeUIDObservation,error){
  if uid==0 || uid>2147483647{return NativeUIDObservation{},errors.New("native UID observation invalid")}
  rows,err:=observeNativeUIDSnapshot()
  if err!=nil{return NativeUIDObservation{},err}
