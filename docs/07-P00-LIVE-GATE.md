@@ -42,3 +42,5 @@ CI #75 三平台通過；Intel 實機 protected_acl_verified=true，完整 manif
 CI #76 三平台通過；實機診斷確認 entry 5896 是 tar symbolic link。已加入 pinned relative symbolic link 檢查，待 CI 與實際全包驗收；不表示正式 launch-time containment，NO-GO 不變。
 
 CI #77 三平台通過；Intel 實機 full manifest 11547 entries 通過，原五項與 protected ACL true，tree 尚未驗收（generic failure，亦可能為最後 evidence-slot check）。新增 fixed reason/sorted manifest index diagnostics，未放寬驗證；_diag 可能由 prepare --version 產生但未確認，僅分類不讀內容。保留現有 stage，不擅自刪除或變更權限，NO-GO。
+
+CI #78 三平台通過；Intel 實機已確認拒絕 unexpected top-level _diag，manifest 11547 項、原五項與 protected ACL true。依固定官方 v2.338.2 Listener/HostContext/HostTraceListener 原始碼，新增僅限 _diag 的 bounded metadata-only preparation log 例外（0700/owner/Runner UTC log name/regular/nlink1/nonexec/no group-world write/16 files/64MiB aggregate/recheck），不讀 log body，不豁免其他額外檔案。待 CI/實機；不代表 log provenance 或 TOCTOU proof，NO-GO。

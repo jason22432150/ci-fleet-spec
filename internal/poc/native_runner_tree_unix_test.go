@@ -36,16 +36,17 @@ func TestNativeRunnerTree(t *testing.T){
   case "wrong executable":if os.Chmod(lib,0700)!=nil{t.Fatal("fixture")}
   }
   err=VerifyNativeRunnerTree(ctx,m,root,uid)
-  if (err==nil)!=(name=="valid"){t.Fatal("tree decision")}
+  want:=name=="valid" || name=="generated diag"
+  if (err==nil)!=want{t.Fatal("tree decision")}
   reasons:=map[string]string{
    "changed library":"file content mismatch","missing":"missing manifest entry",
    "extra":"unexpected extra entry","symlink":"expected regular file",
    "hardlink":"unexpected extra entry","wrong mode":"group or world writable",
    "wrong owner":"root owner mismatch","extra directory":"unexpected extra entry",
-   "cancelled":"cancelled","generated diag":"unexpected top-level _diag entry",
+   "cancelled":"cancelled",
    "wrong root mode":"root mode is not 0700","wrong executable":"owner execute permission mismatch",
   }
-  if name!="valid" && (!strings.Contains(err.Error(),reasons[name]) || strings.Contains(err.Error(),root) ||
+  if !want && (!strings.Contains(err.Error(),reasons[name]) || strings.Contains(err.Error(),root) ||
    strings.Contains(err.Error(),listenerArchivePath) || strings.Contains(err.Error(),"bin/library")){t.Fatal("unexpected diagnostic",err)}
  })}
 }

@@ -48,9 +48,9 @@ func sameTreeFile(a,b os.FileInfo)bool{
  return a!=nil && b!=nil && os.SameFile(a,b) && a.Mode()==b.Mode() &&
   a.Size()==b.Size() && a.ModTime().Equal(b.ModTime())
 }
-// Exact read-only file/directory set and content comparison. No following
-// links, no extraction or process start. Reject even benign extras until
-// their origin is reviewed. This is an observation, not an immutable tree
+// Exact read-only pinned payload comparison plus a bounded, metadata-only
+// exception for the Listener preparation _diag. All other extras denied.
+// No following links, extraction or process start. This is an observation, not an immutable tree
 // or descriptor-relative launch fence. Never execute staged files as root.
 func VerifyNativeRunnerTree(ctx context.Context,m *RunnerTreeManifest,root string,uid int)error{
  fail:=func(reason string)error{return fmt.Errorf("runner package tree not verified: %s; retain stage",reason)}
@@ -70,15 +70,20 @@ func VerifyNativeRunnerTree(ctx context.Context,m *RunnerTreeManifest,root strin
  if reason:=runnerTreeMetadataReason(rootInfo,uid,runnerTreeEntry{dir:true});reason!=""{return fail("root "+reason)}
  if rootInfo.Mode()!=os.ModeDir|0700{return fail("root mode is not 0700")}
  seen:=make(map[string]os.FileInfo)
+ var diag *nativeDiagSnapshot
  err=filepath.WalkDir(root,func(p string,d fs.DirEntry,walkErr error)error{
   if walkErr!=nil{return fail("directory walk failed")};if ctx.Err()!=nil{return fail("cancelled")}
   if p==root{return nil}
   rel,err:=filepath.Rel(root,p);if err!=nil{return fail("relative path failed")}
   name:=filepath.ToSlash(rel)
   e,ok:=m.entries[name];if !ok{
-   // Prior preparation invokes Listener --version. Classify this
-   // potential extra without reading its contents or accepting it.
-   if name=="_diag"{return fail("unexpected top-level _diag entry")}
+   if name==nativeDiagName{
+    if !d.IsDir() || diag!=nil{return fail("unexpected or unsafe preparation _diag metadata")}
+    snapshot,err:=inspectNativePreparationDiag(ctx,p,uid)
+    if err!=nil{return err}
+    diag=snapshot
+    return filepath.SkipDir
+   }
    return fail("unexpected extra entry")
   }
   info,err:=os.Lstat(p)
@@ -124,6 +129,10 @@ func VerifyNativeRunnerTree(ctx context.Context,m *RunnerTreeManifest,root strin
    target,err:=os.Readlink(filepath.Join(root,filepath.FromSlash(name)))
    if err!=nil || target!=e.link{return entryFail(name,"symbolic link changed on final check")}
   }
+ }
+ if diag!=nil{
+  current,err:=inspectNativePreparationDiag(ctx,filepath.Join(root,nativeDiagName),uid)
+  if err!=nil || !sameNativeDiag(diag,current){return fail("preparation _diag changed during check")}
  }
  after,err:=os.Lstat(root)
  if err!=nil || !sameTreeFile(rootInfo,after) || ctx.Err()!=nil{return fail("root changed or cancelled")}
