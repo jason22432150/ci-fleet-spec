@@ -13,6 +13,7 @@ import (
  "syscall"
 
  "github.com/actions/scaleset"
+ "github.com/jason22432150/ci-fleet-spec/internal/poc"
 )
 
 // P00 single-controller journal. The controller owns a private directory
@@ -41,6 +42,10 @@ type jobJournalRecord struct {
  RunnerID int `json:"runner_id"`
  JITAPIVerified bool `json:"jit_api_verified,omitempty"`
  HandoffDelivered bool `json:"handoff_delivered,omitempty"`
+ NativeBinding *poc.NativeJobBinding `json:"native_binding,omitempty"`
+ NativeSupervisorPID int `json:"native_supervisor_pid,omitempty"`
+ NativeChildPID int `json:"native_child_pid,omitempty"`
+ NativeExitZero *bool `json:"native_exit_zero,omitempty"`
  Assigned bool `json:"assigned"`
  Started bool `json:"started"`
  Completed bool `json:"completed"`
@@ -54,6 +59,7 @@ type jobJournal struct {
  credential *jobJITCredential // memory only; exact issued instance
  session *scaleset.MessageSessionClient // memory only; no session tokens on disk
  sessionGate *singleJobTransport
+ nativeStage *boundNativeStage // memory-only directory identity
 }
 
 func privateJournalDir(name string)bool{

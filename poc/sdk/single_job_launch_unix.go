@@ -76,6 +76,11 @@ func handoffSingleJobJournaled(ctx context.Context,j *jobJournal,p *singleJobPro
   n.RunnerID!=p.runnerID || p.runnerName!="fleet-p00-jit-"+strings.TrimPrefix(n.Label,"ci-fleet-p00-job-") ||
   credential!=j.credential || credential.journal!=j || credential.probe!=p || credential.gate!=g ||
   credential.runnerID!=n.RunnerID || !validJobJIT(credential.value){return deny}
+ // API-backed creation requires an independently selected fresh stage.
+ // This is not yet a launch authorization or authenticated launcher.
+ if n.SessionRequired || n.NativeBinding!=nil{
+  if !j.nativeStageReadyLocked(){return deny}
+ }
  value:=credential.value
  credential.discard()
  j.credential=nil
