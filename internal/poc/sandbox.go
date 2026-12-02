@@ -56,7 +56,7 @@ func checkSandbox(ctx context.Context, client *http.Client, base, name, token st
 	if err := sandboxGET(ctx, client, base, token, "/installation/repositories?per_page=2", &scope); err != nil { return SandboxEvidence{}, err }
 	if scope.TotalCount != 1 || len(scope.Repositories) != 1 { return SandboxEvidence{}, errors.New("installation token must be scoped to exactly one repository") }
 	r := scope.Repositories[0]
-	if r.ID <= 0 || !strings.EqualFold(r.FullName, name) || !eligible(r) {
+	if r.ID <= 0 || (strings.EqualFold(name, AppSandboxName) && r.ID != appSandboxID) || !strings.EqualFold(r.FullName, name) || !eligible(r) {
 		return SandboxEvidence{}, errors.New("installation repository denied")
 	}
 	var metadata repository

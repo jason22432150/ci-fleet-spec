@@ -10,6 +10,8 @@ import (
  "fmt"
  "net/http"
  "strings"
+
+ "github.com/jason22432150/ci-fleet-spec/internal/poc"
 )
 
 const jobDispatchURL="https://api.github.com/repos/"+jobProbeOwner+"/"+jobProbeRepo+"/actions/workflows/p00-job.yml/dispatches"
@@ -75,4 +77,10 @@ func dispatchSingleJobJournaled(ctx context.Context,j *jobJournal,next http.Roun
  if _,ok:=checkedJobEvidence(p,n.Commit,evidence);!ok{return deny}
  n=j.record;n.Phase="reserved";n.DispatchAPIVerified=true
  return j.write(n)
+}
+
+// Controller-facing internal binding. The real GET-only preflight and run
+// reader replace fixture callbacks; no live CLI or token issuer is added.
+func dispatchSingleJobScoped(ctx context.Context,j *jobJournal,next http.RoundTripper,writeToken,readToken string,approved bool)error{
+ return dispatchSingleJobJournaled(ctx,j,next,writeToken,readToken,poc.ReadSandboxDispatchPreflight,scopedJobReader(readToken),approved)
 }

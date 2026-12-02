@@ -172,3 +172,6 @@ CI #45 三平台 actual logs success，terminal/SDK/idle/recovery/modules 及適
 
 ## CI #46 驗收與 dispatch receipt 合約（2026-12-02）
 CI #46 三平台 success，macOS/Ubuntu 實際 logs 各 14 個 TestJournaledSetCreation 通過；Windows portable regression；三平台 terminal/SDK/idle/recovery/modules 通過。新增 Unix internal-only dispatch adapter，依 REST 2026-03-10，API verified set、分離 read/write token、持久 dispatch_intent、preflight callback、固定 nonce POST、拒絕 redirect/retry、200 exact run ID/URLs、先持久 dispatch_received 再驗證 run provenance、reserved + dispatch_api_verified。17 個合成案例待 CI。實際 preflight/Actions write token 尚未接入，mutable main 有競態，run SHA 不符不得認領；未授權 live dispatch/JIT/cleanup，不擴權、不重測 Intel preparation。
+
+## CI #47 與 GET-only authenticated preflight（2026-12-02）
+CI #47 三平台 success，macOS/Ubuntu 實際 logs 各 17 dispatch、14 creation 通過；Windows portable regression；SDK/terminal/idle/recovery/modules 通過。新增兩種 token 各自 scope/metadata、固定 sandbox ID、main exact SHA 前後確認、active workflow path/ID 一致及 immutable contents 的 GET-only preflight；internal scoped creation/dispatch wrapper 綁定實際 REST reader，不開放 CLI。17 個 HTTP fixture cases 待 CI。Token 權限仍須發行時驗證，Actions-write 未發行/擴權，main 競態仍須實際 Run SHA gate；不執行真實 sandbox API mutation、不重測 Intel preparation。

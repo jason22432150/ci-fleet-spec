@@ -9,6 +9,7 @@ import (
  "net/http"
 
  "github.com/actions/scaleset"
+ "github.com/jason22432150/ci-fleet-spec/internal/poc"
 )
 
 // Internal integration only; no live CLI. The future controller must supply
@@ -46,4 +47,13 @@ func createSingleJobSetJournaled(ctx context.Context,j *jobJournal,next http.Rou
  if ctx.Err()!=nil || check(ctx,token)!=nil{return deny}
  n=j.record;n.Phase="set_created";n.SetAPIVerified=true
  return j.write(n)
+}
+
+// Controller-facing internal binding; no caller-supplied scope callback.
+// Still not reachable from the live CLI; requires scoped token issuance.
+func createSingleJobSetScoped(ctx context.Context,j *jobJournal,next http.RoundTripper,token string,approved bool)error{
+ return createSingleJobSetJournaled(ctx,j,next,token,func(ctx context.Context,token string)error{
+  _,err:=poc.CheckSandbox(ctx,poc.AppSandboxName,token)
+  return err
+ },approved)
 }
