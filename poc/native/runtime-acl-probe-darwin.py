@@ -142,12 +142,26 @@ if role == "actor":
         def shell_marker():
             script = p("_work/synthetic-update.sh")
             with open(script, "x", encoding="ascii") as f:
-                f.write("printf '%s' 'synthetic-marker'\\n")
-            proc = subprocess.run(["/bin/sh", script], cwd=root,
-                                  env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL,
-                                  capture_output=True, timeout=5, check=True)
+                # CHILD is raw Python source; avoid a double-escaped newline.
+                f.write("printf '%s' 'synthetic-marker'" + chr(10))
+            try:
+                proc = subprocess.run(["/bin/sh", script], cwd=root,
+                                      env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL,
+                                      capture_output=True, timeout=5, check=False)
+            except subprocess.TimeoutExpired:
+                result["work_script_status"] = "timeout"
+                raise OSError("synthetic marker timeout") from None
+            except OSError:
+                result["work_script_status"] = "spawn_failed"
+                raise
+            if proc.returncode != 0:
+                result["work_script_status"] = "nonzero_exit"
+                raise OSError("synthetic marker nonzero exit")
             if proc.stdout != b"synthetic-marker":
+                result["work_script_status"] = "output_mismatch"
                 raise OSError("synthetic marker mismatch")
+            result["work_script_status"] = "matched"
+        result["work_script_status"] = "setup_failed"
         test("work_script_execution", shell_marker)
     else:
         test("config_write", lambda: write(p(".runner")))
@@ -312,7 +326,7 @@ def probe(base, label, allow_add_file, actor, outsider):
                 "synthetic_baseline_pass": baseline and absent and exact_root and config_cycle
                                            and no_extra and a["diag_write"]
                                            and update_root_denied and update_staging_writable
-                                           and work_execution_observed}
+                                           and work_execution_observed and a["work_script_status"] == "matched"}
     baseline = baseline and a["config_write"]
     # Observe deletion and generic creation separately; neither candidate is
     # a launch permit. The strict candidate must forbid unplanned entries.

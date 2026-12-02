@@ -78,3 +78,6 @@ CI #89 三平台 raw logs 通過，Darwin precreated_only 可寫/刪除既有 co
 
 
 One-shot Hosted CI https://github.com/jason22432150/ci-fleet-spec/actions/runs/46924666589 三平台 raw logs success；三 placeholder write/read/delete、recreate denied、exact root/absence/payload intact 全通過。固定官方 v2.338.2 JIT 直接寫入，但 ConfigurationStore Save* 先 delete 再 create；refresh updater 先在 _work/_update 下載解壓，後建立 bin/externals.version，生成/執行 work script。新增合成 staging write / inert work script execution 正面觀測及 versioned root/migrated/flag create 拒絕測試，待 CI；即使綠燈也非 updater containment 或完整 config lifecycle，NO-GO。
+
+
+Run 46926821320 Ubuntu/Windows success、Darwin update boundary 失敗：原 one-shot/整包/root deny/staging write 均符合預期，僅 work script false。發現 nested raw CHILD newline bug，本地 Linux /bin/sh 重現 old stdout synthetic-markern、new synthetic-marker（皆 exit 0）；改 chr(10) 及固定 status 分類，保留 exact marker/ACL 驗收，不以失敗當作執行隔離成功。待 CI，NO-GO。

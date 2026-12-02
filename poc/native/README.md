@@ -311,3 +311,7 @@ Hosted Darwin baseline probes passed; strict precreated config is writable/delet
 
 ## One-shot hosted verification / update boundary observation
 Run 46924666589 at 24c1ff0 passed all platforms; raw Darwin logs confirm three synthetic placeholders are writable/readable/deletable and cannot be recreated, exact root entries and payload integrity. Fixed upstream v2.338.2 ConfigurationStore Save* deletes/recreates settings/credentials; SelfUpdater/V2 stages in _work/_update before root versioned directories and work script execution. Added only synthetic staging/marker execution and root versioned/migrated/flag denial checks. A positive work execution result demonstrates a limitation; do not interpret as update containment. Hosted CI pending; no actual runner or Intel operation.
+
+
+## Update boundary marker correction
+Run 46926821320 failed only the new work-script observation on Darwin; previous ACL and root/staging observations passed. Local Linux shell reproduction established a double-escaped newline bug (old marker gains trailing n). Use chr(10), fixed diagnostic statuses and exact output comparison; no permission relaxation or claim of Darwin execution until CI. NO-GO.
