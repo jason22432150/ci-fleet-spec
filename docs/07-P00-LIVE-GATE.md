@@ -75,3 +75,6 @@ CI #88 macOS actor_child 明確 fixture_group_policy_denied，GID 100/701，Ubun
 
 
 CI #89 三平台 raw logs 通過，Darwin precreated_only 可寫/刪除既有 config 且禁止新增 root entries；file_create 可新增但不可刪除新檔且允許任意 file/symlink。兩者 payload intact、outsider denied、general config lifecycle 未通過。選擇不授予 root create 的 one-shot 三個合成 placeholder 候選，逐檔 write/read/delete/recreate denial、_diag/_work、exact root set 與 root 複核，待 CI；不是正式 JIT schema 或 Runner 驗收。NO-GO。
+
+
+One-shot Hosted CI https://github.com/jason22432150/ci-fleet-spec/actions/runs/46924666589 三平台 raw logs success；三 placeholder write/read/delete、recreate denied、exact root/absence/payload intact 全通過。固定官方 v2.338.2 JIT 直接寫入，但 ConfigurationStore Save* 先 delete 再 create；refresh updater 先在 _work/_update 下載解壓，後建立 bin/externals.version，生成/執行 work script。新增合成 staging write / inert work script execution 正面觀測及 versioned root/migrated/flag create 拒絕測試，待 CI；即使綠燈也非 updater containment 或完整 config lifecycle，NO-GO。

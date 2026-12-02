@@ -307,3 +307,7 @@ Darwin child rejected observed GIDs 100 and 701. Require exact expected name/ID 
 
 ## CI #89 / one-shot precreated config candidate
 Hosted Darwin baseline probes passed; strict precreated config is writable/deletable without root creation, while add_file permits arbitrary file/symlink and newly created config cannot be deleted. Added third one_shot fixture with the three proposed JIT filenames, per-file delete ACE, no root create/delete_child, per-file write/read/delete and denied recreation, outsider checks, diag/work writes, exact root entries and root-observed absence. CI pending. Not actual service-issued config, runner, self-update containment or physical UID502 acceptance. Do not run on operator Mac yet.
+
+
+## One-shot hosted verification / update boundary observation
+Run 46924666589 at 24c1ff0 passed all platforms; raw Darwin logs confirm three synthetic placeholders are writable/readable/deletable and cannot be recreated, exact root entries and payload integrity. Fixed upstream v2.338.2 ConfigurationStore Save* deletes/recreates settings/credentials; SelfUpdater/V2 stages in _work/_update before root versioned directories and work script execution. Added only synthetic staging/marker execution and root versioned/migrated/flag denial checks. A positive work execution result demonstrates a limitation; do not interpret as update containment. Hosted CI pending; no actual runner or Intel operation.

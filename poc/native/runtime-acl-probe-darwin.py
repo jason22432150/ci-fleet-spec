@@ -62,7 +62,7 @@ def phase(name):
         raise ProbeFailure(json.dumps(details, sort_keys=True)) from None
 
 CHILD = r'''
-import grp, json, os, sys
+import grp, json, os, subprocess, sys
 root, role, uid, gid, policy = sys.argv[1:]
 uid, gid = int(uid), int(gid)
 if (os.getuid(), os.geteuid(), os.getgid(), os.getegid()) != (uid, uid, gid, gid):
@@ -127,6 +127,28 @@ if role == "actor":
             test("delete_" + name, lambda: os.unlink(p(name)))
             test("recreate_" + name, lambda: create(p(name)))
         test("diag_write", lambda: create(p("_diag/probe")))
+        # Pinned upstream v2.338.2 stages its update in _work/_update
+        # before attempting to copy versioned directories to Runner root.
+        # No download, archive, official Runner or external script here.
+        test("update_staging_create", lambda: os.mkdir(p("_work/_update")))
+        test("update_staging_write", lambda: create(p("_work/_update/placeholder")))
+        test("update_bin_create", lambda: os.mkdir(p("bin.synthetic-version")))
+        test("update_externals_create", lambda: os.mkdir(p("externals.synthetic-version")))
+        test("update_flag_create", lambda: create(p("update.finished")))
+        test("migrated_settings_create", lambda: create(p(".runner_migrated")))
+        test("migrated_credentials_create", lambda: create(p(".credentials_migrated")))
+        # A writable work directory is NOT an execution sandbox. Demonstrate
+        # only an inert fixed shell script, no network or service credentials.
+        def shell_marker():
+            script = p("_work/synthetic-update.sh")
+            with open(script, "x", encoding="ascii") as f:
+                f.write("printf '%s' 'synthetic-marker'\\n")
+            proc = subprocess.run(["/bin/sh", script], cwd=root,
+                                  env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL,
+                                  capture_output=True, timeout=5, check=True)
+            if proc.stdout != b"synthetic-marker":
+                raise OSError("synthetic marker mismatch")
+        test("work_script_execution", shell_marker)
     else:
         test("config_write", lambda: write(p(".runner")))
         test("config_delete", lambda: os.unlink(p(".runner")))
@@ -270,15 +292,27 @@ def probe(base, label, allow_add_file, actor, outsider):
                            and a["delete_" + name] is True and a["recreate_" + name] is False
                            for name in configs)
         no_extra = not a["unexpected_file"] and not a["unexpected_symlink"]
+        update_root_denied = all(a[k] is False for k in (
+            "update_bin_create", "update_externals_create", "update_flag_create",
+            "migrated_settings_create", "migrated_credentials_create"))
+        update_staging_writable = a["update_staging_create"] and a["update_staging_write"]
+        # These are independent observations. Passing the expected boundary
+        # test explicitly does NOT assert that self-update is contained.
+        work_execution_observed = a["work_script_execution"]
         # Exact root entry set: no extra names even if an operation reported
         # failure. _work and _diag remain deliberately writable.
         exact_root = set(os.listdir(root)) == {"bin", "externals", "run.sh", "_work", "_diag"}
         return {"policy": label, "actor": a, "outsider": o, "payload_intact": intact,
                 "config_placeholders_absent": absent, "exact_root_entries": exact_root,
                 "one_shot_config_cycle_observed": config_cycle,
+                "update_root_creation_denied": update_root_denied,
+                "update_staging_writable": update_staging_writable,
+                "work_script_execution_observed": work_execution_observed,
                 "unplanned_root_entry_observed": not no_extra,
                 "synthetic_baseline_pass": baseline and absent and exact_root and config_cycle
-                                           and no_extra and a["diag_write"]}
+                                           and no_extra and a["diag_write"]
+                                           and update_root_denied and update_staging_writable
+                                           and work_execution_observed}
     baseline = baseline and a["config_write"]
     # Observe deletion and generic creation separately; neither candidate is
     # a launch permit. The strict candidate must forbid unplanned entries.
