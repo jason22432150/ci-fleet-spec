@@ -4,10 +4,15 @@ package sdk
 
 import (
  "context"
+ "crypto/sha256"
+ "encoding/hex"
+ "encoding/json"
  "errors"
+ "fmt"
  "io"
  "net/http"
  "os"
+ "os/exec"
  "path/filepath"
  "strings"
  "testing"
@@ -60,8 +65,10 @@ func TestSingleJobTokenBundle(t *testing.T){
 }
 
 func TestSingleJobAdmissionOrchestration(t *testing.T){
- for _,name:=range []string{"success","no approval","missing dispatch permission","create denied","session denied","dispatch denied","acquire denied","JIT denied","late issuer error"}{t.Run(name,func(t *testing.T){
+ for _,name:=range []string{"success","no approval","missing dispatch permission","create denied","session denied","dispatch denied","acquire denied","JIT denied","late issuer error","vertical success","vertical early ACK","vertical ambiguous ACK","vertical receipt failure","vertical intent failure","vertical wrong handle","vertical unknown event"}{t.Run(name,func(t *testing.T){
   ctx:=context.Background()
+  vertical:=strings.HasPrefix(name,"vertical ")
+  if vertical && os.Geteuid()==0{t.Skip("nonroot stage fixture required")}
   j,err:=reserveBeforeCreation(journalRoot(t),probeLabel,reviewedSHA);if err!=nil{t.Fatal(err)}
   issued,posts:=0,[]string{}
   issue:=func(_ context.Context,role string,cb func(string,time.Time)error)error{
@@ -125,13 +132,14 @@ func TestSingleJobAdmissionOrchestration(t *testing.T){
    }
   }}
   result,err:=orchestrateSingleJobAdmission(ctx,j,issue,d,name!="no approval")
-  want:=name=="success"
+  want:=name=="success" || vertical
   if (err==nil)!=want || (result!=nil)!=want{t.Fatal("unexpected orchestration result")}
   expected:=map[string]string{"success":"create,session,dispatch,acquire,JIT","no approval":"","missing dispatch permission":"","create denied":"create","session denied":"create,session","dispatch denied":"create,session,dispatch","acquire denied":"create,session,dispatch,acquire","JIT denied":"create,session,dispatch,acquire,JIT","late issuer error":"create,session,dispatch,acquire,JIT"}
-  if strings.Join(posts,",")!=expected[name]{t.Fatalf("unexpected mutation sequence %v",posts)}
+  expectedPosts:=expected[name];if vertical{expectedPosts=expected["success"]}
+  if strings.Join(posts,",")!=expectedPosts{t.Fatalf("unexpected mutation sequence %v",posts)}
   if want{
    if j.record.Phase!="jit_verified" || result.credential!=j.credential || result.credential.value!="synthetic-jit-secret"{t.Fatal("missing JIT")}
-   result.credential.discard()
+   if vertical{verifySyntheticVerticalEvents(t,j,result,name)}else{result.credential.discard()}
   }else if j.credential!=nil{t.Fatal("failed admission retained credential")}
   if name!="no approval"{
    n:=issued
@@ -140,4 +148,90 @@ func TestSingleJobAdmissionOrchestration(t *testing.T){
   entries,err:=os.ReadDir(j.dir);if err!=nil{t.Fatal(err)}
   for _,e:=range entries{raw,err:=os.ReadFile(filepath.Join(j.dir,e.Name()));if err!=nil || strings.Contains(string(raw),"synthetic-"){t.Fatal("token persisted")}}
  })}
+}
+
+func verifySyntheticVerticalEvents(t *testing.T,j *jobJournal,a *admittedNativeJob,name string){
+ t.Helper()
+ ctx:=context.Background();p,g,c:=a.probe,a.gate,a.credential
+ dir:=filepath.Join(journalRoot(t),"p00-job-stage.Abc12345")
+ runner:=filepath.Join(dir,"job-runner");bin:=filepath.Join(runner,"bin")
+ if os.Mkdir(dir,0700)!=nil || os.Mkdir(runner,0700)!=nil || os.Mkdir(bin,0700)!=nil{t.Fatal("stage fixture")}
+ data:=[]byte("synthetic listener, never executed")
+ sum:=sha256.Sum256(data);digest:=hex.EncodeToString(sum[:])
+ if os.WriteFile(filepath.Join(bin,"Runner.Listener"),data,0700)!=nil{t.Fatal("listener fixture")}
+ writeStageFixture(t,dir,"native-prepared.json",nativeStagePreparation{Version:poc.RunnerVersion,Arch:"amd64",ArchiveVerified:true,ListenerSHA:digest})
+ // Substitute only the separately tested archive proof; run the actual
+ // stage verifier, one-shot pipe launcher and report collector.
+ if bindSingleJobNativeStageWithDigest(ctx,j,p,g,reviewedSHA,dir,os.Geteuid(),digest,true,true)!=nil{t.Fatal("stage bind")}
+ raw,_:=json.Marshal(j.record.NativeBinding)
+ cmd:=exec.Command(os.Args[0],"-test.run=^TestNativeReportFixtureSupervisor$")
+ cmd.Env=[]string{"P00_REPORT_FIXTURE=vertical","P00_REPORT_BINDING="+string(raw)}
+ h,err:=launchOwnedNativeSupervisor(ctx,j,p,g,reviewedSHA,c,cmd,true)
+ if err!=nil || h==nil{t.Fatal("launch")}
+ // No network transport, no attachment to g.eventPhase, no live ACK.
+ st,err:=newJobEventState(p);if err!=nil{t.Fatal("event state")}
+ calls:=0
+ e,err:=newJobEventTransport(jobRT(func(r *http.Request)(*http.Response,error){
+  calls++
+  if r.Method=="DELETE"{
+   if j.record.NativeEventAckPending!=st.pending || j.record.Phase!="native_report_observed"{t.Error("ACK before durable intent")}
+   if name=="vertical ambiguous ACK"{return nil,errors.New("unknown")}
+   return syntheticResponse(204,nil),nil
+  }
+  wire:=eventWire(st.cursor+1,assignedEvent(),startedEvent(),completedEvent())
+  if name=="vertical unknown event"{wire=eventWire(st.cursor+1,map[string]string{"messageType":"Unknown"})}
+  var v any;_ = json.Unmarshal(wire,&v)
+  return syntheticResponse(200,v),nil
+ }),g,st);if err!=nil{t.Fatal("event transport")}
+ ack:=&fakeEventAcker{g:e,s:j.session.Session()}
+ if name=="vertical early ACK"{
+  // Check the saver directly under its documented event lock so a
+  // denial does not quarantine the fixture before natural report Wait.
+  e.mu.Lock();err=j.nativeEventSaver(e,h,reviewedSHA)(ctx,st.checkpoint());e.mu.Unlock()
+  if err==nil || calls!=0 || j.record.NativeEventAckPending!=0{t.Fatal("premature intent")}
+ }
+ if collectNativeJobReport(ctx,j,h)!=nil{t.Fatal("report")}
+ if name=="vertical early ACK"{return}
+ if name=="vertical wrong handle"{
+  copy:=*h
+  if e.ack(ctx,ack,j.nativeEventSaver(e,&copy,reviewedSHA))==nil || calls!=0{t.Fatal("copied handle allowed ACK")}
+  return
+ }
+ if name=="vertical intent failure"{
+  path:=filepath.Join(j.dir,fmt.Sprintf("%06d.json",j.record.Sequence+1))
+  if os.WriteFile(path,[]byte("{}"),0600)!=nil{t.Fatal("fixture")}
+ }
+ if err=e.ack(ctx,ack,j.nativeEventSaver(e,h,reviewedSHA));name=="vertical intent failure"{
+  if err==nil || calls!=0 || !p.quarantined{t.Fatal("ACK after failed intent")};return
+ }
+ if name=="vertical ambiguous ACK"{
+  if err==nil || calls!=1 || j.record.NativeEventAckPending!=p.admissionMessageID ||
+   j.record.NativeEventAckCursor!=0 || !p.quarantined{t.Fatal("ambiguous ACK not retained")}
+  if e.ack(ctx,ack,j.nativeEventSaver(e,h,reviewedSHA))==nil || calls!=1{t.Fatal("ACK replay")}
+  return
+ }
+ if err!=nil || calls!=1{t.Fatal("initial ACK")}
+ if name=="vertical receipt failure"{
+  path:=filepath.Join(j.dir,fmt.Sprintf("%06d.json",j.record.Sequence+1))
+  if os.WriteFile(path,[]byte("{}"),0600)!=nil{t.Fatal("fixture")}
+  if j.confirmNativeEventAck(ctx,e,h,reviewedSHA)==nil || !p.quarantined ||
+   j.record.NativeEventAckPending!=p.admissionMessageID || j.record.NativeEventAckCursor!=0{t.Fatal("receipt failure not fenced")}
+  return
+ }
+ if j.confirmNativeEventAck(ctx,e,h,reviewedSHA)!=nil ||
+  j.record.NativeEventAckCursor!=p.admissionMessageID || j.record.NativeEventAckPending!=0{t.Fatal("receipt")}
+ if j.confirmNativeEventAck(ctx,e,h,reviewedSHA)==nil{t.Fatal("receipt replay")}
+ url:=fmt.Sprintf("%s?lastMessageId=%d",testQueue,st.cursor)
+ _,err=e.RoundTrip(jobReq("GET",url,""))
+ if name=="vertical unknown event"{
+  if err==nil || !p.quarantined || calls!=2{t.Fatal("unknown event accepted")}
+  return
+ }
+ if err!=nil || e.processPolled()!=nil || e.ack(ctx,ack,j.nativeEventSaver(e,h,reviewedSHA))!=nil ||
+  j.confirmNativeEventAck(ctx,e,h,reviewedSHA)!=nil{t.Fatal("terminal event")}
+ if calls!=3 || !j.record.Completed || j.record.NativeEventAckPending!=0 ||
+  j.record.NativeEventAckCursor!=p.admissionMessageID+1 || j.record.MessageID!=p.admissionMessageID ||
+  j.record.Phase!="native_report_observed" || !j.record.NativeReportObserved{t.Fatal("wrong final evidence")}
+ // Real journal saver remains closed, and no resource cleanup is done.
+ if j.checkpoint(ctx,p,g,reviewedSHA,jobEventCheckpoint{RunID:p.runID,RequestID:p.requestID,MessageID:st.cursor,Assigned:true,Started:true,Completed:true})==nil{t.Fatal("live ACK enabled")}
 }

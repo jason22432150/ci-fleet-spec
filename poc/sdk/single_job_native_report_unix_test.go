@@ -28,7 +28,9 @@ func TestNativeReportFixtureSupervisor(t *testing.T){
  if report==nil{os.Exit(9)}
  syscall.CloseOnExec(3)
  frame,err:=io.ReadAll(io.LimitReader(os.Stdin,jobJITMax+2))
- if err!=nil || string(frame)!=strings.Repeat("x",jobJITMax)+"\n"{os.Exit(9)}
+ expected:=strings.Repeat("x",jobJITMax)+"\n"
+ if mode=="vertical"{expected="synthetic-jit-secret\n"}
+ if err!=nil || string(frame)!=expected{os.Exit(9)}
  _=os.Stdin.Close()
  child:=exec.Command(os.Args[0],"-test.run=^TestNativeReportFixtureChild$")
  if child.Start()!=nil{os.Exit(9)}

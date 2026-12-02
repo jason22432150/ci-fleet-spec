@@ -50,6 +50,8 @@ type jobJournalRecord struct {
  NativeChildPID int `json:"native_child_pid,omitempty"`
  NativeExitZero *bool `json:"native_exit_zero,omitempty"`
  NativeReportObserved bool `json:"native_report_observed,omitempty"`
+ NativeEventAckPending int `json:"native_event_ack_pending,omitempty"`
+ NativeEventAckCursor int `json:"native_event_ack_cursor,omitempty"`
  Assigned bool `json:"assigned"`
  Started bool `json:"started"`
  Completed bool `json:"completed"`
@@ -65,6 +67,7 @@ type jobJournal struct {
  sessionGate *singleJobTransport
  nativeStage *boundNativeStage // memory-only directory identity
  nativeSupervisor *ownedNativeSupervisor // exact process and report pipe, memory only
+ nativeEvents *jobEventTransport // exact event state, memory only
 }
 
 func privateJournalDir(name string)bool{
