@@ -48,3 +48,6 @@ CI #78 三平台通過；Intel 實機已確認拒絕 unexpected top-level _diag�
 CI #79 三平台通過；Intel 實機 package_tree_verified=true、manifest=11547、原五項與 protected ACL true、exit 0、live_launch_enabled=false。完整 pinned package/ACL observation 已驗，不重測未變項目；非 TOCTOU/完整 effective ACL 或 log provenance proof。內部 invocation 改用 bounded nonblocking inherited FD0 reader，10 re-exec synthetic cases 待 CI。正式 operator entry、launch-time immutable fence、新版 Supervisor 安裝審查與 Intel pipe 實機、Actions Write、真實 dispatch/queue/containment/cleanup 尚未完成，NO-GO。
 
 CI #80 三平台通過，Unix 各10 inherited FD0 re-exec cases。新增 root-only protected sealed payload snapshot（pinned bytes、exclusive stage.payload、0444/0555、links-last、strict final tree、no extras），待 CI。官方 Runner JIT 在 Runner root 寫入設定及憑證，需 writable runtime；目前 snapshot 在 root-private evidence parent，刻意不可直接執行，尚未整合 live entry 或解決 mutable runtime TOCTOU。下一步確認 runtime/immutable payload 可行邊界與 effective ACL，不允許為通過而放寬 root 保護。NO-GO。
+
+
+CI #81 三平台及原始 logs 已核對；Unix 各 11 sealed payload、host guard、10 FD0、39 orchestration 通過。新增 pinned archive 與已知 runtime 頂層命名空間衝突防線，待 CI；不是 JIT allowlist 或 TOCTOU 解決。下一步 credential-free layout probe，先研究 root-owned 不可寫根目錄與預建 runtime，再視必要性審查 sticky/ACL 模型；真實 UID 負面測試與官方 version smoke 必須通過。保留 private evidence 與原安裝，不啟動或派送，NO-GO。

@@ -45,6 +45,25 @@ func PrepareNativeSealedPayload(ctx context.Context,stage string,archive io.Read
  if err!=nil{return NativeSealedPayload{},deny}
  return materializeSealedRunner(ctx,parent,stage+".payload",archive,p,0)
 }
+// Separate the pinned archive namespace from known v2.338.2 runtime
+// paths before reserving a snapshot. This is a collision guard, not a
+// complete JIT key allowlist, runtime layout, or effective ACL check.
+// Case folding is required even on case-sensitive test filesystems.
+func nativeRuntimeNamespaceClear(m *RunnerTreeManifest)bool{
+ if m==nil || m.EntryCount()==0{return false}
+ for name:=range m.entries{
+  top,_,_:=strings.Cut(name,"/")
+  switch strings.ToLower(top){
+  case "_diag","_work",".runner",".runner_migrated",".credentials",
+   ".credentials_migrated",".credentials_rsaparams",".service",
+   ".credential_store.keychain",".credential_store",".certificates",
+   ".options",".setup_info",".env",".path","update.finished":
+   return false
+  }
+ }
+ return true
+}
+
 func syncSealedDir(path string)error{
  f,err:=os.Open(path);if err!=nil{return err};defer f.Close()
  return f.Sync()
@@ -68,7 +87,7 @@ func materializeSealedRunner(ctx context.Context,parent,name string,archive io.R
  sum:=sha256.Sum256(raw)
  if hex.EncodeToString(sum[:])!=p.SHA256{return NativeSealedPayload{},deny}
  m,err:=deriveRunnerManifest(bytes.NewReader(raw),p)
- if err!=nil || ctx.Err()!=nil{return NativeSealedPayload{},deny}
+ if err!=nil || !nativeRuntimeNamespaceClear(m) || ctx.Err()!=nil{return NativeSealedPayload{},deny}
  current,err:=os.Lstat(parent)
  if err!=nil || !sameTreeFile(info,current){return NativeSealedPayload{},deny}
  root:=filepath.Join(parent,name)

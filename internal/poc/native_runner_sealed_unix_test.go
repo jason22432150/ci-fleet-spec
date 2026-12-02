@@ -63,3 +63,32 @@ func TestNativeSealedPayload(t *testing.T){
 func TestNativeSealedPayloadHostGuard(t *testing.T){
  if _,err:=PrepareNativeSealedPayload(context.Background(),"invalid",nil);err==nil{t.Fatal("invalid host invocation")}
 }
+
+func TestNativeSealedRuntimeNamespace(t *testing.T){
+ if nativeRuntimeNamespaceClear(nil) || nativeRuntimeNamespaceClear(&RunnerTreeManifest{}){t.Fatal("empty manifest")}
+ for _,name:=range []string{"_diag","_work/x",".runner",".RUNNER",".runner_migrated",".credentials",".credentials_migrated",".credentials_rsaparams",".service",".credential_store.keychain",".credential_store",".certificates",".options",".setup_info",".env",".path","UPDATE.FINISHED"}{
+  t.Run(name,func(t *testing.T){
+   m:=&RunnerTreeManifest{entries:map[string]runnerTreeEntry{listenerArchivePath:{},name:{}}}
+   if nativeRuntimeNamespaceClear(m){t.Fatal("runtime namespace collision")}
+  })
+ }
+ m:=&RunnerTreeManifest{entries:map[string]runnerTreeEntry{listenerArchivePath:{}, "bin/_diag":{}, "externals/.runner":{}, "run.sh":{}}}
+ if !nativeRuntimeNamespaceClear(m){t.Fatal("nested payload names rejected")}
+}
+func TestNativeSealedRuntimeCollisionBeforeReservation(t *testing.T){
+ for _,name:=range []string{".runner","_WORK/child","_diag/child"}{
+  t.Run(name,func(t *testing.T){
+   raw:=listenerFixtureArchive(t,[]listenerTarFixture{
+    {listenerArchivePath,tar.TypeReg,"listener",0755},
+    {name,tar.TypeReg,"collision",0644},
+   })
+   sum:=sha256.Sum256(raw)
+   pin:=RunnerPackage{Size:int64(len(raw)),SHA256:hex.EncodeToString(sum[:])}
+   if _,err:=deriveRunnerManifest(bytes.NewReader(raw),pin);err!=nil{t.Fatal("fixture manifest",err)}
+   parent,err:=filepath.EvalSymlinks(t.TempDir());if err!=nil{t.Fatal(err)}
+   if err:=os.Chmod(parent,0700);err!=nil{t.Fatal(err)}
+   if _,err:=materializeSealedRunner(context.Background(),parent,"payload",bytes.NewReader(raw),pin,os.Geteuid());err==nil{t.Fatal("runtime collision accepted")}
+   if _,err:=os.Lstat(filepath.Join(parent,"payload"));!os.IsNotExist(err){t.Fatal("unexpected reservation")}
+  })
+ }
+}

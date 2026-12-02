@@ -271,3 +271,7 @@ CI #74 三平台 raw logs success，各16 wire，Unix 各6 journal/root guard，
 
 ## CI #80 與 protected sealed payload snapshot（2026-12-02）
 #80 三平台 raw logs success，macOS ARM64/Ubuntu 各10 inherited pipe re-exec、無 skip，Windows success。保留 #79 Intel full package PASS。新增 root-only internal snapshot：固定 evidence parent 下 exclusive stage.payload，先驗 pinned compressed bytes、manifest-derived dirs/files、links-last、逐檔 hash、0444/0555、sync、strict sealed tree 無 extras；不讀 mutable stage 或 root tar，不覆寫/刪除。11 fixtures + host guard 待 CI。官方 v2.338.2 Runner JIT 寫入 root config，需 writable runtime；snapshot 在 root-private evidence parent 不可直接執行，未整合 live launcher，非 TOCTOU 已解決。後續確認 runtime/immutable payload 與 effective ACL，無實機變更/remote mutation，NO-GO。
+
+
+## CI #81 與 Runtime namespace（2026-12-02）
+CI #81 三平台通過；Unix 11 sealed payload cases 及 host guard，另有 10 inherited FD0 cases、39 orchestration cases。固定上游 v2.338.2 Runner.cs/HostContext.cs/Program.cs/Runner.Sdk/Util/IOUtil.cs 顯示 Runner root 由 entry assembly bin parent 決定，JIT 寫 root config，且 root/ancestors 必須可列舉。現有 private sealed snapshot 不能直接作為 runtime。新增已知 root runtime 名稱 collision guard（case-insensitive、before reservation），不是 JIT key/path 全面驗證。下一步先設計無憑證、獨立 synthetic layout probe，檢驗 UID 502 無法修改、替換、rename protected payload/ancestors，runtime 可必要讀寫，其他帳號無權限；不使用 staff 共同寫入權、不放寬 evidence、不改 sudoers、不啟動正式 Job。若 root 不可寫方案不相容，另行評估 sticky/ACL 或隔離 Provider，不先開放 writable root。實機尚未進行。
