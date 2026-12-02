@@ -53,6 +53,22 @@ func sameTreeFile(a,b os.FileInfo)bool{
 // No following links, extraction or process start. This is an observation, not an immutable tree
 // or descriptor-relative launch fence. Never execute staged files as root.
 func VerifyNativeRunnerTree(ctx context.Context,m *RunnerTreeManifest,root string,uid int)error{
+ return verifyRunnerTree(ctx,m,root,uid,false)
+}
+
+// The sealed snapshot has exact read-only modes and no generated extras.
+func sealedTreeMetadataReason(info os.FileInfo,uid int,e runnerTreeEntry)string{
+ if reason:=runnerTreeMetadataReason(info,uid,e);reason!=""{return reason}
+ if e.link!=""{return ""}
+ mode:=os.FileMode(0444)
+ if e.dir || e.executable{mode=0555}
+ if info.Mode().Perm()!=mode{return "sealed payload mode mismatch"}
+ return ""
+}
+func verifyRunnerTree(ctx context.Context,m *RunnerTreeManifest,root string,uid int,sealed bool)error{
+ metadata:=runnerTreeMetadataReason
+ if sealed{metadata=sealedTreeMetadataReason}
+ valid:=func(info os.FileInfo,uid int,e runnerTreeEntry)bool{return metadata(info,uid,e)==""}
  fail:=func(reason string)error{return fmt.Errorf("runner package tree not verified: %s; retain stage",reason)}
  // One-based index in sorted manifest, not archive entry number.
  names:=[]string{}
@@ -61,14 +77,14 @@ func VerifyNativeRunnerTree(ctx context.Context,m *RunnerTreeManifest,root strin
  entryFail:=func(name,reason string)error{
   return fmt.Errorf("runner package tree not verified: %s (manifest_index=%d); retain stage",reason,sort.SearchStrings(names,name)+1)
  }
- if m==nil || m.EntryCount()==0 || uid<=0 || ctx.Err()!=nil ||
+ if m==nil || m.EntryCount()==0 || uid<0 || (!sealed && uid==0) || ctx.Err()!=nil ||
   !filepath.IsAbs(root) || filepath.Clean(root)!=root{return fail("invalid input or cancelled")}
  canonical,err:=filepath.EvalSymlinks(root)
  if err!=nil || canonical!=root{return fail("root path not canonical")}
  rootInfo,err:=os.Lstat(root)
  if err!=nil{return fail("root metadata unavailable")}
- if reason:=runnerTreeMetadataReason(rootInfo,uid,runnerTreeEntry{dir:true});reason!=""{return fail("root "+reason)}
- if rootInfo.Mode()!=os.ModeDir|0700{return fail("root mode is not 0700")}
+ if reason:=metadata(rootInfo,uid,runnerTreeEntry{dir:true});reason!=""{return fail("root "+reason)}
+ if sealed{if rootInfo.Mode()!=os.ModeDir|0555{return fail("sealed root mode mismatch")}}else if rootInfo.Mode()!=os.ModeDir|0700{return fail("root mode is not 0700")}
  seen:=make(map[string]os.FileInfo)
  var diag *nativeDiagSnapshot
  err=filepath.WalkDir(root,func(p string,d fs.DirEntry,walkErr error)error{
@@ -77,7 +93,7 @@ func VerifyNativeRunnerTree(ctx context.Context,m *RunnerTreeManifest,root strin
   rel,err:=filepath.Rel(root,p);if err!=nil{return fail("relative path failed")}
   name:=filepath.ToSlash(rel)
   e,ok:=m.entries[name];if !ok{
-   if name==nativeDiagName{
+   if !sealed && name==nativeDiagName{
     if !d.IsDir() || diag!=nil{return fail("unexpected or unsafe preparation _diag metadata")}
     snapshot,err:=inspectNativePreparationDiag(ctx,p,uid)
     if err!=nil{return err}
@@ -88,7 +104,7 @@ func VerifyNativeRunnerTree(ctx context.Context,m *RunnerTreeManifest,root strin
   }
   info,err:=os.Lstat(p)
   if err!=nil{return entryFail(name,"entry metadata unavailable")}
-  if reason:=runnerTreeMetadataReason(info,uid,e);reason!=""{return entryFail(name,reason)}
+  if reason:=metadata(info,uid,e);reason!=""{return entryFail(name,reason)}
   if e.link!=""{
    // WalkDir and Lstat do not follow the final link. Verify its exact
    // text; target content is checked at its own manifest path.
@@ -102,15 +118,15 @@ func VerifyNativeRunnerTree(ctx context.Context,m *RunnerTreeManifest,root strin
    if err!=nil{return entryFail(name,"regular file open failed")}
    f:=os.NewFile(uintptr(fd),p);defer f.Close()
    before,err:=f.Stat()
-   if err!=nil || !runnerTreeMetadata(before,uid,e) || !sameTreeFile(info,before){return entryFail(name,"file identity changed before read")}
+   if err!=nil || !valid(before,uid,e) || !sameTreeFile(info,before){return entryFail(name,"file identity changed before read")}
    hash:=sha256.New()
    n,err:=io.Copy(hash,io.LimitReader(f,e.size+1))
    if err!=nil || n!=e.size || hex.EncodeToString(hash.Sum(nil))!=e.digest{return entryFail(name,"file content mismatch")}
    after,err:=f.Stat()
-   if err!=nil || !runnerTreeMetadata(after,uid,e) || !sameTreeFile(before,after){return entryFail(name,"file identity changed during read")}
+   if err!=nil || !valid(after,uid,e) || !sameTreeFile(before,after){return entryFail(name,"file identity changed during read")}
   }
   current,err:=os.Lstat(p)
-  if err!=nil || !runnerTreeMetadata(current,uid,e) || !sameTreeFile(info,current){return entryFail(name,"entry identity changed")}
+  if err!=nil || !valid(current,uid,e) || !sameTreeFile(info,current){return entryFail(name,"entry identity changed")}
   seen[name]=info
   return nil
  })
@@ -124,7 +140,7 @@ func VerifyNativeRunnerTree(ctx context.Context,m *RunnerTreeManifest,root strin
   if ctx.Err()!=nil{return fail("cancelled")}
   current,err:=os.Lstat(filepath.Join(root,filepath.FromSlash(name)))
   e:=m.entries[name]
-  if err!=nil || !runnerTreeMetadata(current,uid,e) || !sameTreeFile(info,current){return entryFail(name,"entry identity changed")}
+  if err!=nil || !valid(current,uid,e) || !sameTreeFile(info,current){return entryFail(name,"entry identity changed")}
   if e.link!=""{
    target,err:=os.Readlink(filepath.Join(root,filepath.FromSlash(name)))
    if err!=nil || target!=e.link{return entryFail(name,"symbolic link changed on final check")}
