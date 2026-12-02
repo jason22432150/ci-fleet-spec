@@ -21,7 +21,7 @@ func writeStageFixture(t *testing.T,dir,name string,v any){
  if err!=nil || os.WriteFile(filepath.Join(dir,name),raw,0600)!=nil{t.Fatal("stage fixture")}
 }
 func TestJournaledNativeStage(t *testing.T){
- for _,name:=range []string{"success","nonzero exit","no approval","wrong digest","wrong owner","wrong mode","symlink prep","hardlink prep","reused stage","stage replaced","wrong PID","wrong binding","changed child","missing exit","unknown field","binding write fails","missing listener","listener wrong mode","listener symlink","listener hardlink","bin symlink","wrong listener bytes","listener changed after binding","listener replaced same bytes","bin replaced after binding"}{t.Run(name,func(t *testing.T){
+ for _,name:=range []string{"success","nonzero exit","no approval","wrong digest","wrong owner","wrong mode","symlink prep","hardlink prep","reused stage","stage replaced","wrong PID","wrong binding","changed child","missing exit","unknown field","binding write fails","missing listener","listener wrong mode","listener symlink","listener hardlink","bin symlink","wrong listener bytes","listener changed after binding","listener replaced same bytes","bin replaced after binding","unverified archive proof","invalid pinned archive"}{t.Run(name,func(t *testing.T){
   if os.Geteuid()==0{t.Skip("nonroot stage owner required")}
   ctx:=context.Background();j,p,g,c:=launchFixture(t)
   j.record.SessionRequired=true // exercise new creation-path handoff gate
@@ -64,13 +64,20 @@ func TestJournaledNativeStage(t *testing.T){
    calls++;_,err:=io.Copy(io.Discard,r);return err
   },true)}
   if handoff()==nil || calls!=0{t.Fatal("handoff before stage binding")}
-  err:=bindSingleJobNativeStage(ctx,j,p,g,reviewedSHA,dir,uid,digest,name!="no approval")
+  if name=="invalid pinned archive"{
+   if bindSingleJobNativeStage(ctx,j,p,g,reviewedSHA,dir,uid,strings.NewReader("fixture not pinned archive"),true)==nil ||
+    j.record.NativeBinding!=nil || handoff()==nil || calls!=0{t.Fatal("unpinned archive accepted")}
+   return
+  }
+  // The archive parser is tested separately in internal/poc. Here use
+  // an isolated synthetic successful proof to exercise the stage gate.
+  err:=bindSingleJobNativeStageWithDigest(ctx,j,p,g,reviewedSHA,dir,uid,digest,name!="unverified archive proof",name!="no approval")
   switch name{
-  case "no approval","wrong digest","wrong owner","wrong mode","symlink prep","hardlink prep","reused stage","binding write fails","missing listener","listener wrong mode","listener symlink","listener hardlink","bin symlink","wrong listener bytes":
+  case "no approval","wrong digest","wrong owner","wrong mode","symlink prep","hardlink prep","reused stage","binding write fails","missing listener","listener wrong mode","listener symlink","listener hardlink","bin symlink","wrong listener bytes","unverified archive proof":
    if err==nil || handoff()==nil || calls!=0{t.Fatal("invalid stage accepted")};return
   }
-  if err!=nil || j.record.NativeBinding==nil || j.record.NativeBinding.Stage!=filepath.Base(dir){t.Fatal("binding failed")}
-  if bindSingleJobNativeStage(ctx,j,p,g,reviewedSHA,dir,uid,digest,true)==nil{t.Fatal("stage rebound")}
+  if err!=nil || !j.record.NativeArchiveVerified || j.record.NativeBinding==nil || j.record.NativeBinding.Stage!=filepath.Base(dir){t.Fatal("binding failed")}
+  if bindSingleJobNativeStageWithDigest(ctx,j,p,g,reviewedSHA,dir,uid,digest,true,true)==nil{t.Fatal("stage rebound")}
   if name=="stage replaced"{
    if os.Rename(dir,dir+".old")!=nil || os.Mkdir(dir,0700)!=nil{t.Fatal("fixture")}
    writeStageFixture(t,dir,"native-prepared.json",prep)

@@ -16,7 +16,7 @@ import (
 )
 
 // A trusted local controller dependency must choose the canonical stage,
-// expected runner UID and independently verified listener digest. Reading
+// expected runner UID and pinned archive reader. Reading
 // runner-owned files is NOT authentication against that UID. No launcher,
 // PID signalling, remote access or ACK is exposed by this adapter.
 type boundNativeStage struct {
@@ -98,14 +98,27 @@ func(s *boundNativeStage)fresh()bool{
  return s.same()
 }
 func(j *jobJournal)nativeStageReadyLocked()bool{
- return j.nativeStage!=nil && j.record.NativeBinding!=nil &&
+ return (!j.record.SessionRequired || j.record.NativeArchiveVerified) &&
+  j.nativeStage!=nil && j.record.NativeBinding!=nil &&
   j.nativeStage.binding==*j.record.NativeBinding && j.nativeStage.fresh()
 }
 
 // Bind the selected stage before any credential is handed off. No existing
 // native intent/start/result is accepted as a fresh stage. The independent
-// digest and uid are trusted inputs; the future launcher must establish them.
-func bindSingleJobNativeStage(ctx context.Context,j *jobJournal,p *singleJobProbe,g *singleJobTransport,sha,path string,uid int,digest string,approved bool)error{
+// archive reader and uid are trusted local controller dependencies.
+// The actual archive hash and size are fixed by the compiled-in pin.
+func bindSingleJobNativeStage(ctx context.Context,j *jobJournal,p *singleJobProbe,g *singleJobTransport,sha,path string,uid int,archive io.Reader,approved bool)error{
+ deny:=errors.New("native pinned archive binding denied")
+ if ctx.Err()!=nil || !approved || j==nil || p==nil || g==nil || archive==nil{return deny}
+ digest,err:=poc.DerivePinnedMacX64ListenerDigest(archive)
+ if err!=nil || ctx.Err()!=nil{return deny}
+ return bindSingleJobNativeStageWithDigest(ctx,j,p,g,sha,path,uid,digest,true,approved)
+}
+
+// Internal commit boundary; archiveVerified is set only after the pinned
+// stream verifier returns. Isolated synthetic tests substitute this proof
+// using fixtures; the production-facing adapter does not accept raw digests.
+func bindSingleJobNativeStageWithDigest(ctx context.Context,j *jobJournal,p *singleJobProbe,g *singleJobTransport,sha,path string,uid int,digest string,archiveVerified,approved bool)error{
  deny:=errors.New("native stage binding denied")
  if j==nil || p==nil || g==nil || !approved{return deny}
  j.mu.Lock();defer j.mu.Unlock()
@@ -113,6 +126,7 @@ func bindSingleJobNativeStage(ctx context.Context,j *jobJournal,p *singleJobProb
  if ctx.Err()!=nil || j.failed || n.Phase!="jit_verified" || !n.APICreation || !n.SetAPIVerified ||
   !n.DispatchAPIVerified || !n.JITAPIVerified || n.HandoffDelivered ||
   n.NativeBinding!=nil || j.nativeStage!=nil || j.credential==nil ||
+  (n.SessionRequired && !archiveVerified) ||
   !j.identity(p,g,sha) || !g.acquisitionConfirmed(p) || p.started || p.completed ||
   n.RunnerID!=p.runnerID || n.RequestID!=p.requestID || n.MessageID!=p.admissionMessageID{return deny}
  b:=poc.NativeJobBinding{RepositoryID:n.RepositoryID,SetID:n.SetID,RunID:n.RunID,RequestID:n.RequestID,
@@ -125,7 +139,7 @@ func bindSingleJobNativeStage(ctx context.Context,j *jobJournal,p *singleJobProb
  if err!=nil{return deny}
  stage.listener=listener
  if !stage.fresh() || ctx.Err()!=nil{return deny}
- n.NativeBinding=&b
+ n.NativeBinding=&b;n.NativeArchiveVerified=archiveVerified
  if j.write(n)!=nil{return deny}
  j.nativeStage=stage
  return nil

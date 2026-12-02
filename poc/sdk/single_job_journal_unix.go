@@ -43,6 +43,7 @@ type jobJournalRecord struct {
  JITAPIVerified bool `json:"jit_api_verified,omitempty"`
  HandoffDelivered bool `json:"handoff_delivered,omitempty"`
  NativeBinding *poc.NativeJobBinding `json:"native_binding,omitempty"`
+ NativeArchiveVerified bool `json:"native_archive_verified,omitempty"`
  NativeSupervisorPID int `json:"native_supervisor_pid,omitempty"`
  NativeChildPID int `json:"native_child_pid,omitempty"`
  NativeExitZero *bool `json:"native_exit_zero,omitempty"`
