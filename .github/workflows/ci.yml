@@ -51,6 +51,14 @@ jobs:
           status=0
           sudo -n /usr/bin/python3 -I poc/native/runtime-layout-probe.py || status=$?
           test "$status" -eq 2
+      - name: Disposable synthetic Darwin ACL runtime probe
+        if: matrix.os == 'macos-15' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          sudo -n /usr/bin/python3 -I poc/native/runtime-acl-probe-darwin.py --synthetic-only
+          status=0
+          sudo -n /usr/bin/python3 -I poc/native/runtime-acl-probe-darwin.py || status=$?
+          test "$status" -eq 2
       - name: Static checks
         run: go vet ./...
       - name: Pinned SDK compile and offline contract tests

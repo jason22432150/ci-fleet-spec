@@ -287,3 +287,7 @@ ValidateNativeJITLayout is standalone and intentionally not wired into JIT or na
 
 ## CI #84 verified / reproducible synthetic runtime probe
 三平台 raw logs 各19 JIT layout cases 通過。已獨立重現原 Python probe（exact Git blob 37db0e2efdb666cbeab95e9e9531b8da079f9549，Linux container、exit 0，缺旗標 exit 2）。擴充 root-owned run.sh write/delete/replace、externals rename、未知 symlink、alias write、版本更新目錄建立、最終 payload type/owner/mode/nlink/content 複核；新 blob 7a33bd6ca21b49a7fff37959f3a0f7525ea4630e 本地兩種 mode 通過。0550 alias 不存在而未嘗試寫入；01770 可新增 symlink/update directory 但已測 protected payload 不可寫/替換。既有 Ubuntu Hosted CI main push 加入 synthetic-only probe，不增加 workflow。不可將這個 Linux 測試當作 Darwin ACL 或更新安全證據；目前不要求使用者在 Intel 執行。
+
+
+## CI #85 verified / hosted Darwin ACL candidate
+Ubuntu hosted logs independently verify both synthetic modes and missing-flag guard; sticky mode allows arbitrary root entries. New runtime-acl-probe-darwin.py runs only on the existing macos-15 hosted main-push CI as root with explicit synthetic flag. It compares named-user ACL on a fresh root-owned 0700 directory, per-file config delete ACE and optional add_file. Uses existing daemon/_www identities with dropped process privileges; no directory service changes, real cifleet account or secret. Baseline protection and config lifecycle/unknown-entry observations are separate; green CI is not a launch permit. Do not run on the operator Mac yet. Hosted Darwin results pending; actual JIT schema, update containment and Intel effective ACL still open.

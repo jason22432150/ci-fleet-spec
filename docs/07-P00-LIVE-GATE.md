@@ -60,3 +60,6 @@ CI #83 三平台及 logs 通過；Python POSIX probe 未由 CI 執行，先前 L
 
 
 CI #84 三平台 raw logs 各19 JIT layout cases 通過。已於獨立 Linux 容器重現原 Python probe（exact blob、exit 0、無旗標 exit 2），並擴充 top-level payload write/delete/replace、externals rename、非預期 symlink/versioned update directory 與完整性複核，兩種 mode 本地測試符合預期。01770 仍容許未知 symlink 及 update directory，不是 launch fence。既有 Hosted Ubuntu CI 僅 main push 加入 synthetic probe，待 CI；無實機變更，macOS effective ACL、正式 JIT schema、update/containment 仍未驗，NO-GO。
+
+
+CI #85 三平台及原始 logs 通過，Ubuntu synthetic probe 兩 mode expected_observation / payload_intact=true，缺旗標拒絕。新增 Hosted macos-15 Darwin ACL 合成測試：0700 root + named-user list/search、預建 config per-file delete ACE，另比較 add_file；不授予 delete_child/add_subdirectory 或 staff 寫權限。分開記錄 config lifecycle、未知 root entry 與 baseline protection，CI pending。非真實 UID502/Intel 驗收，未開放 live，NO-GO。
