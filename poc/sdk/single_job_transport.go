@@ -62,6 +62,7 @@ type singleJobTransport struct{
  queue,acquireURL,token,label,owner string
  sessionID [16]byte
  setID int
+ holdPoll bool // journal-bound session awaits verified dispatch
  pollSent,pollOK,acquireSent,acquireOK bool
  requestID int64
  admissionWire *scaleset.RunnerScaleSetMessage
@@ -87,7 +88,7 @@ func newSingleJobTransport(next http.RoundTripper,s scaleset.RunnerScaleSetSessi
 // The returned adapter remains responsible for calling p.acquire once.
 func(t *singleJobTransport)authorize(p *singleJobProbe,m *scaleset.RunnerScaleSetMessage,reserved bool,sha string,e jobRunEvidence,workflow []byte)error{
  t.mu.Lock();defer t.mu.Unlock()
- if t.eventPhase!=nil || !t.pollOK || t.admissionWire==nil || !reflect.DeepEqual(m,t.admissionWire) || t.requestID!=0 || t.acquireSent || !reserved || !verifyJobRun(p,sha,e,workflow) || p.label!=t.label || p.attempted ||
+ if t.holdPoll || t.eventPhase!=nil || !t.pollOK || t.admissionWire==nil || !reflect.DeepEqual(m,t.admissionWire) || t.requestID!=0 || t.acquireSent || !reserved || !verifyJobRun(p,sha,e,workflow) || p.label!=t.label || p.attempted ||
   m==nil || m.Statistics==nil || len(m.JobAvailableMessages)!=1 || m.JobAvailableMessages[0]==nil ||
   !p.matches(m.JobAvailableMessages[0].JobMessageBase) ||
   len(m.JobAssignedMessages)!=0 || len(m.JobStartedMessages)!=0 || len(m.JobCompletedMessages)!=0 {
@@ -160,7 +161,7 @@ func(t *singleJobTransport)acquisitionConfirmedLocked(p *singleJobProbe)bool{
   p.matches(t.admissionWire.JobAvailableMessages[0].JobMessageBase)
 }
 func(t *singleJobTransport)permit(req *http.Request)(bool,bool){
- if req==nil || req.URL==nil || req.Host!="" && req.Host!=req.URL.Host ||
+ if t.holdPoll || req==nil || req.URL==nil || req.Host!="" && req.Host!=req.URL.Host ||
   !exactHeader(req.Header,"Authorization","Bearer "+t.token){return false,false}
  u,err:=jobServiceURL(req.URL.String());if err!=nil{return false,false}
  if req.Method==http.MethodGet && u.String()==t.queue && !t.pollSent &&

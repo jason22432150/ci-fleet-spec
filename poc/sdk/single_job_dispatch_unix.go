@@ -34,9 +34,15 @@ func dispatchSingleJobJournaled(ctx context.Context,j *jobJournal,next http.Roun
   writeToken=="" || readToken=="" || writeToken==readToken{return deny}
  j.mu.Lock();defer j.mu.Unlock()
  n:=j.record
- if ctx.Err()!=nil || j.failed || n.Phase!="set_created" || !n.APICreation || !n.SetAPIVerified ||
+ if ctx.Err()!=nil || j.failed || !n.APICreation || !n.SetAPIVerified ||
   n.DispatchAPIVerified || n.RepositoryID!=jobProbeRepoID || n.SetID<=0 || n.RunID!=0 ||
   !jobProbeLabel.MatchString(n.Label) || !jobSHA.MatchString(n.Commit){return deny}
+ // Real creation requires a durable session before dispatch. The legacy
+ // isolated dispatch fixtures use the older set_created phase only.
+ bound:=n.SessionRequired || n.SessionAPIVerified
+ if bound{
+  if n.Phase!="session_ready" || !n.SessionAPIVerified || !j.sessionReadyLocked(){return deny}
+ }else if n.Phase!="set_created"{return deny}
  n.Phase="dispatch_intent"
  if j.write(n)!=nil{return deny}
  workflow,err:=preflight(ctx,writeToken,readToken,n.Commit)
@@ -76,11 +82,21 @@ func dispatchSingleJobJournaled(ctx context.Context,j *jobJournal,next http.Roun
  if err!=nil || ctx.Err()!=nil{return deny}
  if _,ok:=checkedJobEvidence(p,n.Commit,evidence);!ok{return deny}
  n=j.record;n.Phase="reserved";n.DispatchAPIVerified=true
- return j.write(n)
+ if bound && !j.sessionReadyLocked(){return deny}
+ if j.write(n)!=nil{return deny}
+ if bound{
+  j.sessionGate.mu.Lock()
+  j.sessionGate.holdPoll=false
+  j.sessionGate.mu.Unlock()
+ }
+ return nil
 }
 
 // Controller-facing internal binding. The real GET-only preflight and run
 // reader replace fixture callbacks; no live CLI or token issuer is added.
 func dispatchSingleJobScoped(ctx context.Context,j *jobJournal,next http.RoundTripper,writeToken,readToken string,approved bool)error{
+ if j==nil{return errors.New("journal-bound session required")}
+ j.mu.Lock();ready:=j.record.SessionRequired && j.record.SessionAPIVerified && j.record.Phase=="session_ready";j.mu.Unlock()
+ if !ready{return errors.New("journal-bound session required")}
  return dispatchSingleJobJournaled(ctx,j,next,writeToken,readToken,poc.ReadSandboxDispatchPreflight,scopedJobReader(readToken),approved)
 }

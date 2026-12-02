@@ -25,7 +25,7 @@ func createSingleJobSetJournaled(ctx context.Context,j *jobJournal,next http.Rou
  if ctx.Err()!=nil || j.failed || n.Phase!="pre_create" || n.RepositoryID!=jobProbeRepoID ||
   n.SetID!=0 || n.RunID!=0 || !jobProbeLabel.MatchString(n.Label) || !jobSHA.MatchString(n.Commit){return deny}
  // Reserve the one-shot attempt before any exchange or remote mutation.
- n.Phase="create_intent";n.APICreation=true
+ n.Phase="create_intent";n.APICreation=true;n.SessionRequired=true
  if j.write(n)!=nil{return deny}
  if check(ctx,token)!=nil{return deny}
  parent:=&jobBootstrapParent{next:next,installation:token,emptyList:true}

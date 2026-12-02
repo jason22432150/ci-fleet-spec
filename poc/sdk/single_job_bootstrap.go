@@ -33,6 +33,8 @@ type jobBootstrapParent struct{
  emptyList bool
  creation *jobCreationGate
  jit *jobJITGate
+ strictSessionLabel string
+ strictSessionSetID int
 }
 func safeJobRequest(r *http.Request)bool{
  return r!=nil && r.URL!=nil && r.URL.Scheme=="https" && r.URL.User==nil &&
@@ -92,6 +94,15 @@ func(g *jobBootstrapParent)RoundTrip(r *http.Request)(*http.Response,error){
   if g.emptyList{want=0}
   if !boundedJobResponse(resp,1<<20,&list) || list.Count==nil || *list.Count!=want || len(list.Value)!=want || list.Value==nil{if resp.Body!=nil{_ = resp.Body.Close()};return nil,denied}
   if g.jit!=nil && (want!=1 || !g.jit.acceptSet(list.Value[0])){_ = resp.Body.Close();return nil,denied}
+  if g.strictSessionLabel!=""{
+   var set scaleset.RunnerScaleSet
+   plan:=jobCreationGate{label:g.strictSessionLabel}
+   if want!=1 || json.Unmarshal(list.Value[0],&set)!=nil || !plan.matches(&set) ||
+    set.ID!=g.strictSessionSetID || !completeAdmissionStatistics(list.Value[0]) ||
+    set.Statistics==nil || *set.Statistics!=(scaleset.RunnerScaleSetStatistic{}){
+    _ = resp.Body.Close();return nil,denied
+   }
+  }
   g.listOK=true
   return resp,nil
  default:
@@ -109,6 +120,7 @@ type jobBootstrapSession struct{
  base,admin,owner,label string
  id int
  sent,created bool
+ holdPoll bool
  gate *singleJobTransport
 }
 func(g *jobBootstrapSession)RoundTrip(r *http.Request)(*http.Response,error){
@@ -122,10 +134,12 @@ func(g *jobBootstrapSession)RoundTrip(r *http.Request)(*http.Response,error){
   !exactHeader(r.Header,"Authorization","Bearer "+g.admin) || !exactHeader(r.Header,"Content-Type","application/json") ||
   !exactBody(r,expected){return nil,denied}
  g.sent=true
+ r.GetBody=nil
  resp,err:=g.next.RoundTrip(r)
  if err!=nil || resp==nil || resp.StatusCode!=200{if resp!=nil && resp.Body!=nil{_ = resp.Body.Close()};return nil,denied}
+ var raw json.RawMessage
  var s scaleset.RunnerScaleSetSession
- if !boundedJobResponse(resp,1<<20,&s) || !g.validSession(s){if resp.Body!=nil{_ = resp.Body.Close()};return nil,denied}
+ if !boundedJobResponse(resp,1<<20,&raw) || json.Unmarshal(raw,&s)!=nil || !g.validSession(s) || (g.holdPoll && !completeAdmissionStatistics(raw)){if resp.Body!=nil{_ = resp.Body.Close()};return nil,denied}
  g.created=true
  return resp,nil
 }
@@ -139,6 +153,7 @@ func(g *jobBootstrapSession)bind(s scaleset.RunnerScaleSetSession)(*singleJobTra
  g.mu.Lock();defer g.mu.Unlock()
  if !g.created || g.gate!=nil || !g.validSession(s){return nil,errors.New("session bootstrap identity not verified")}
  t,err:=newSingleJobTransport(g.next,s,g.base,g.label,g.id);if err!=nil{return nil,err}
+ t.holdPoll=g.holdPoll
  g.gate=t
  // Never log either credential or either service URL.
  g.admin=""
@@ -152,9 +167,13 @@ func bootstrapJobHTTP(t http.RoundTripper)*http.Client{
 // The authenticated service base comes from the SDK registration response,
 // never from operator-supplied URL or the queue hostname.
 func bootstrapSingleJobSession(ctx context.Context,next http.RoundTripper,token,label string,id int,reserved bool)(*scaleset.MessageSessionClient,*singleJobTransport,error){
+ return bootstrapSingleJobSessionWithGate(ctx,next,token,label,id,reserved,false,nil)
+}
+func bootstrapSingleJobSessionWithGate(ctx context.Context,next http.RoundTripper,token,label string,id int,reserved,holdPoll bool,beforeSession func()error)(*scaleset.MessageSessionClient,*singleJobTransport,error){
  fail:=errors.New("single-job bootstrap failed; retain resources and do not retry")
  if !reserved || next==nil || token=="" || id<=0 || !jobProbeLabel.MatchString(label){return nil,nil,fail}
  parent:=&jobBootstrapParent{next:next,installation:token}
+ if holdPoll{parent.strictSessionLabel=label;parent.strictSessionSetID=id}
  c,err:=scaleset.NewClientWithPersonalAccessToken(scaleset.NewClientWithPersonalAccessTokenConfig{GitHubConfigURL:sandboxConfigURL,PersonalAccessToken:token},scaleset.WithHTTPClient(bootstrapJobHTTP(parent)),scaleset.WithRetry(scaleset.RetryConfig{}),scaleset.WithLogger(slog.New(slog.DiscardHandler)))
  if err!=nil{return nil,nil,fail}
  sets,err:=c.ListRunnerScaleSets(ctx,1)
@@ -162,8 +181,9 @@ func bootstrapSingleJobSession(ctx context.Context,next http.RoundTripper,token,
  s:=sets[0]
  if s.ID!=id || s.Name!=label || s.RunnerGroupID!=1 || !s.RunnerSetting.DisableUpdate ||
   s.Statistics==nil || *s.Statistics!=(scaleset.RunnerScaleSetStatistic{}){return nil,nil,fail}
+ if ctx.Err()!=nil || (holdPoll && (beforeSession==nil || beforeSession()!=nil)){return nil,nil,fail}
  owner:="ci-fleet-p00-"+strings.TrimPrefix(label,"ci-fleet-p00-job-")
- sessionGate:=&jobBootstrapSession{next:next,base:parent.base,admin:parent.admin,owner:owner,label:label,id:id}
+ sessionGate:=&jobBootstrapSession{next:next,base:parent.base,admin:parent.admin,owner:owner,label:label,id:id,holdPoll:holdPoll}
  session,err:=c.MessageSessionClient(ctx,id,owner,scaleset.WithHTTPClient(bootstrapJobHTTP(sessionGate)),scaleset.WithRetry(scaleset.RetryConfig{}),scaleset.WithLogger(slog.New(slog.DiscardHandler)))
  if err!=nil || session==nil{return nil,nil,fail}
  gate,err:=sessionGate.bind(session.Session())

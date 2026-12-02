@@ -29,6 +29,8 @@ type jobJournalRecord struct {
  SetID int `json:"set_id"`
  APICreation bool `json:"api_creation,omitempty"`
  SetAPIVerified bool `json:"set_api_verified,omitempty"`
+ SessionRequired bool `json:"session_required,omitempty"`
+ SessionAPIVerified bool `json:"session_api_verified,omitempty"`
  DispatchAPIVerified bool `json:"dispatch_api_verified,omitempty"`
  RunID int64 `json:"run_id"`
  Label string `json:"label"`
@@ -50,6 +52,8 @@ type jobJournal struct {
  record jobJournalRecord
  failed bool
  credential *jobJITCredential // memory only; exact issued instance
+ session *scaleset.MessageSessionClient // memory only; no session tokens on disk
+ sessionGate *singleJobTransport
 }
 
 func privateJournalDir(name string)bool{
@@ -215,6 +219,15 @@ func(j *jobJournal)saver(p *singleJobProbe,g *singleJobTransport,sha string)save
 
 func acquireSingleJobJournaled(ctx context.Context,p *singleJobProbe,g *singleJobTransport,h singleJobSession,read jobProvenanceReader,sha string,j *jobJournal)error{
  if j==nil{return errors.New("durable job reservation required")}
+ j.mu.Lock()
+ if j.record.SessionRequired || j.record.SessionAPIVerified {
+  if j.failed || j.record.Phase!="reserved" || !j.record.SessionAPIVerified || !j.record.DispatchAPIVerified ||
+   !j.identity(p,g,sha) || g!=j.sessionGate || j.session==nil || h!=j.session ||
+   !g.matchesSession(j.session.Session()){
+   j.mu.Unlock();return errors.New("journal-bound session required")
+  }
+ }
+ j.mu.Unlock()
  return acquireSingleJobWithHooks(ctx,p,g,h,read,sha,true,
   func(m *scaleset.RunnerScaleSetMessage)error{return j.intent(ctx,p,g,sha,m)},
   func()error{return j.confirmed(ctx,p,g,sha)})
