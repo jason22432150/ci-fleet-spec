@@ -275,3 +275,7 @@ CI #74 三平台 raw logs success，各16 wire，Unix 各6 journal/root guard，
 
 ## CI #81 與 Runtime namespace（2026-12-02）
 CI #81 三平台通過；Unix 11 sealed payload cases 及 host guard，另有 10 inherited FD0 cases、39 orchestration cases。固定上游 v2.338.2 Runner.cs/HostContext.cs/Program.cs/Runner.Sdk/Util/IOUtil.cs 顯示 Runner root 由 entry assembly bin parent 決定，JIT 寫 root config，且 root/ancestors 必須可列舉。現有 private sealed snapshot 不能直接作為 runtime。新增已知 root runtime 名稱 collision guard（case-insensitive、before reservation），不是 JIT key/path 全面驗證。下一步先設計無憑證、獨立 synthetic layout probe，檢驗 UID 502 無法修改、替換、rename protected payload/ancestors，runtime 可必要讀寫，其他帳號無權限；不使用 staff 共同寫入權、不放寬 evidence、不改 sudoers、不啟動正式 Job。若 root 不可寫方案不相容，另行評估 sticky/ACL 或隔離 Provider，不先開放 writable root。實機尚未進行。
+
+
+## Synthetic runtime POSIX mode comparison (CI #82 verified, 2026-12-02)
+新增 runtime-layout-probe.py：僅於隔離測試環境、root、Python 3.9+、明確 --synthetic-only 時使用；自行建立並回收 /tmp 下唯一合成目錄，固定 numeric UID/GID，無 GitHub 網路/憑證/Runner 或既有 stage 存取。Linux 開發容器已執行：exit 0；缺旗標 exit 2。0550 root 可寫預建 config、不可 create/delete，與官方 ephemeral cleanup 不相容；01770 sticky root + 獨立 synthetic group 可 create/delete，已測 immutable payload write/chmod/rename/delete 及祖先 rename 皆拒絕，但可新增未知 root entry。兩者 outsider listing/read/write 拒絕。這不是實機 Darwin ACL 或完整安全驗收；不要自行在 Intel Mac 執行、改 group、使用 staff 寫權限或更新 Supervisor。後續先審查 JIT/runtime 路徑、自動更新、ACL 與實際 cifleet 身分，再另行提供審核過的操作指令。Hosted Go CI 不執行此 root probe。

@@ -51,3 +51,6 @@ CI #80 三平台通過，Unix 各10 inherited FD0 re-exec cases。新增 root-on
 
 
 CI #81 三平台及原始 logs 已核對；Unix 各 11 sealed payload、host guard、10 FD0、39 orchestration 通過。新增 pinned archive 與已知 runtime 頂層命名空間衝突防線，待 CI；不是 JIT allowlist 或 TOCTOU 解決。下一步 credential-free layout probe，先研究 root-owned 不可寫根目錄與預建 runtime，再視必要性審查 sticky/ACL 模型；真實 UID 負面測試與官方 version smoke 必須通過。保留 private evidence 與原安裝，不啟動或派送，NO-GO。
+
+
+CI #82 三平台與原始 logs 通過，Unix 各 17 namespace + 3 pre-reservation collision + 11 sealed cases。固定上游確認 Ephemeral 完成會刪除本機 config，0550 根目錄即使預建 config 仍無法 create/delete。新增 root-only synthetic POSIX probe，在隔離 Linux 開發容器實測 0550/01770 各符合預期；sticky root 允許 config create/delete 但也允許額外 root entries，不能視為完整 launch fence。無真實 UID/ACL、Intel/macOS 驗收、安裝或權限變更。先完成 runtime path/self-update 審查及實機 probe 設計；NO-GO。
