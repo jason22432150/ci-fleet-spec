@@ -47,6 +47,7 @@ type jobJournalRecord struct {
  NativeSupervisorPID int `json:"native_supervisor_pid,omitempty"`
  NativeChildPID int `json:"native_child_pid,omitempty"`
  NativeExitZero *bool `json:"native_exit_zero,omitempty"`
+ NativeReportObserved bool `json:"native_report_observed,omitempty"`
  Assigned bool `json:"assigned"`
  Started bool `json:"started"`
  Completed bool `json:"completed"`

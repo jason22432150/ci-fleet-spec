@@ -123,9 +123,14 @@ func nativeRunnerCommand(dir,config string)(*exec.Cmd,error){
 // authenticated controller must prove acquisition and exact JIT ownership,
 // and persist its own launch intent before authorizing this supervisor.
 // It only reports a direct child's natural exit; no remote cleanup.
-func runPreparedNativeJob(exe,root,config string,binding poc.NativeJobBinding)error{
+func runPreparedNativeJob(exe,root,config string,binding poc.NativeJobBinding,report *os.File)error{
  deny:=errors.New("native job launch or exit unverified; retain resources")
- if !nativeStage(exe,root) || syscall.Getpgrp()!=os.Getpid() || !binding.Valid() || binding.Stage!=filepath.Base(root){return deny}
+ if !nativeStage(exe,root) || syscall.Getpgrp()!=os.Getpid() || !binding.Valid() || binding.Stage!=filepath.Base(root) || report==nil{return deny}
+ info,err:=report.Stat()
+ if err!=nil || info.Mode()&os.ModeNamedPipe==0 || report.Fd()<3{return deny}
+ // Never inherit the reporting descriptor in the official Listener.
+ syscall.CloseOnExec(int(report.Fd()))
+ defer report.Close()
  var prepared nativePreparation
  if readProbeEvidence(root,"native-prepared.json",&prepared)!=nil ||
   prepared.Version!=poc.RunnerVersion || prepared.Arch!="amd64" || !prepared.ArchiveVerified{return deny}
@@ -138,23 +143,30 @@ func runPreparedNativeJob(exe,root,config string,binding poc.NativeJobBinding)er
  cmd,err:=nativeRunnerCommand(dir,config)
  if err!=nil{return deny}
  config=""
- return runBoundNativeChild(root,intent,cmd)
+ return runBoundNativeChildReported(root,intent,cmd,report)
 }
 
 // Only the fixed native command reaches this internal helper outside tests.
 // Persist the direct child PID immediately after Start, then always wait
 // naturally even if evidence persistence fails. Never kill or retry.
 func runBoundNativeChild(root string,intent poc.NativeJobIntent,cmd *exec.Cmd)error{
+ return runBoundNativeChildReported(root,intent,cmd,nil)
+}
+func runBoundNativeChildReported(root string,intent poc.NativeJobIntent,cmd *exec.Cmd,report io.Writer)error{
  deny:=errors.New("native job process evidence unavailable; retain stage")
- if !intent.Valid() || cmd==nil || cmd.Cancel!=nil || cmd.Process!=nil || cmd.ProcessState!=nil{return deny}
+ if !intent.Valid() || cmd==nil || cmd.Cancel!=nil || cmd.Process!=nil || cmd.ProcessState!=nil || len(cmd.ExtraFiles)!=0{return deny}
  if err:=cmd.Start();err!=nil{return deny}
  cmd.Env=nil
  started:=poc.NativeJobStarted{Intent:intent,ChildPID:cmd.Process.Pid}
  startOK:=poc.MatchesNativeJobStart(intent.Binding,intent.SupervisorPID,intent,started) &&
   persist(root,"native-started.json",started)==nil
+ // Report directly to the controller, not by reading runner-owned files.
+ // Local evidence is still required; any report failure never kills the child.
+ reportOK:=report==nil || (startOK && poc.WriteNativeJobStart(report,started)==nil)
  evidence,waitErr:=poc.WaitJobProcess(cmd)
  exit:=poc.NativeJobExited{Start:started,Process:evidence}
  exitErr:=persist(root,"native-result.json",exit)
- if !startOK || exitErr!=nil || !poc.MatchesNativeJobExit(intent.Binding,intent.SupervisorPID,intent,started,exit){return deny}
+ if !startOK || exitErr!=nil || !reportOK || !poc.MatchesNativeJobExit(intent.Binding,intent.SupervisorPID,intent,started,exit){return deny}
+ if report!=nil && poc.WriteNativeJobExit(report,exit)!=nil{return deny}
  return waitErr
 }
