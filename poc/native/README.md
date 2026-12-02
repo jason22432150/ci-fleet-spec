@@ -323,3 +323,7 @@ Run 46928397266 passed all platforms; Darwin work script status matched and root
 
 ## Exit disposition verified / process-group limitation probe
 Run 46929442770 passed all three platforms, nine exit cases per platform and five Darwin bound-child cases. New Unix synthetic reexec test demonstrates direct parent exit and group-query limits with ordinary and separate-session descendants, release EOF and a fixed fixture deadline. Signal 0 is observation only; no production PID scan, kill, restart or cleanup. CI pending. No physical host action or live entry.
+
+
+## Process group verified / native cleanup review quarantine
+Run 46930361432 passed both Unix descendant cases on macOS/Linux and all three platform jobs. The native SDK review gate now withholds offline ReviewCandidate while containment is unproven, preserving active Retain. Generic review and terminal receipt unchanged. No caller boolean, signal, cleanup or production boundary added; policy/vertical tests pending CI. No Intel operation.

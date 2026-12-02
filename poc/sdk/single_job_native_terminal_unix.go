@@ -64,8 +64,10 @@ func(j *jobJournal)recordNativeTerminal(ctx context.Context,e *jobEventTransport
 // the existing REST API currently exposes that ownership field.
 // Re-read terminal and runner observations immediately before any future
 // human-approved cleanup. No remote read or write is performed here.
-// ReviewCandidate means only direct-process/terminal evidence warrants
-// human review, NOT proof of descendant containment or permission to delete.
+// A native ReviewCandidate is deliberately withheld until independent
+// containment evidence exists. Direct exit and even an absent PGID cannot
+// establish that an escaped descendant is gone. Quarantine here is a
+// decision to retain resources, not a journal mutation or a kill request.
 func(j *jobJournal)reviewNativeCleanup(ctx context.Context,e *jobEventTransport,h *ownedNativeSupervisor,sha string,observed poc.CleanupObservation,now time.Time)poc.CleanupDecision{
  if j==nil || e==nil || ctx.Err()!=nil || now.IsZero(){return poc.Quarantine}
  e.mu.Lock();defer e.mu.Unlock()
@@ -77,9 +79,18 @@ func(j *jobJournal)reviewNativeCleanup(ctx context.Context,e *jobEventTransport,
  if terminalAt.After(now) || now.Sub(terminalAt)>30*time.Second{return poc.Quarantine}
  // Do not equate a successful job with a zero supervisor exit or vice
  // versa. A nonzero natural exit is terminal evidence, not job success.
- return poc.ReviewCleanup(poc.CleanupRecord{
+ decision:=poc.ReviewCleanup(poc.CleanupRecord{
   RepoID:n.RepositoryID,RunnerID:int64(n.RunnerID),ScaleSetID:n.SetID,
   RunnerName:e.state.p.runnerName,OwnerID:j.sessionGate.owner,
   LaunchFenced:j.credential==nil && h.claimed,ProcessExited:true,TerminalObserved:true,
  },observed,now)
+ return nativeCleanupWithoutContainment(decision)
+}
+
+// No production containment provider exists yet. Do not introduce a caller-
+// supplied boolean that could turn a direct Wait or group query into proof.
+// Preserve active-resource Retain; all other outcomes fail closed.
+func nativeCleanupWithoutContainment(decision poc.CleanupDecision)poc.CleanupDecision{
+ if decision==poc.Retain{return poc.Retain}
+ return poc.Quarantine
 }

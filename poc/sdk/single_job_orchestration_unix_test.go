@@ -286,10 +286,13 @@ func verifySyntheticNativeTerminal(t *testing.T,j *jobJournal,e *jobEventTranspo
   j.record.Phase!="native_report_observed" || !j.record.NativeReportObserved{t.Fatal("terminal receipt mismatch")}
  if j.recordNativeTerminal(ctx,e,h,reviewedSHA,read)==nil || reads!=1{t.Fatal("terminal receipt replay")}
  for _,tc:=range []struct{name string;edit func(*poc.CleanupObservation);advance time.Duration;want poc.CleanupDecision}{
-  {name:"offline exact identity",want:poc.ReviewCandidate},
+  {name:"offline exact identity without containment",want:poc.Quarantine},
   {name:"online",edit:func(o *poc.CleanupObservation){o.Status="online"},want:poc.Retain},
   {name:"busy",edit:func(o *poc.CleanupObservation){v:=true;o.Busy=&v},want:poc.Retain},
   {name:"unknown busy",edit:func(o *poc.CleanupObservation){o.Busy=nil},want:poc.Quarantine},
+  {name:"foreign repo",edit:func(o *poc.CleanupObservation){o.RepoID++},want:poc.Quarantine},
+  {name:"foreign runner name",edit:func(o *poc.CleanupObservation){o.RunnerName="foreign"},want:poc.Quarantine},
+  {name:"future runner observation",edit:func(o *poc.CleanupObservation){o.ObservedAt=now.Add(time.Second)},want:poc.Quarantine},
   {name:"wrong owner",edit:func(o *poc.CleanupObservation){o.OwnerID="other"},want:poc.Quarantine},
   {name:"wrong runner",edit:func(o *poc.CleanupObservation){o.RunnerID++},want:poc.Quarantine},
   {name:"wrong set",edit:func(o *poc.CleanupObservation){o.ScaleSetID++},want:poc.Quarantine},

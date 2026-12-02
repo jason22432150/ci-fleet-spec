@@ -87,3 +87,6 @@ Run 46928397266 三平台原始 logs 通過，Darwin update root denied/staging 
 
 
 Run 46929442770 三平台 exit disposition raw logs success（各9、Darwin bound-child 5）。新增 Unix reexec 合成 process group 測試：直接 parent 自然退出後，原群組 descendant / 獨立 session descendant 仍可透過受控 pipe 確認存活；僅 signal 0 查詢 fixture 自有群組，不實際送訊號或自動清理。預期群組存在與不存在皆可能伴隨存活 descendant，待 CI；非 containment proof，NO-GO。
+
+
+Run 46930361432 三平台 raw logs 通過，macOS/Linux parent_group 與 parent_session 各兩情境證明直接退出及原 PGID 消失不足以證明 descendant absence。僅 native SDK cleanup review 收緊：原 offline ReviewCandidate 改 Quarantine、有效 active Retain 維持、未知 decision 拒絕，不新增 caller boolean、journal mutation 或遠端刪除。terminal receipt 不變，新增5 policy cases 與 vertical regression，待 CI。獨立 containment 尚未建立，NO-GO。
