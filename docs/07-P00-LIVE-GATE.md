@@ -32,3 +32,5 @@
 6. 實機單 Job 完成後再審查清理，後續完成 routing、variables、平台驗證及 P00 決策。
 
 不需要常駐 root broker、sudoers 放寬或企業級元件。現有內部 synthetic lifecycle 不是 live CLI；不會發行真實 token 或啟動官方 Runner。一般「繼續」不等同上述高風險操作批准。
+
+CI #73 已通過；本輪共用 wire、durable approval publication 及內部 root command/invocation 待 CI，仍未連接 live CLI。正式 operator approval input、全包與 ACL、安全 launch-time pipe 及真實 API 未驗，NO-GO 不變。

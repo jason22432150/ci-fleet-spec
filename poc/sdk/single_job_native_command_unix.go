@@ -5,7 +5,6 @@ package sdk
 import (
  "crypto/sha256"
  "encoding/hex"
- "encoding/json"
  "errors"
  "io"
  "os"
@@ -46,11 +45,11 @@ func planNativeSupervisorCommand(b poc.NativeJobBinding,stage string,u *user.Use
  gid,gidErr:=strconv.ParseUint(u.Gid,10,32)
  if uidErr!=nil || gidErr!=nil || uid==0 || gid==0 || gid==80 || uid>=1<<31 || gid>=1<<31 ||
   strconv.FormatUint(uid,10)!=u.Uid || strconv.FormatUint(gid,10)!=u.Gid || !validSupervisorDigest(digest){return nativeSupervisorCommandPlan{},deny}
- raw,err:=json.Marshal(b)
- if err!=nil || len(raw)>1024{return nativeSupervisorCommandPlan{},deny}
+ args,err:=poc.NativeSupervisorLaunchArgs(b)
+ if err!=nil{return nativeSupervisorCommandPlan{},deny}
  return nativeSupervisorCommandPlan{
   executable:trustedNativeSupervisorPath,
-  args:[]string{trustedNativeSupervisorPath,"-supervise-native",stage,string(raw)},
+  args:append([]string{trustedNativeSupervisorPath},args...),
   directory:"/",
   env:[]string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin"},
   runnerUID:uint32(uid),runnerGID:uint32(gid),supervisorDigest:digest,binding:b,

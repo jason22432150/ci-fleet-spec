@@ -247,3 +247,6 @@ CI #71 三平台原始 logs success，Unix 各32 orchestration、7 readiness sta
 
 ## CI #72 驗收與 protected approval publication
 三平台 raw logs success，Unix 各39 orchestration（含7 lifecycle），無適用 skip。新增 root-only journal-bound approval publication，canonical JSON、exclusive create、sync，七個 fixture 待 CI。尚未接通正式入口，不代表操作員授權或 ACL 驗收，真實 Job 仍 NO-GO。
+
+## CI #73 與 protected command/shared wire（2026-12-02）
+CI #73 三平台 raw logs success，Unix 各7 publication、39 orchestration 無適用 skip。沿用既有 publisher，新增 shared canonical args/approval wire、publication journal intent/receipt、exact root command factory/Start 前 pin 核對、Darwin internal FD0/FD3 protected invocation。16 wire +6 journal +2 guard 待 CI。未接 public live CLI 或 production lifecycle、未實際授權/啟動/安裝。實機 inherited pipe deadline（不支援即拒絕）、完整套件/ACL/TOCTOU、real queue refresh、descendant containment/cleanup 待驗。保留原 Intel 安裝，NO-GO。下一步優先完整套件/ACL 與 operator-controlled entry，不再新增獨立 approval model。

@@ -3,10 +3,8 @@
 package main
 
 import (
- "bytes"
  "crypto/sha256"
  "encoding/hex"
- "encoding/json"
  "errors"
  "io"
  "os"
@@ -17,7 +15,7 @@ import (
  "github.com/jason22432150/ci-fleet-spec/internal/poc"
 )
 
-const approvalLimit=1024
+const approvalLimit=poc.NativeLaunchWireLimit
 
 func approvalFile(info os.FileInfo,uid uint32)bool{
  if info==nil || info.Mode()!=0600 || !isolationOwner(info,uid) ||
@@ -42,12 +40,9 @@ func readNativeLaunchApproval(parent string,b poc.NativeJobBinding)(poc.NativeLa
  before,err:=f.Stat()
  if err!=nil || !approvalFile(before,uid) || !sameIsolatedFile(initial,before){return a,deny}
  raw,err:=io.ReadAll(io.LimitReader(f,approvalLimit+1))
- if err!=nil || int64(len(raw))!=before.Size() || len(raw)>approvalLimit ||
-  json.Unmarshal(raw,&a)!=nil{return poc.NativeLaunchApproval{},deny}
- // Require the exact fixed JSON representation written by the operator
- // tool (canonical Go JSON plus LF); reject duplicates/unknown fields.
- canonical,err:=json.Marshal(a)
- if err!=nil || !bytes.Equal(raw,append(canonical,'\n')){return poc.NativeLaunchApproval{},deny}
+ if err!=nil || int64(len(raw))!=before.Size() || len(raw)>approvalLimit{return poc.NativeLaunchApproval{},deny}
+ a,err=poc.DecodeNativeLaunchApproval(raw)
+ if err!=nil{return poc.NativeLaunchApproval{},deny}
  after,err:=f.Stat();current,pathErr:=os.Lstat(path)
  if err!=nil || pathErr!=nil || !approvalFile(after,uid) || !approvalFile(current,uid) ||
   !sameIsolatedFile(before,after) || !sameIsolatedFile(before,current) || !privateDir(parent){

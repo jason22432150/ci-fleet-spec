@@ -46,7 +46,7 @@ func launchOwnedNativeSupervisor(ctx context.Context,j *jobJournal,p *singleJobP
   if bounded.Err()!=nil || j.failed || j.record.Phase!="launch_intent" ||
    j.record.NativeBinding==nil || !j.record.NativeArchiveVerified || j.nativeStage==nil ||
    j.nativeStage.binding!=*j.record.NativeBinding || j.nativeSupervisor!=nil ||
-   !unusedSupervisorCommand(cmd){return deny}
+   !unusedSupervisorCommand(cmd) || !j.rootNativeCommandReadyLocked(cmd){return deny}
   input,send,err:=os.Pipe()
   if err!=nil{return deny}
   defer input.Close();defer send.Close()

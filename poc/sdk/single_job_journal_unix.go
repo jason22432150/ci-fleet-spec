@@ -8,6 +8,7 @@ import (
  "errors"
  "fmt"
  "os"
+ "os/exec"
  "path/filepath"
  "sync"
  "syscall"
@@ -44,6 +45,8 @@ type jobJournalRecord struct {
  MessageID int `json:"message_id"`
  RunnerID int `json:"runner_id"`
  JITAPIVerified bool `json:"jit_api_verified,omitempty"`
+ NativeLaunchApprovalIntent *poc.NativeLaunchApproval `json:"native_launch_approval_intent,omitempty"`
+ NativeLaunchApprovalPublished bool `json:"native_launch_approval_published,omitempty"`
  HandoffDelivered bool `json:"handoff_delivered,omitempty"`
  NativeBinding *poc.NativeJobBinding `json:"native_binding,omitempty"`
  NativeArchiveVerified bool `json:"native_archive_verified,omitempty"`
@@ -71,6 +74,7 @@ type jobJournal struct {
  sessionGate *singleJobTransport
  admissionPermit *nativeAdmissionPermit // exact pre-admission plan, memory only
  nativeStage *boundNativeStage // memory-only directory identity
+ nativeApprovedCommand *exec.Cmd // exact approved command, memory only
  nativeSupervisor *ownedNativeSupervisor // exact process and report pipe, memory only
  nativeEvents *jobEventTransport // exact event state, memory only
 }
