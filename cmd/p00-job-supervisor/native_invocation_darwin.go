@@ -12,9 +12,9 @@ import (
 )
 
 // Internal invocation boundary, deliberately NOT reachable from run().
-// Validate protected root approval before any credential read; inherited
-// pipe deadlines must be supported or fail closed. Real host behavior
-// has not been verified. FD3 is never inherited by Runner.
+// Validate protected root approval before any credential read. The FD0
+// handoff uses a bounded nonblocking reader, including across exec.
+// FD3 is never inherited by Runner. Live host invocation remains unverified.
 func runApprovedNativeInvocation(exe string,args []string,input,report *os.File)error{
  deny:=errors.New("approved native invocation denied; retain evidence")
  if !isolatedSupervisorHost(exe) || syscall.Getpgrp()!=os.Getpid() ||
@@ -30,8 +30,7 @@ func runApprovedNativeInvocation(exe string,args []string,input,report *os.File)
  if err!=nil || !a.Matches(b,digest,i.uid,i.gid,time.Now()){return deny}
  expiry:=time.Unix(a.ExpiresUnix,0)
  deadline:=time.Now().Add(10*time.Second);if expiry.Before(deadline){deadline=expiry}
- if input.SetReadDeadline(deadline)!=nil{return deny}
- config,err:=readDetachedFrame(input)
+ config,err:=readInheritedDetachedFrame(input,deadline)
  _=input.Close()
  if err!=nil || config==poc.NativeProbeValue || !time.Now().Before(expiry){return deny}
  return runIsolatedPreparedNativeJob(exe,args[1],config,b,report)
