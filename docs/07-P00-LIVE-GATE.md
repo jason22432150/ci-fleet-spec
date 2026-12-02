@@ -84,3 +84,6 @@ Run 46926821320 Ubuntu/Windows success、Darwin update boundary 失敗：原 one
 
 
 Run 46928397266 三平台原始 logs 通過，Darwin update root denied/staging writable/work script matched 皆 true；不是 update containment。依固定官方 v2.338.2 return codes 0-7 新增 direct-child exit disposition，保留自然 Wait/原 wire、不經 run.sh、不 retry/restart，exclusive bound local sidecar 碰撞拒絕；新 reexec / collision 測試待 CI。非 terminal receipt 或 descendant proof，NO-GO。
+
+
+Run 46929442770 三平台 exit disposition raw logs success（各9、Darwin bound-child 5）。新增 Unix reexec 合成 process group 測試：直接 parent 自然退出後，原群組 descendant / 獨立 session descendant 仍可透過受控 pipe 確認存活；僅 signal 0 查詢 fixture 自有群組，不實際送訊號或自動清理。預期群組存在與不存在皆可能伴隨存活 descendant，待 CI；非 containment proof，NO-GO。

@@ -319,3 +319,7 @@ Run 46926821320 failed only the new work-script observation on Darwin; previous 
 
 ## Update boundary verified / direct exit disposition
 Run 46928397266 passed all platforms; Darwin work script status matched and root update creation denied, staging writable. Native Listener already executes directly (no run.sh loop). Added fixed pinned-version exit classifications and exclusive bound native-exit-disposition.json local observation, no wire change or automatic restart/cleanup. Tests pending hosted CI; not a job receipt or process containment proof. No Intel operation requested.
+
+
+## Exit disposition verified / process-group limitation probe
+Run 46929442770 passed all three platforms, nine exit cases per platform and five Darwin bound-child cases. New Unix synthetic reexec test demonstrates direct parent exit and group-query limits with ordinary and separate-session descendants, release EOF and a fixed fixture deadline. Signal 0 is observation only; no production PID scan, kill, restart or cleanup. CI pending. No physical host action or live entry.
