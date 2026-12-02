@@ -244,3 +244,6 @@ CI #68 三平台原始 logs success，各13 approval、Unix 各32 orchestration�
 
 ## CI #71 與 consolidated single-job lifecycle（2026-12-02）
 CI #71 三平台原始 logs success，Unix 各32 orchestration、7 readiness stage、6 slot、guard 無適用 skip。新增 internal single lifecycle：exact permit→JIT→matching short-lived launch approval→trusted command factory→attached event transport→natural Wait→REST terminal receipt；失敗 burn local JIT/quarantine、不 replay/delete。7 新 synthetic orchestration（共39）待 CI。尚無 production command/approval writer/root CLI；callback approval 不是 OS authentication，未來 child-side root approval 仍必須。新增 docs/07-P00-LIVE-GATE.md，真實 Job NO-GO、最小前置條件與順序；不重測已驗收 Intel 安裝。全包/ACL/TOCTOU、actual queue/refresh、descendant containment、remote ownership/cleanup 未驗；Actions Write、real dispatch、install upgrade 需明確批准，未執行真實 mutation。
+
+## CI #72 驗收與 protected approval publication
+三平台 raw logs success，Unix 各39 orchestration（含7 lifecycle），無適用 skip。新增 root-only journal-bound approval publication，canonical JSON、exclusive create、sync，七個 fixture 待 CI。尚未接通正式入口，不代表操作員授權或 ACL 驗收，真實 Job 仍 NO-GO。
