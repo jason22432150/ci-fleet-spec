@@ -4,6 +4,8 @@ package sdk
 
 import (
  "context"
+ "crypto/sha256"
+ "encoding/hex"
  "encoding/json"
  "io"
  "os"
@@ -19,18 +21,35 @@ func writeStageFixture(t *testing.T,dir,name string,v any){
  if err!=nil || os.WriteFile(filepath.Join(dir,name),raw,0600)!=nil{t.Fatal("stage fixture")}
 }
 func TestJournaledNativeStage(t *testing.T){
- for _,name:=range []string{"success","nonzero exit","no approval","wrong digest","wrong owner","wrong mode","symlink prep","hardlink prep","reused stage","stage replaced","wrong PID","wrong binding","changed child","missing exit","unknown field","binding write fails"}{t.Run(name,func(t *testing.T){
+ for _,name:=range []string{"success","nonzero exit","no approval","wrong digest","wrong owner","wrong mode","symlink prep","hardlink prep","reused stage","stage replaced","wrong PID","wrong binding","changed child","missing exit","unknown field","binding write fails","missing listener","listener wrong mode","listener symlink","listener hardlink","bin symlink","wrong listener bytes","listener changed after binding","listener replaced same bytes","bin replaced after binding"}{t.Run(name,func(t *testing.T){
   if os.Geteuid()==0{t.Skip("nonroot stage owner required")}
   ctx:=context.Background();j,p,g,c:=launchFixture(t)
   j.record.SessionRequired=true // exercise new creation-path handoff gate
   root:=journalRoot(t);dir:=filepath.Join(root,"p00-job-stage.Abc12345")
   if err:=os.Mkdir(dir,0700);err!=nil{t.Fatal(err)}
-  digest:=strings.Repeat("a",64)
+  listenerBytes:=[]byte("synthetic listener fixture, never executed")
+  hash:=sha256.Sum256(listenerBytes)
+  digest:=hex.EncodeToString(hash[:])
+  runnerDir:=filepath.Join(dir,"job-runner");binDir:=filepath.Join(runnerDir,"bin")
+  if os.Mkdir(runnerDir,0700)!=nil || os.Mkdir(binDir,0755)!=nil{t.Fatal("listener fixture directory")}
+  listener:=filepath.Join(binDir,"Runner.Listener")
+  if os.WriteFile(listener,listenerBytes,0700)!=nil{t.Fatal("listener fixture")}
   prep:=nativeStagePreparation{Version:poc.RunnerVersion,Arch:"amd64",ArchiveVerified:true,ListenerSHA:digest}
   writeStageFixture(t,dir,"native-prepared.json",prep)
   uid:=os.Geteuid()
   switch name{
   case "wrong digest":digest=strings.Repeat("b",64)
+  case "missing listener":if os.Remove(listener)!=nil{t.Fatal("fixture")}
+  case "listener wrong mode":if os.Chmod(listener,0755)!=nil{t.Fatal("fixture")}
+  case "listener symlink":
+   target:=filepath.Join(root,"listener")
+   if os.Rename(listener,target)!=nil || os.Symlink(target,listener)!=nil{t.Fatal("fixture")}
+  case "listener hardlink":if os.Link(listener,filepath.Join(root,"listener"))!=nil{t.Fatal("fixture")}
+  case "bin symlink":
+   target:=filepath.Join(root,"bin")
+   if os.Rename(binDir,target)!=nil || os.Symlink(target,binDir)!=nil{t.Fatal("fixture")}
+  case "wrong listener bytes":
+   if os.WriteFile(listener,[]byte("different executable"),0700)!=nil{t.Fatal("fixture")}
   case "wrong owner":uid++
   case "wrong mode":if os.Chmod(dir,0755)!=nil{t.Fatal("fixture")}
   case "symlink prep":
@@ -47,7 +66,7 @@ func TestJournaledNativeStage(t *testing.T){
   if handoff()==nil || calls!=0{t.Fatal("handoff before stage binding")}
   err:=bindSingleJobNativeStage(ctx,j,p,g,reviewedSHA,dir,uid,digest,name!="no approval")
   switch name{
-  case "no approval","wrong digest","wrong owner","wrong mode","symlink prep","hardlink prep","reused stage","binding write fails":
+  case "no approval","wrong digest","wrong owner","wrong mode","symlink prep","hardlink prep","reused stage","binding write fails","missing listener","listener wrong mode","listener symlink","listener hardlink","bin symlink","wrong listener bytes":
    if err==nil || handoff()==nil || calls!=0{t.Fatal("invalid stage accepted")};return
   }
   if err!=nil || j.record.NativeBinding==nil || j.record.NativeBinding.Stage!=filepath.Base(dir){t.Fatal("binding failed")}
@@ -56,6 +75,20 @@ func TestJournaledNativeStage(t *testing.T){
    if os.Rename(dir,dir+".old")!=nil || os.Mkdir(dir,0700)!=nil{t.Fatal("fixture")}
    writeStageFixture(t,dir,"native-prepared.json",prep)
    if handoff()==nil || calls!=0{t.Fatal("replaced stage accepted")}
+   return
+  }
+  switch name{
+  case "listener changed after binding":
+   if os.WriteFile(listener,[]byte("changed executable"),0700)!=nil{t.Fatal("fixture")}
+  case "listener replaced same bytes":
+   if os.Rename(listener,listener+".old")!=nil || os.WriteFile(listener,listenerBytes,0700)!=nil{t.Fatal("fixture")}
+  case "bin replaced after binding":
+   if os.Rename(binDir,binDir+".old")!=nil || os.Mkdir(binDir,0755)!=nil ||
+    os.Link(filepath.Join(binDir+".old","Runner.Listener"),listener)!=nil ||
+    os.Remove(filepath.Join(binDir+".old","Runner.Listener"))!=nil{t.Fatal("fixture")}
+  }
+  if name=="listener changed after binding" || name=="listener replaced same bytes" || name=="bin replaced after binding"{
+   if handoff()==nil || calls!=0 || c.value==""{t.Fatal("changed stage allowed handoff")}
    return
   }
   if handoff()!=nil || calls!=1{t.Fatal("bound handoff failed")}

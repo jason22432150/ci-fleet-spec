@@ -23,6 +23,7 @@ type boundNativeStage struct {
  path string
  uid int
  identity os.FileInfo
+ listener *nativeListenerIdentity
  binding poc.NativeJobBinding
 }
 type nativeStagePreparation struct{
@@ -87,7 +88,7 @@ func(s *boundNativeStage)read(name string,out any)error{
  return nil
 }
 func(s *boundNativeStage)fresh()bool{
- if !s.same(){return false}
+ if !s.same() || !s.verifyListener(){return false}
  var prep nativeStagePreparation
  if s.read("native-prepared.json",&prep)!=nil || prep.Version!=poc.RunnerVersion ||
   prep.Arch!="amd64" || !prep.ArchiveVerified || prep.ListenerSHA!=s.binding.ListenerSHA{return false}
@@ -120,6 +121,9 @@ func bindSingleJobNativeStage(ctx context.Context,j *jobJournal,p *singleJobProb
  info,err:=stageInfo(path,uid)
  if err!=nil{return deny}
  stage:=&boundNativeStage{path:path,uid:uid,identity:info,binding:b}
+ listener,err:=stage.inspectListener()
+ if err!=nil{return deny}
+ stage.listener=listener
  if !stage.fresh() || ctx.Err()!=nil{return deny}
  n.NativeBinding=&b
  if j.write(n)!=nil{return deny}
