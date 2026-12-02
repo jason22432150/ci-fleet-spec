@@ -18,6 +18,8 @@ import (
 // through a durable one-shot native handoff. Go cannot guarantee erasure.
 type jobJITCredential struct{
  journal *jobJournal
+ probe *singleJobProbe
+ gate *singleJobTransport
  runnerID int
  value string
 }
@@ -68,5 +70,7 @@ func issueSingleJobJITJournaled(ctx context.Context,j *jobJournal,p *singleJobPr
  n=j.record;n.Phase="jit_verified";n.JITAPIVerified=true
  if j.write(n)!=nil{return nil,deny}
  success=true
- return &jobJITCredential{journal:j,runnerID:gate.id,value:value},nil
+ credential:=&jobJITCredential{journal:j,probe:p,gate:g,runnerID:gate.id,value:value}
+ j.credential=credential
+ return credential,nil
 }

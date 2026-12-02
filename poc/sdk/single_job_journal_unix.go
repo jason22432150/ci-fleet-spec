@@ -38,6 +38,7 @@ type jobJournalRecord struct {
  MessageID int `json:"message_id"`
  RunnerID int `json:"runner_id"`
  JITAPIVerified bool `json:"jit_api_verified,omitempty"`
+ HandoffDelivered bool `json:"handoff_delivered,omitempty"`
  Assigned bool `json:"assigned"`
  Started bool `json:"started"`
  Completed bool `json:"completed"`
@@ -48,6 +49,7 @@ type jobJournal struct {
  dir string
  record jobJournalRecord
  failed bool
+ credential *jobJITCredential // memory only; exact issued instance
 }
 
 func privateJournalDir(name string)bool{
