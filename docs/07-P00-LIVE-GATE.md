@@ -34,3 +34,5 @@
 不需要常駐 root broker、sudoers 放寬或企業級元件。現有內部 synthetic lifecycle 不是 live CLI；不會發行真實 token 或啟動官方 Runner。一般「繼續」不等同上述高風險操作批准。
 
 CI #73 已通過；本輪共用 wire、durable approval publication 及內部 root command/invocation 待 CI，仍未連接 live CLI。正式 operator approval input、全包與 ACL、安全 launch-time pipe 及真實 API 未驗，NO-GO 不變。
+
+CI #74 已通過；完整 regular-file/directory manifest 與 protected path ACL observation 已實作，待 CI 與 Intel 實際 -full-package 驗收。遇未知 archive entry 或額外檔案保留現場、停止，不修改以強迫通過。此不證明 launch-time TOCTOU 或全 host effective ACL，NO-GO 不變。

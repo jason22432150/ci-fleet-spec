@@ -47,9 +47,12 @@ func prepareNativeAdmission(ctx context.Context,j *jobJournal,a poc.NativeAdmiss
  // parent for this first root-invoked P00 path.
  if filepath.Dir(j.dir)!=poc.NativeSupervisorEvidenceRoot{return nil,deny}
  if _,err:=os.Lstat(filepath.Join(poc.NativeSupervisorEvidenceRoot,a.Stage));!os.IsNotExist(err){return nil,deny}
- digest,err:=poc.DerivePinnedMacX64ListenerDigest(archive)
- if err!=nil || digest!=a.ListenerSHA || ctx.Err()!=nil{return nil,deny}
- return prepareNativeAdmissionWithDigest(ctx,j,a,filepath.Join(nativeRunnerHome,a.Stage),digest)
+ if verifyProtectedNativeACL(ctx)!=nil{return nil,deny}
+ manifest,err:=poc.DerivePinnedMacX64RunnerManifest(archive)
+ if err!=nil || manifest.ListenerDigest()!=a.ListenerSHA || ctx.Err()!=nil{return nil,deny}
+ stage:=filepath.Join(nativeRunnerHome,a.Stage)
+ if poc.VerifyNativeRunnerTree(ctx,manifest,filepath.Join(stage,"job-runner"),int(a.RunnerUID))!=nil{return nil,deny}
+ return prepareNativeAdmissionWithDigest(ctx,j,a,stage,manifest.ListenerDigest())
 }
 
 // Private fixture seam. Actual callers must use the host adapter above.

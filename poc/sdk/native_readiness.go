@@ -13,5 +13,8 @@ type NativeReadiness struct {
  SupervisorSHA string `json:"supervisor_sha256"`
  RunnerUID int `json:"runner_uid"`
  RunnerGID int `json:"runner_gid"`
+ ProtectedACLVerified bool `json:"protected_acl_verified,omitempty"`
+ PackageManifestEntries int `json:"package_manifest_entries,omitempty"`
+ PackageTreeVerified bool `json:"package_tree_verified,omitempty"`
  LiveLaunchEnabled bool `json:"live_launch_enabled"`
 }
