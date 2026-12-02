@@ -38,7 +38,7 @@ func TestNativeSupervisorCommandPlan(t *testing.T){
   }
   plan,err:=planNativeSupervisorCommand(binding,stage,u,digest)
   if name!="valid"{if err==nil{t.Fatal("invalid plan accepted")};return}
-  if err!=nil || plan.executable!=trustedNativeSupervisorPath || plan.directory!=stage ||
+  if err!=nil || plan.executable!=trustedNativeSupervisorPath || plan.directory!="/" ||
    plan.runnerUID!=502 || plan.runnerGID!=20 || plan.supervisorDigest!=digest ||
    len(plan.args)!=4 || plan.args[0]!=trustedNativeSupervisorPath || plan.args[1]!="-supervise-native" ||
    plan.args[2]!=stage || !reflect.DeepEqual(plan.env,[]string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin"}){t.Fatal("wrong plan")}

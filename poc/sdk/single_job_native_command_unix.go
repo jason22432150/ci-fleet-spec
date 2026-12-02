@@ -18,8 +18,8 @@ import (
  "github.com/jason22432150/ci-fleet-spec/internal/poc"
 )
 
-const trustedNativeSupervisorPath="/Library/Application Support/CI-Fleet/p00/p00-job-supervisor"
-const nativeRunnerHome="/Users/cifleet"
+const trustedNativeSupervisorPath=poc.NativeSupervisorInstallPath
+const nativeRunnerHome=poc.NativeRunnerHome
 const nativeSupervisorMax int64=64<<20
 
 // Offline command contract only. No exec.Cmd, sudo, privilege transition,
@@ -44,14 +44,14 @@ func planNativeSupervisorCommand(b poc.NativeJobBinding,stage string,u *user.Use
   u==nil || u.Username!="cifleet" || u.HomeDir!=nativeRunnerHome{return nativeSupervisorCommandPlan{},deny}
  uid,uidErr:=strconv.ParseUint(u.Uid,10,32)
  gid,gidErr:=strconv.ParseUint(u.Gid,10,32)
- if uidErr!=nil || gidErr!=nil || uid==0 || gid==0 || uid>=1<<31 || gid>=1<<31 ||
+ if uidErr!=nil || gidErr!=nil || uid==0 || gid==0 || gid==80 || uid>=1<<31 || gid>=1<<31 ||
   strconv.FormatUint(uid,10)!=u.Uid || strconv.FormatUint(gid,10)!=u.Gid || !validSupervisorDigest(digest){return nativeSupervisorCommandPlan{},deny}
  raw,err:=json.Marshal(b)
  if err!=nil || len(raw)>1024{return nativeSupervisorCommandPlan{},deny}
  return nativeSupervisorCommandPlan{
   executable:trustedNativeSupervisorPath,
   args:[]string{trustedNativeSupervisorPath,"-supervise-native",stage,string(raw)},
-  directory:stage,
+  directory:"/",
   env:[]string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin"},
   runnerUID:uint32(uid),runnerGID:uint32(gid),supervisorDigest:digest,binding:b,
  },nil
