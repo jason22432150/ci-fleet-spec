@@ -331,3 +331,7 @@ Run 46930361432 passed both Unix descendant cases on macOS/Linux and all three p
 
 ## Native cleanup verified / test-only UID snapshot
 Run 46931342589 passed all platforms, five native cleanup cases and two vertical terminal cases per Unix platform. Added bounded numeric ps observation and twelve parser cases, including Darwin kernel PID 0; group/session fixtures check their own known descendant PID against real/effective UID snapshot. No argv, environment, raw output, arbitrary PID signaling or live use. Positive observation is diagnostic only; absence is not containment and cannot lift quarantine. Hosted CI pending; no operator-host operation.
+
+
+## UID snapshot verified / internal diagnostic summary
+Run 46932382870 passed all platforms; Unix parser and descendant checks passed. Extracted internal diagnostic-only UID observation with bounded numeric parsing and aggregate counts, no process identifiers returned by the summary. Zero matches is not containment. No CLI, production scan, signal or cleanup integration. New CI pending.

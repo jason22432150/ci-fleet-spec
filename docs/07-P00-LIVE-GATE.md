@@ -93,3 +93,6 @@ Run 46930361432 三平台 raw logs 通過，macOS/Linux parent_group 與 parent_
 
 
 Run 46931342589 三平台 raw logs 通過，Unix 各5 native cleanup cases/vertical success/failed job。新增 test-only bounded numeric UID snapshot（PID/effective UID/real UID、5秒/1MiB、嚴格 parser），12 parser cases（容許 kernel PID 0，不作 user process match）；既有兩種 descendant fixture 驗證 UID snapshot 能辨識已知存活子程序，即使原 PGID 消失。無實際 cifleet scan、raw output、kill、清理或 production integration，待 CI。snapshot absence 非 containment；quarantine 不變，NO-GO。
+
+
+Run 46932382870 三平台 raw logs 通過，Unix 各12 parser/2 descendant tests。抽出內部 Unix UID diagnostic module，1MiB/16384 rows、PID range、private bounded buffer；nonroot UID real/effective/union count + snapshot_only；零筆仍非 containment。未接正式 CLI/cleanup/實機 UID502，待 CI，NO-GO。

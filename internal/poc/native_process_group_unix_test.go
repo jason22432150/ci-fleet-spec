@@ -119,8 +119,8 @@ func TestNativeDirectExitDoesNotProveContainment(t *testing.T) {
 			}
 			// Only the fixture's own PID and UID are compared. The snapshot
 			// must locate the known-live child even after a new session.
-			rows,err:=observeSyntheticUIDSnapshot()
-			if err!=nil || !syntheticUIDMatches(rows,descendantPID,uint64(os.Getuid())){
+			rows,err:=observeNativeUIDSnapshot()
+			if err!=nil || !nativeUIDMatches(rows,descendantPID,uint64(os.Getuid())){
 				t.Fatal("live fixture descendant absent from UID observation")
 			}
 			// The release acknowledgement after the parent was reaped and
