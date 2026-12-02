@@ -178,3 +178,6 @@ CI #47 三平台 success，macOS/Ubuntu 實際 logs 各 17 dispatch、14 creatio
 
 ## CI #48 與最小權限 dispatch token 合約（2026-12-02）
 CI #48 三平台 actual logs 各17 preflight cases 通過；Unix 各17 dispatch、14 creation，三平台 SDK/terminal/idle/recovery/modules 通過。新增 internal job-dispatch token 發行合約，明確批准、僅固定 sandbox Actions write + 必要 Metadata read，拒絕 installed read-only、額外權限、錯誤期限/scope、無 consumer、secret 錯誤外洩；POST 不保留 replay body。16 個合成 HTTP case 及 approval guard 待 CI。現有 App Actions read 未變更，未真實發行 token、未擴權、未接 live CLI/dispatch。後續 token 生命週期/ownership、JIT launch/cleanup 與 live wire 待驗，不重測 Intel preparation。
+
+## CI #49 與 job JIT ownership（2026-12-02）
+CI #49 三平台 actual logs 各16 dispatch-token cases + approval guard、17 preflight 通過，Unix 各17 dispatch/14 creation，SDK/terminal/idle/recovery/modules 通過。新增 internal Unix journal-bound JIT adapter：API-confirmed set/dispatch + transport-confirmed acquire、持久 jit_intent、scope/run 再查、strict one acquired/no runner set、name absent、一次 SDK JIT POST、持久 nonsecret runner ID、GET 身分及 scope/run、jit_verified。憑證僅記憶體，bounded printable、digest 僅記憶體；API-backed ACK 在 durable launch gate 前拒絕。15 個合成 SDK case 待 CI。未真實 JIT/launch/dispatch/token/cleanup/擴權；真實統計 timing/wire、credential consumer、native launch、cleanup 未驗證，不重測 Intel preparation。

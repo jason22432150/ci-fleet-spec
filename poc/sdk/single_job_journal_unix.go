@@ -37,6 +37,7 @@ type jobJournalRecord struct {
  RequestID int64 `json:"request_id"`
  MessageID int `json:"message_id"`
  RunnerID int `json:"runner_id"`
+ JITAPIVerified bool `json:"jit_api_verified,omitempty"`
  Assigned bool `json:"assigned"`
  Started bool `json:"started"`
  Completed bool `json:"completed"`
@@ -186,6 +187,9 @@ func(j *jobJournal)checkpoint(ctx context.Context,p *singleJobProbe,g *singleJob
   (cp.Started && !cp.Assigned) || (cp.Completed && !cp.Started){
   return errors.New("job checkpoint denied")
  }
+ // API-backed jobs must not acknowledge before the future durable native
+ // launch and handoff gate is integrated. Legacy fixtures remain isolated.
+ if j.record.APICreation{return errors.New("API job launch gate not integrated")}
  switch j.record.Phase{
  case "acquired":
   if cp.MessageID!=j.record.MessageID || cp.Assigned || cp.Started || cp.Completed{return errors.New("initial checkpoint denied")}

@@ -32,6 +32,7 @@ type jobBootstrapParent struct{
  registrationSent,adminSent,listSent,listOK bool
  emptyList bool
  creation *jobCreationGate
+ jit *jobJITGate
 }
 func safeJobRequest(r *http.Request)bool{
  return r!=nil && r.URL!=nil && r.URL.Scheme=="https" && r.URL.User==nil &&
@@ -90,10 +91,15 @@ func(g *jobBootstrapParent)RoundTrip(r *http.Request)(*http.Response,error){
   want:=1
   if g.emptyList{want=0}
   if !boundedJobResponse(resp,1<<20,&list) || list.Count==nil || *list.Count!=want || len(list.Value)!=want || list.Value==nil{if resp.Body!=nil{_ = resp.Body.Close()};return nil,denied}
+  if g.jit!=nil && (want!=1 || !g.jit.acceptSet(list.Value[0])){_ = resp.Body.Close();return nil,denied}
   g.listOK=true
   return resp,nil
  default:
   if g.emptyList && g.listOK && g.creation!=nil{return g.creation.roundTrip(r)}
+  if !g.emptyList && g.listOK && g.jit!=nil{
+   g.jit.base=g.base;g.jit.admin=g.admin
+   return g.jit.roundTrip(r)
+  }
   return nil,denied
  }
 }
