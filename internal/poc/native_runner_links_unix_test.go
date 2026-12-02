@@ -7,6 +7,7 @@ import (
  "os"
  "path/filepath"
  "testing"
+ "strings"
 )
 
 func TestNativeRunnerLinkTree(t *testing.T){
@@ -28,6 +29,9 @@ func TestNativeRunnerLinkTree(t *testing.T){
   if os.Symlink("../other",filepath.Join(root,"bin","diralias"))!=nil{t.Fatal("fixture")}
   if name=="changed target content"{if os.WriteFile(filepath.Join(root,"lib","data"),[]byte("xxxx"),0700)!=nil{t.Fatal("fixture")}}
   if name=="extra link"{if os.Symlink("alias",filepath.Join(root,"bin","extra"))!=nil{t.Fatal("fixture")}}
-  if (VerifyNativeRunnerTree(context.Background(),m,root,os.Geteuid())==nil)!=(name=="valid"){t.Fatal("tree link decision")}
+  err=VerifyNativeRunnerTree(context.Background(),m,root,os.Geteuid())
+  if (err==nil)!=(name=="valid"){t.Fatal("tree link decision")}
+  reasons:=map[string]string{"changed target text":"symbolic link text mismatch","external link":"symbolic link text mismatch","missing link":"missing manifest entry","regular replacement":"expected symbolic link","changed target content":"file content mismatch","extra link":"unexpected extra entry"}
+  if name!="valid" && (!strings.Contains(err.Error(),reasons[name]) || strings.Contains(err.Error(),root) || strings.Contains(err.Error(),"/etc/passwd")){t.Fatal("unexpected link diagnostic",err)}
  })}
 }

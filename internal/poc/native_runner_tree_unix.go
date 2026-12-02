@@ -6,7 +6,8 @@ import (
  "context"
  "crypto/sha256"
  "encoding/hex"
- "errors"
+ "fmt"
+ "sort"
  "io"
  "io/fs"
  "os"
@@ -14,18 +15,34 @@ import (
  "syscall"
 )
 
-func runnerTreeMetadata(info os.FileInfo,uid int,e runnerTreeEntry)bool{
- if info==nil{return false}
+// Fixed metadata reasons; no paths, file contents or system errors.
+func runnerTreeMetadataReason(info os.FileInfo,uid int,e runnerTreeEntry)string{
+ if info==nil{return "metadata unavailable"}
  st,ok:=info.Sys().(*syscall.Stat_t)
- if !ok || int(st.Uid)!=uid{return false}
- // POSIX symlink mode is not the target's access mode. Never use it
- // to infer target permissions; verify the target independently.
- if e.link!=""{return info.Mode()&os.ModeType==os.ModeSymlink && st.Nlink==1}
- if info.Mode()&0022!=0 || info.Mode().Perm()&0400==0{return false}
- if e.dir{return info.IsDir() && info.Mode()&os.ModeType==os.ModeDir && info.Mode()&0100!=0 &&
-  info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky)==0}
- return info.Mode().IsRegular() && info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky)==0 &&
-  st.Nlink==1 && info.Size()==e.size && (info.Mode()&0100!=0)==e.executable
+ if !ok{return "owner metadata unavailable"}
+ if int(st.Uid)!=uid{return "owner mismatch"}
+ if e.link!=""{
+  if info.Mode()&os.ModeType!=os.ModeSymlink{return "expected symbolic link"}
+  if st.Nlink!=1{return "symbolic link count mismatch"}
+  return ""
+ }
+ if e.dir{
+  if !info.IsDir() || info.Mode()&os.ModeType!=os.ModeDir{return "expected directory"}
+ }else if !info.Mode().IsRegular(){return "expected regular file"}
+ if info.Mode()&0022!=0{return "group or world writable"}
+ if info.Mode().Perm()&0400==0{return "owner read permission missing"}
+ if info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky)!=0{return "special permission bits"}
+ if e.dir{
+  if info.Mode()&0100==0{return "directory search permission missing"}
+  return ""
+ }
+ if st.Nlink!=1{return "regular file link count mismatch"}
+ if info.Size()!=e.size{return "file size mismatch"}
+ if (info.Mode()&0100!=0)!=e.executable{return "owner execute permission mismatch"}
+ return ""
+}
+func runnerTreeMetadata(info os.FileInfo,uid int,e runnerTreeEntry)bool{
+ return runnerTreeMetadataReason(info,uid,e)==""
 }
 func sameTreeFile(a,b os.FileInfo)bool{
  return a!=nil && b!=nil && os.SameFile(a,b) && a.Mode()==b.Mode() &&
@@ -36,59 +53,79 @@ func sameTreeFile(a,b os.FileInfo)bool{
 // their origin is reviewed. This is an observation, not an immutable tree
 // or descriptor-relative launch fence. Never execute staged files as root.
 func VerifyNativeRunnerTree(ctx context.Context,m *RunnerTreeManifest,root string,uid int)error{
- deny:=errors.New("runner package tree mismatch or unsupported metadata; retain stage")
+ fail:=func(reason string)error{return fmt.Errorf("runner package tree not verified: %s; retain stage",reason)}
+ // One-based index in sorted manifest, not archive entry number.
+ names:=[]string{}
+ if m!=nil{for name:=range m.entries{names=append(names,name)}}
+ sort.Strings(names)
+ entryFail:=func(name,reason string)error{
+  return fmt.Errorf("runner package tree not verified: %s (manifest_index=%d); retain stage",reason,sort.SearchStrings(names,name)+1)
+ }
  if m==nil || m.EntryCount()==0 || uid<=0 || ctx.Err()!=nil ||
-  !filepath.IsAbs(root) || filepath.Clean(root)!=root{return deny}
+  !filepath.IsAbs(root) || filepath.Clean(root)!=root{return fail("invalid input or cancelled")}
  canonical,err:=filepath.EvalSymlinks(root)
- if err!=nil || canonical!=root{return deny}
+ if err!=nil || canonical!=root{return fail("root path not canonical")}
  rootInfo,err:=os.Lstat(root)
- if err!=nil || !runnerTreeMetadata(rootInfo,uid,runnerTreeEntry{dir:true}) || rootInfo.Mode()!=os.ModeDir|0700{return deny}
+ if err!=nil{return fail("root metadata unavailable")}
+ if reason:=runnerTreeMetadataReason(rootInfo,uid,runnerTreeEntry{dir:true});reason!=""{return fail("root "+reason)}
+ if rootInfo.Mode()!=os.ModeDir|0700{return fail("root mode is not 0700")}
  seen:=make(map[string]os.FileInfo)
  err=filepath.WalkDir(root,func(p string,d fs.DirEntry,walkErr error)error{
-  if walkErr!=nil || ctx.Err()!=nil{return deny}
+  if walkErr!=nil{return fail("directory walk failed")};if ctx.Err()!=nil{return fail("cancelled")}
   if p==root{return nil}
-  rel,err:=filepath.Rel(root,p);if err!=nil{return deny}
+  rel,err:=filepath.Rel(root,p);if err!=nil{return fail("relative path failed")}
   name:=filepath.ToSlash(rel)
-  e,ok:=m.entries[name];if !ok{return deny}
+  e,ok:=m.entries[name];if !ok{
+   // Prior preparation invokes Listener --version. Classify this
+   // potential extra without reading its contents or accepting it.
+   if name=="_diag"{return fail("unexpected top-level _diag entry")}
+   return fail("unexpected extra entry")
+  }
   info,err:=os.Lstat(p)
-  if err!=nil || !runnerTreeMetadata(info,uid,e){return deny}
+  if err!=nil{return entryFail(name,"entry metadata unavailable")}
+  if reason:=runnerTreeMetadataReason(info,uid,e);reason!=""{return entryFail(name,reason)}
   if e.link!=""{
    // WalkDir and Lstat do not follow the final link. Verify its exact
    // text; target content is checked at its own manifest path.
-   target,err:=os.Readlink(p);if err!=nil || target!=e.link{return deny}
+   target,err:=os.Readlink(p);if err!=nil || target!=e.link{return entryFail(name,"symbolic link text mismatch")}
   }else{
    canon,err:=filepath.EvalSymlinks(p)
-   if err!=nil || canon!=p{return deny}
+   if err!=nil || canon!=p{return entryFail(name,"entry path not canonical")}
   }
   if !e.dir && e.link==""{
    fd,err:=syscall.Open(p,syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC,0)
-   if err!=nil{return deny}
+   if err!=nil{return entryFail(name,"regular file open failed")}
    f:=os.NewFile(uintptr(fd),p);defer f.Close()
    before,err:=f.Stat()
-   if err!=nil || !runnerTreeMetadata(before,uid,e) || !sameTreeFile(info,before){return deny}
+   if err!=nil || !runnerTreeMetadata(before,uid,e) || !sameTreeFile(info,before){return entryFail(name,"file identity changed before read")}
    hash:=sha256.New()
    n,err:=io.Copy(hash,io.LimitReader(f,e.size+1))
-   if err!=nil || n!=e.size || hex.EncodeToString(hash.Sum(nil))!=e.digest{return deny}
+   if err!=nil || n!=e.size || hex.EncodeToString(hash.Sum(nil))!=e.digest{return entryFail(name,"file content mismatch")}
    after,err:=f.Stat()
-   if err!=nil || !runnerTreeMetadata(after,uid,e) || !sameTreeFile(before,after){return deny}
+   if err!=nil || !runnerTreeMetadata(after,uid,e) || !sameTreeFile(before,after){return entryFail(name,"file identity changed during read")}
   }
   current,err:=os.Lstat(p)
-  if err!=nil || !runnerTreeMetadata(current,uid,e) || !sameTreeFile(info,current){return deny}
+  if err!=nil || !runnerTreeMetadata(current,uid,e) || !sameTreeFile(info,current){return entryFail(name,"entry identity changed")}
   seen[name]=info
   return nil
  })
- if err!=nil || len(seen)!=len(m.entries){return deny}
- for name,info:=range seen{
-  if ctx.Err()!=nil{return deny}
+ if err!=nil{return err}
+ if len(seen)!=len(m.entries){
+  for _,name:=range names{if _,ok:=seen[name];!ok{return entryFail(name,"missing manifest entry")}}
+  return fail("entry count mismatch")
+ }
+ for _,name:=range names{
+  info:=seen[name]
+  if ctx.Err()!=nil{return fail("cancelled")}
   current,err:=os.Lstat(filepath.Join(root,filepath.FromSlash(name)))
   e:=m.entries[name]
-  if err!=nil || !runnerTreeMetadata(current,uid,e) || !sameTreeFile(info,current){return deny}
+  if err!=nil || !runnerTreeMetadata(current,uid,e) || !sameTreeFile(info,current){return entryFail(name,"entry identity changed")}
   if e.link!=""{
    target,err:=os.Readlink(filepath.Join(root,filepath.FromSlash(name)))
-   if err!=nil || target!=e.link{return deny}
+   if err!=nil || target!=e.link{return entryFail(name,"symbolic link changed on final check")}
   }
  }
  after,err:=os.Lstat(root)
- if err!=nil || !sameTreeFile(rootInfo,after) || ctx.Err()!=nil{return deny}
+ if err!=nil || !sameTreeFile(rootInfo,after) || ctx.Err()!=nil{return fail("root changed or cancelled")}
  return nil
 }

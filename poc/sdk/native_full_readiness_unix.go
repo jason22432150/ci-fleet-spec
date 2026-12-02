@@ -77,8 +77,8 @@ func InspectNativeFullReadiness(ctx context.Context,stage,supervisorSHA,archive 
  if err!=nil{return v,fmt.Errorf("full package manifest not verified: %w",err)}
  if m.ListenerDigest()!=v.ListenerSHA{return v,errors.New("full package manifest Listener mismatch")}
  v.PackageManifestEntries=m.EntryCount()
- if poc.VerifyNativeRunnerTree(ctx,m,filepath.Join(nativeRunnerHome,stage,"job-runner"),v.RunnerUID)!=nil ||
-  !readinessSlotAvailable(poc.NativeSupervisorEvidenceRoot,stage){return v,errors.New("full runner tree not verified; retain stage")}
+ if err:=poc.VerifyNativeRunnerTree(ctx,m,filepath.Join(nativeRunnerHome,stage,"job-runner"),v.RunnerUID);err!=nil{return v,err}
+ if !readinessSlotAvailable(poc.NativeSupervisorEvidenceRoot,stage){return v,errors.New("protected evidence slot changed; retain stage")}
  v.PackageTreeVerified=true
  return v,nil
 }

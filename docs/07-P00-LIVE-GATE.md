@@ -40,3 +40,5 @@ CI #74 已通過；完整 regular-file/directory manifest 與 protected path ACL
 CI #75 三平台通過；Intel 實機 protected_acl_verified=true，完整 manifest 拒絕（尚未比對 tree，原因未知），原 archive/Listener pin 仍 true。新增安全診斷待 CI。不得把 ACL 通過解讀為整包通過，不重裝或刪除檔案，NO-GO 不變。
 
 CI #76 三平台通過；實機診斷確認 entry 5896 是 tar symbolic link。已加入 pinned relative symbolic link 檢查，待 CI 與實際全包驗收；不表示正式 launch-time containment，NO-GO 不變。
+
+CI #77 三平台通過；Intel 實機 full manifest 11547 entries 通過，原五項與 protected ACL true，tree 尚未驗收（generic failure，亦可能為最後 evidence-slot check）。新增 fixed reason/sorted manifest index diagnostics，未放寬驗證；_diag 可能由 prepare --version 產生但未確認，僅分類不讀內容。保留現有 stage，不擅自刪除或變更權限，NO-GO。
