@@ -283,3 +283,7 @@ CI #81 三平台通過；Unix 11 sealed payload cases 及 host guard，另有 10
 
 ## Offline JIT runtime layout candidate (CI #83 verified)
 ValidateNativeJITLayout is standalone and intentionally not wired into JIT or native launch. It checks a conservative proposed three-file base64 JSON schema, _work, Ephemeral and DisableUpdate, rejecting duplicate/case-folded keys and other root paths with fixed errors. The actual service schema has not been observed by this code; do not use it to reject or rewrite a real JIT yet. Upstream Runner.cs refresh handlers invoke SelfUpdater/SelfUpdaterV2, so DisableUpdate is not proof of containment. The synthetic Python layout probe was not run by CI #83 and prior local evidence needs independent reproduction. No operator command, Runner launch or permission change is requested in this step.
+
+
+## CI #84 verified / reproducible synthetic runtime probe
+三平台 raw logs 各19 JIT layout cases 通過。已獨立重現原 Python probe（exact Git blob 37db0e2efdb666cbeab95e9e9531b8da079f9549，Linux container、exit 0，缺旗標 exit 2）。擴充 root-owned run.sh write/delete/replace、externals rename、未知 symlink、alias write、版本更新目錄建立、最終 payload type/owner/mode/nlink/content 複核；新 blob 7a33bd6ca21b49a7fff37959f3a0f7525ea4630e 本地兩種 mode 通過。0550 alias 不存在而未嘗試寫入；01770 可新增 symlink/update directory 但已測 protected payload 不可寫/替換。既有 Ubuntu Hosted CI main push 加入 synthetic-only probe，不增加 workflow。不可將這個 Linux 測試當作 Darwin ACL 或更新安全證據；目前不要求使用者在 Intel 執行。

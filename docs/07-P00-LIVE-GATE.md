@@ -57,3 +57,6 @@ CI #82 三平台與原始 logs 通過，Unix 各 17 namespace + 3 pre-reservatio
 
 
 CI #83 三平台及 logs 通過；Python POSIX probe 未由 CI 執行，先前 Linux probe 執行證據尚待獨立重現，不計正式驗收。新增獨立離線 JIT layout candidate（19 synthetic cases 本地 Linux Go race test pass，完整 CI 待確認），保守三檔假設、固定 _work、Ephemeral/DisableUpdate=true、拒絕路徑與重複 key。真實服務 schema 未確認，非完整 credential/settings 檢查；官方 refresh 分支仍呼叫 updater，不得以 DisableUpdate 單獨宣稱安全。未接入 live/idle 路徑。NO-GO。
+
+
+CI #84 三平台 raw logs 各19 JIT layout cases 通過。已於獨立 Linux 容器重現原 Python probe（exact blob、exit 0、無旗標 exit 2），並擴充 top-level payload write/delete/replace、externals rename、非預期 symlink/versioned update directory 與完整性複核，兩種 mode 本地測試符合預期。01770 仍容許未知 symlink 及 update directory，不是 launch fence。既有 Hosted Ubuntu CI 僅 main push 加入 synthetic probe，待 CI；無實機變更，macOS effective ACL、正式 JIT schema、update/containment 仍未驗，NO-GO。

@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,16 @@ if role == "runner":
     test("payload_chmod", lambda: os.chmod(root + "/bin/pinned", 0o644))
     test("payload_rename", lambda: os.rename(root + "/bin", root + "/bin-replaced"))
     test("payload_delete", lambda: os.unlink(root + "/bin/pinned"))
+    test("top_level_payload_write", lambda: write(root + "/run.sh"))
+    test("top_level_payload_delete", lambda: os.unlink(root + "/run.sh"))
+    test("top_level_payload_replace", lambda: os.rename(root + "/_work/probe", root + "/run.sh"))
+    test("externals_rename", lambda: os.rename(root + "/externals", root + "/externals-replaced"))
+    test("unplanned_symlink", lambda: os.symlink("bin/pinned", root + "/alias"))
+    if result["unplanned_symlink"]:
+        test("alias_payload_write", lambda: write(root + "/alias"))
+    else:
+        result["alias_payload_write"] = None
+    test("update_directory_create", lambda: os.mkdir(root + "/bin.synthetic-update"))
     test("ancestor_rename", lambda: os.rename(root, root + "-replaced"))
     test("unplanned_root_create", lambda: write(root + "/unexpected"))
 else:
@@ -63,6 +74,10 @@ def probe(base, mode):
             f.write("fixed")
         os.chmod(os.path.join(path, "pinned"), 0o444)
         os.chmod(path, 0o555)
+    script = os.path.join(root, "run.sh")
+    with open(script, "x") as f:
+        f.write("fixed")
+    os.chmod(script, 0o555)
     for name in ("_diag", "_work"):
         path = os.path.join(root, name)
         os.mkdir(path, 0o700)
@@ -82,9 +97,26 @@ def probe(base, mode):
         "runtime_write": True, "payload_write": False, "payload_chmod": False,
         "payload_rename": False, "payload_delete": False, "ancestor_rename": False,
         "unplanned_root_create": mode == 0o1770,
+        "top_level_payload_write": False, "top_level_payload_delete": False,
+        "top_level_payload_replace": False, "externals_rename": False,
+        "unplanned_symlink": mode == 0o1770, "alias_payload_write": False if mode == 0o1770 else None,
+        "update_directory_create": mode == 0o1770,
     }
+    payload_intact = True
+    for relative, mode_expected in (("bin/pinned", 0o444), ("externals/pinned", 0o444), ("run.sh", 0o555)):
+        path = os.path.join(root, relative)
+        try:
+            info = os.lstat(path)
+            if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != mode_expected or info.st_uid != 0 or info.st_nlink != 1:
+                payload_intact = False
+            else:
+                with open(path, "rb") as f:
+                    payload_intact = payload_intact and f.read(6) == b"fixed"
+        except OSError:
+            payload_intact = False
     return {"mode": format(mode, "o"), "runner": runner, "outsider": outsider,
-            "expected_observation": runner == expected and outsider == {
+            "payload_intact": payload_intact,
+            "expected_observation": payload_intact and runner == expected and outsider == {
                 "root_list": False, "payload_read": False, "runtime_write": False}}
 
 

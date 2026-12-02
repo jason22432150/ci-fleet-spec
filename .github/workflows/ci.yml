@@ -43,6 +43,14 @@ jobs:
           go env GOOS GOARCH > p00-hosted-platform.txt
       - name: Offline policy tests
         run: go test -v -race ./...
+      - name: Disposable synthetic POSIX runtime probe
+        if: matrix.os == 'ubuntu-latest' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          sudo -n /usr/bin/python3 -I poc/native/runtime-layout-probe.py --synthetic-only
+          status=0
+          sudo -n /usr/bin/python3 -I poc/native/runtime-layout-probe.py || status=$?
+          test "$status" -eq 2
       - name: Static checks
         run: go vet ./...
       - name: Pinned SDK compile and offline contract tests
