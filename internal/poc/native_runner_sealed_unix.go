@@ -93,8 +93,18 @@ func materializeSealedRunner(ctx context.Context,parent,name string,archive io.R
 }
 
 func materializeSealedRunnerLayout(ctx context.Context,parent,name string,archive io.Reader,p RunnerPackage,uid int,owner *nativeRuntimeOwner)(NativeSealedPayload,error){
+ return materializeSealedRunnerLayoutKind(ctx,parent,name,archive,p,uid,owner,false)
+}
+
+// Private unconfigured version-only fixture. No config placeholders,
+// credential input, publication, ACL grant or execution. No production caller.
+func materializeNativeVersionOnly(ctx context.Context,parent,name string,archive io.Reader,p RunnerPackage,uid int,owner nativeRuntimeOwner)(NativeSealedPayload,error){
+ return materializeSealedRunnerLayoutKind(ctx,parent,name,archive,p,uid,&owner,true)
+}
+
+func materializeSealedRunnerLayoutKind(ctx context.Context,parent,name string,archive io.Reader,p RunnerPackage,uid int,owner *nativeRuntimeOwner,versionOnly bool)(NativeSealedPayload,error){
  deny:=errors.New("sealed runner payload not verified; retain reservation")
- if owner!=nil && !owner.valid(){return NativeSealedPayload{},deny}
+ if (versionOnly && owner==nil) || (owner!=nil && !owner.valid()){return NativeSealedPayload{},deny}
  if ctx.Err()!=nil || archive==nil || uid!=os.Geteuid() || p.Size<=0 || p.Size>1<<30 ||
   filepath.Base(name)!=name || name=="." || name==".." || name=="" ||
   !filepath.IsAbs(parent) || filepath.Clean(parent)!=parent{return NativeSealedPayload{},deny}
@@ -168,8 +178,8 @@ func materializeSealedRunnerLayout(ctx context.Context,parent,name string,archiv
  if os.Chmod(root,0555)!=nil || syncSealedDir(root)!=nil ||
   syncSealedDir(parent)!=nil || verifyRunnerTree(ctx,m,root,uid,true)!=nil{return NativeSealedPayload{},deny}
  if owner!=nil{
-  if createNativeRuntimePlaceholders(ctx,root,*owner)!=nil ||
-   verifyRunnerTreeLayout(ctx,m,root,uid,true,owner)!=nil || syncSealedDir(parent)!=nil{return NativeSealedPayload{},deny}
+  if createNativeLayoutPlaceholders(ctx,root,*owner,versionOnly)!=nil ||
+   verifyRunnerTreeLayoutKind(ctx,m,root,uid,true,owner,false,versionOnly)!=nil || syncSealedDir(parent)!=nil{return NativeSealedPayload{},deny}
  }
  return NativeSealedPayload{Entries:m.EntryCount(),ListenerSHA:m.ListenerDigest()},nil
 }

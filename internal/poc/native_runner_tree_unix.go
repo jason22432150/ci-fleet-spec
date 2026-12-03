@@ -77,6 +77,16 @@ func verifyRunnerTreeLayout(ctx context.Context,m *RunnerTreeManifest,root strin
 // Runner logs in an otherwise exact sealed runtime. The live prelaunch
 // verifier always requires empty placeholders.
 func verifyRunnerTreeLayoutPolicy(ctx context.Context,m *RunnerTreeManifest,root string,uid int,sealed bool,owner *nativeRuntimeOwner,versionDiag bool)error{
+ return verifyRunnerTreeLayoutKind(ctx,m,root,uid,sealed,owner,versionDiag,false)
+}
+
+// No JIT configuration files are permitted, even empty ones. The only
+// post-version exception is the existing bounded metadata-only _diag.
+func verifyNativeVersionOnlyTree(ctx context.Context,m *RunnerTreeManifest,root string,uid int,owner nativeRuntimeOwner,postVersion bool)error{
+ return verifyRunnerTreeLayoutKind(ctx,m,root,uid,true,&owner,postVersion,true)
+}
+
+func verifyRunnerTreeLayoutKind(ctx context.Context,m *RunnerTreeManifest,root string,uid int,sealed bool,owner *nativeRuntimeOwner,versionDiag,versionOnly bool)error{
  metadata:=runnerTreeMetadataReason
  if sealed{metadata=sealedTreeMetadataReason}
  valid:=func(info os.FileInfo,uid int,e runnerTreeEntry)bool{return metadata(info,uid,e)==""}
@@ -88,7 +98,8 @@ func verifyRunnerTreeLayoutPolicy(ctx context.Context,m *RunnerTreeManifest,root
  entryFail:=func(name,reason string)error{
   return fmt.Errorf("runner package tree not verified: %s (manifest_index=%d); retain stage",reason,sort.SearchStrings(names,name)+1)
  }
- if (versionDiag && (owner==nil || !sealed || owner.uid<=0)) ||
+ if (versionOnly && (owner==nil || !sealed)) ||
+  (versionDiag && (owner==nil || !sealed || owner.uid<=0)) ||
   (owner!=nil && (!sealed || !owner.valid() || !nativeRuntimeNamespaceClear(m))) ||
   m==nil || m.EntryCount()==0 || uid<0 || (!sealed && uid==0) || ctx.Err()!=nil ||
   !filepath.IsAbs(root) || filepath.Clean(root)!=root{return fail("invalid input or cancelled")}
@@ -109,7 +120,7 @@ func verifyRunnerTreeLayoutPolicy(ctx context.Context,m *RunnerTreeManifest,root
   rel,err:=filepath.Rel(root,p);if err!=nil{return fail("relative path failed")}
   name:=filepath.ToSlash(rel)
   e,ok:=m.entries[name];if !ok{
-   if owner!=nil && nativeRuntimePlaceholder(name){
+   if owner!=nil && nativeLayoutPlaceholder(name,versionOnly){
     info,err:=os.Lstat(p)
     if err!=nil{return fail("runtime placeholder invalid")}
     if versionDiag && name==nativeDiagName{
@@ -176,8 +187,8 @@ func verifyRunnerTreeLayoutPolicy(ctx context.Context,m *RunnerTreeManifest,root
   }
  }
  if owner!=nil{
-  if len(runtimeSeen)!=len(nativeRuntimePlaceholders){return fail("runtime placeholder missing")}
-  for _,name:=range nativeRuntimePlaceholders{
+  if len(runtimeSeen)!=len(nativeLayoutPlaceholders(versionOnly)){return fail("runtime placeholder missing")}
+  for _,name:=range nativeLayoutPlaceholders(versionOnly){
    path:=filepath.Join(root,name)
    info,err:=os.Lstat(path)
    if versionDiag && name==nativeDiagName{

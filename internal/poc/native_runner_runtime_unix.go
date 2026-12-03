@@ -14,6 +14,18 @@ import (
 // actual macOS ACL, hidden-file behavior, ancestor readability and
 // effective access of the dedicated account remain separate gates.
 var nativeRuntimePlaceholders = [...]string{".runner",".credentials",".credentials_rsaparams","_work","_diag"}
+var nativeVersionOnlyPlaceholders = [...]string{"_work","_diag"}
+
+// The default layout remains the existing JIT candidate. The version-only
+// layout is internal, unconfigured, and never accepted by the JIT verifier.
+func nativeLayoutPlaceholders(versionOnly bool)[]string{
+ if versionOnly{return nativeVersionOnlyPlaceholders[:]}
+ return nativeRuntimePlaceholders[:]
+}
+func nativeLayoutPlaceholder(name string,versionOnly bool)bool{
+ for _,n:=range nativeLayoutPlaceholders(versionOnly){if n==name{return true}}
+ return false
+}
 
 type nativeRuntimeOwner struct{uid,gid int}
 func(o nativeRuntimeOwner)valid()bool{
@@ -41,10 +53,14 @@ func validNativeRuntimePlaceholder(path,name string,info os.FileInfo,owner nativ
 // On failure keep the partial candidate, never repair/reuse/remove it.
 // No user-provided file names, credential data, or shell commands.
 func createNativeRuntimePlaceholders(ctx context.Context,root string,owner nativeRuntimeOwner)error{
+ return createNativeLayoutPlaceholders(ctx,root,owner,false)
+}
+
+func createNativeLayoutPlaceholders(ctx context.Context,root string,owner nativeRuntimeOwner,versionOnly bool)error{
  deny:=errors.New("private runtime candidate incomplete; retain evidence")
  if ctx.Err()!=nil || !owner.valid(){return deny}
  if err:=os.Chmod(root,0700);err!=nil{return deny}
- for _,name:=range nativeRuntimePlaceholders{
+ for _,name:=range nativeLayoutPlaceholders(versionOnly){
   if ctx.Err()!=nil{return deny}
   p:=filepath.Join(root,name)
   if nativeRuntimeDirectory(name){
