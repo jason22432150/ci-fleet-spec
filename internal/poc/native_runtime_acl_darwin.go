@@ -96,16 +96,14 @@ func(e nativeRuntimeACLFailure)Error()string{
  return "runtime ACL candidate not verified ("+string(e)+"); retain reservation"
 }
 
-// Private shared mutation seam. Caller has checked the fixed production or
-// synthetic namespace, protected ancestors and authority. Recheck the
-// supplied guard before reservation and again before exposing the slot.
-// Failure retains the fence and all partial ACL state; never roll back or
-// grant on a shared ancestor.
-func configureNativeRuntimeACLAt(ctx context.Context,m *RunnerTreeManifest,namespace,evidence,stage,account string,owner nativeRuntimeOwner,allowed func()bool)error{
+// Read-only pre-reservation checks shared with the retained-fixture review.
+ // No ACL grant, publication reservation, subprocess execution from the
+ // payload or permission to launch. Caller establishes trusted ancestors.
+func inspectNativePrivateRuntimeACL(ctx context.Context,m *RunnerTreeManifest,namespace,evidence,stage,account string,owner nativeRuntimeOwner)error{
  phase:="guard"
  deny:=func()error{return nativeRuntimeACLFailure(phase)}
  if ctx.Err()!=nil || os.Getuid()!=0 || os.Geteuid()!=0 ||
-  !NativeStageNameValid(stage) || !nativeRuntimeNamespaceClear(m) || allowed==nil ||
+  !NativeStageNameValid(stage) || !nativeRuntimeNamespaceClear(m) ||
   !nativeRuntimeAccountMatches(account,owner) ||
   filepath.Base(namespace)!="runtime" || filepath.Base(evidence)!="evidence" ||
   filepath.Dir(namespace)!=filepath.Dir(evidence){return deny()}
@@ -141,6 +139,21 @@ func configureNativeRuntimeACLAt(ctx context.Context,m *RunnerTreeManifest,names
  // the sealed payload. Never follow a manifest symlink via ls.
  phase="payload_acl"
  if !inspectNativePayloadEmptyACL(ctx,m,root){return deny()}
+ return nil
+}
+
+// Private shared mutation seam. Caller has checked the fixed production or
+// synthetic namespace, protected ancestors and authority. Recheck the
+// supplied guard before reservation and again before exposing the slot.
+// Failure retains the fence and all partial ACL state; never roll back or
+// grant on a shared ancestor.
+func configureNativeRuntimeACLAt(ctx context.Context,m *RunnerTreeManifest,namespace,evidence,stage,account string,owner nativeRuntimeOwner,allowed func()bool)error{
+ if allowed==nil{return nativeRuntimeACLFailure("guard")}
+ if err:=inspectNativePrivateRuntimeACL(ctx,m,namespace,evidence,stage,account,owner);err!=nil{return err}
+ phase:="publication_guard"
+ deny:=func()error{return nativeRuntimeACLFailure(phase)}
+ parent:=filepath.Join(namespace,stage)
+ root:=filepath.Join(parent,"job-runner")
  grant:=func(path,rights string)bool{
   bounded,cancel:=context.WithTimeout(ctx,5*time.Second);defer cancel()
   cmd:=exec.CommandContext(bounded,"/bin/chmod","+a","user:"+account+" allow "+rights,path)

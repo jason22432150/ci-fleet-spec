@@ -120,6 +120,13 @@ done
  if t.Failed(){return}
  // The shared candidate configuration keeps the parent private until
  // all inner ACLs and the pinned tree have been independently checked.
+ // The retained-fixture reviewer shares these exact read-only checks.
+ if err:=inspectNativePrivateRuntimeACL(ctx,m,namespace,evidence,stage,"daemon",owner);err!=nil{t.Fatal(err)}
+ if _,err:=os.Lstat(filepath.Join(evidence,nativeRuntimePublicationSlot));!os.IsNotExist(err){t.Fatal("private review consumed publication")}
+ for _,p:=range []string{parent,root,filepath.Join(root,".runner"),filepath.Join(root,".credentials"),filepath.Join(root,".credentials_rsaparams")}{
+  if !inspectNativeRuntimeACL(ctx,p,"daemon",""){t.Fatal("private review changed ACL")}
+ }
+ t.Log("retained_private_preflight_verified=true; reservation_created=false; acl_changed=false")
  // A denied safety guard must leave the fresh slot private and unreserved.
  err=configureNativeRuntimeACLAt(ctx,m,namespace,evidence,stage,"daemon",owner,func()bool{return false})
  if err!=nativeRuntimeACLFailure("publication_guard"){t.Fatal("guard failure phase mismatch")}
@@ -129,6 +136,10 @@ done
  }
  t.Log("publication_guard_denial_verified=true; reservation_created=false; acl_changed=false")
  if err:=configureNativeRuntimeACL(ctx,m,parent,"job-runner","daemon",owner);err!=nil{t.Fatal(err)}
+ // The same review must reject an already exposed fixture without
+ // repairing it or consuming/removing the existing reservation.
+ if err:=inspectNativePrivateRuntimeACL(ctx,m,namespace,evidence,stage,"daemon",owner);err!=nativeRuntimeACLFailure("private_metadata_acl"){t.Fatal("published fixture accepted as private")}
+ if verifyNativeRuntimePublication(ctx,evidence,stage,m.ListenerDigest(),owner,0)!=nil{t.Fatal("review changed publication")}
  // A second grant is not an idempotent repair operation.
  if configureNativeRuntimeACL(ctx,m,parent,"job-runner","daemon",owner)==nil{t.Fatal("ACL replay accepted")}
  if configureNativeRuntimeACL(ctx,m,sibling,"job-runner","daemon",owner)==nil{t.Fatal("second stage publication accepted")}
