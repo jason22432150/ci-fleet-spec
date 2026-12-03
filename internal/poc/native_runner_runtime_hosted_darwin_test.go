@@ -199,6 +199,16 @@ if (printf '%s' denied > "$1/unexpected") 2>/dev/null; then exit 59; fi
   if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)!=nil{t.Fatal("actor changed protected payload or left runtime data")}
  })
  if t.Failed(){return}
+ t.Run("version_diag_policy",func(t *testing.T){
+  run(actor,identityCheck+`printf '%s' synthetic > "$1/_diag/Runner_20261203-120000-utc.log"`)
+  if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)==nil{t.Fatal("nonempty diag accepted by prelaunch verifier")}
+  if verifyRunnerTreeLayoutPolicy(ctx,m,root,0,true,&owner,true)!=nil{t.Fatal("bounded version diag denied")}
+  run(actor,identityCheck+`printf '%s' synthetic > "$1/_diag/unexpected"`)
+  if verifyRunnerTreeLayoutPolicy(ctx,m,root,0,true,&owner,true)==nil{t.Fatal("unexpected diagnostic file accepted")}
+  run(actor,identityCheck+`/bin/rm "$1/_diag/unexpected" "$1/_diag/Runner_20261203-120000-utc.log"`)
+  if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)!=nil{t.Fatal("fixture reset failed")}
+ })
+ if t.Failed(){return}
  t.Run("acl_one_shot_delete",func(t *testing.T){
   run(actor,identityCheck+`for name in .runner .credentials .credentials_rsaparams; do
  /bin/rm "$1/$name" || exit 60

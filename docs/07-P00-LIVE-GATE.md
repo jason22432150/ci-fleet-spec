@@ -144,3 +144,6 @@ Run 47020719833 三平台 raw logs success，protected wire/legacy deny/SDK comm
 
 
 Run 47021901819 三平台 raw logs success，9 empty-directory cases/host guard/root regression。新增獨立固定 diagnostics-v1/p00-runtime-inspect 唯讀無參數 command，Intel root/0700/ACL guard，共用 observation 但不放寬 Supervisor trust。9 metadata cases、host/command guards 待 CI。docs/09-P00-DIAGNOSTIC-INSTALL.md 說明獨立 native build/不覆寫/另行批准；未安裝或執行實機，strict ancestor ACL 可能阻擋，不移除系統 ACL，NO-GO。
+
+
+Run 47031469829 三平台 raw logs success。Intel 操作者回報獨立診斷編譯/安裝 SHA256 e53940c6ef42131da2947ce621c6aa0672a34bb030977baeefcdeb4b12a223af，exit0，現有祖先/Evidence/Supervisor ACL、identity、publication absent true，UID snapshot 0，runtime absent，live false。新增獨立 runtime-probe-v1 official package/ACL/--version probe（diagnostics-v2），只使用 fixture reservation，實際 cifleet、pinned stdin、post-version manifest + bounded diag 例外（strict prelaunch 不變），無 JIT/實機執行/cleanup；需另行批准，CI pending，NO-GO。

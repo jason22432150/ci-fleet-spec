@@ -70,6 +70,13 @@ func verifyRunnerTree(ctx context.Context,m *RunnerTreeManifest,root string,uid 
 }
 
 func verifyRunnerTreeLayout(ctx context.Context,m *RunnerTreeManifest,root string,uid int,sealed bool,owner *nativeRuntimeOwner)error{
+ return verifyRunnerTreeLayoutPolicy(ctx,m,root,uid,sealed,owner,false)
+}
+
+// Only the credential-free version probe may accept bounded metadata-only
+// Runner logs in an otherwise exact sealed runtime. The live prelaunch
+// verifier always requires empty placeholders.
+func verifyRunnerTreeLayoutPolicy(ctx context.Context,m *RunnerTreeManifest,root string,uid int,sealed bool,owner *nativeRuntimeOwner,versionDiag bool)error{
  metadata:=runnerTreeMetadataReason
  if sealed{metadata=sealedTreeMetadataReason}
  valid:=func(info os.FileInfo,uid int,e runnerTreeEntry)bool{return metadata(info,uid,e)==""}
@@ -81,7 +88,8 @@ func verifyRunnerTreeLayout(ctx context.Context,m *RunnerTreeManifest,root strin
  entryFail:=func(name,reason string)error{
   return fmt.Errorf("runner package tree not verified: %s (manifest_index=%d); retain stage",reason,sort.SearchStrings(names,name)+1)
  }
- if (owner!=nil && (!sealed || !owner.valid() || !nativeRuntimeNamespaceClear(m))) ||
+ if (versionDiag && (owner==nil || !sealed || owner.uid<=0)) ||
+  (owner!=nil && (!sealed || !owner.valid() || !nativeRuntimeNamespaceClear(m))) ||
   m==nil || m.EntryCount()==0 || uid<0 || (!sealed && uid==0) || ctx.Err()!=nil ||
   !filepath.IsAbs(root) || filepath.Clean(root)!=root{return fail("invalid input or cancelled")}
  canonical,err:=filepath.EvalSymlinks(root)
@@ -103,7 +111,13 @@ func verifyRunnerTreeLayout(ctx context.Context,m *RunnerTreeManifest,root strin
   e,ok:=m.entries[name];if !ok{
    if owner!=nil && nativeRuntimePlaceholder(name){
     info,err:=os.Lstat(p)
-    if err!=nil || !validNativeRuntimePlaceholder(p,name,info,*owner){return fail("runtime placeholder invalid")}
+    if err!=nil{return fail("runtime placeholder invalid")}
+    if versionDiag && name==nativeDiagName{
+     st,ok:=info.Sys().(*syscall.Stat_t)
+     if !ok || int(st.Gid)!=owner.gid{return fail("runtime diagnostic group mismatch")}
+     diag,err=inspectNativePreparationDiag(ctx,p,owner.uid)
+     if err!=nil{return err}
+    }else if !validNativeRuntimePlaceholder(p,name,info,*owner){return fail("runtime placeholder invalid")}
     runtimeSeen[name]=info
     if d.IsDir(){return filepath.SkipDir}
     return nil
@@ -166,13 +180,19 @@ func verifyRunnerTreeLayout(ctx context.Context,m *RunnerTreeManifest,root strin
   for _,name:=range nativeRuntimePlaceholders{
    path:=filepath.Join(root,name)
    info,err:=os.Lstat(path)
+   if versionDiag && name==nativeDiagName{
+    if err!=nil || !sameTreeFile(runtimeSeen[name],info){return fail("runtime diagnostic changed")}
+    continue
+   }
    if err!=nil || !validNativeRuntimePlaceholder(path,name,info,*owner) || !sameTreeFile(runtimeSeen[name],info){
     return fail("runtime placeholder changed")
    }
   }
  }
  if diag!=nil{
-  current,err:=inspectNativePreparationDiag(ctx,filepath.Join(root,nativeDiagName),uid)
+  diagUID:=uid
+  if versionDiag{diagUID=owner.uid}
+  current,err:=inspectNativePreparationDiag(ctx,filepath.Join(root,nativeDiagName),diagUID)
   if err!=nil || !sameNativeDiag(diag,current){return fail("preparation _diag changed during check")}
  }
  after,err:=os.Lstat(root)

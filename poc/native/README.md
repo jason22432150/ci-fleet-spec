@@ -399,3 +399,7 @@ Run 47020719833 passed three platforms and canonical protected-path/legacy-denia
 
 ## Separate read-only diagnostic v1
 Run 47021901819 passed all platforms and host observation tests. New cmd/p00-runtime-inspect uses a separate fixed root-only versioned path, no args, no Runner execution, and shares only read-only host observation. See docs/09-P00-DIAGNOSTIC-INSTALL.md for the proposed nonreplacement native build/install review. New CI pending; no actual install or host operation.
+
+
+## Intel diagnostic verified / separate pinned runtime probe
+Operator-reported actual diagnostic exit0 after explicit approved independent installation; existing ancestor/evidence/supervisor ACL true, identity true, publication absent, runtime absent, zero UID snapshot, live false. Added fixed root-only standalone runtime-probe command in diagnostics-v2 for isolated runtime-probe-v1, pinned stdin archive, local fixture ACL, actual nonroot access and --version checks, post-version tree with bounded metadata-only diag exception. New CI pending; no actual probe execution or installation. Separate approval required; no live launch.

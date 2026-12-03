@@ -17,3 +17,9 @@ Status: implementation pending CI; operator approval required before installing 
 3. Execute only the fixed diagnostic as root with a minimal environment and no args. Return only its nonsecret JSON and exit status, or fixed error. No runtime directory provisioning, real publication or job.
 4. Review runtime_exists, ancestor policies, supervisor_acl_verified, runtime_empty_verified, publication_slot_absent_verified, runner_identity_verified and uid_snapshot. False or missing is unverified; a zero count is not a containment proof. live_launch_enabled must be false.
 5. Decide the next isolated credential-free package/version test separately. Do not use this inspection as proof of executable integrity, actual effective Runner access, service JIT schema, or process containment. NO-GO unchanged.
+
+
+## Actual result — 2026-12-03
+Operator reported green commit 925ca5846bf98255684e36d5bbcb8eda83c3efa3 (run 47031469829), native Go1.27.4 x64 CGO=1 clean revision, source and installed SHA256 e53940c6ef42131da2947ce621c6aa0672a34bb030977baeefcdeb4b12a223af. Explicit local approval completed separate root-only install; all existing ancestor checks passed, diagnostic exit0, evidence/supervisor ACL and identity verified, publication slot absent, UID counts zero, runtime absent, live false. This is operator-reported evidence, not independent containment verification.
+
+Next separate probe: cmd/p00-runtime-probe, fixed new diagnostics-v2/p00-runtime-probe, root-only; accepts only pinned official archive bytes on stdin, no args/credentials. Creates exclusive separate runtime-probe-v1 with its own runtime/evidence, publishes only fixture ACL and runs fixed nonroot effective-access checks and --version. Retains fixture even on failure; production runtime and publication remain untouched. Requires new explicit approval after CI and native build/digest review; prior approval covers diagnostics-v1 only. No real job. Do not reuse or remove partial fixture.
