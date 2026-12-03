@@ -154,3 +154,6 @@ Run 47041445525 at 46296a635588d43301d3e20b08cb463d7f5c4719: macOS 15 ARM64 1440
 
 
 CI #116 run 47072303309 三平台 raw logs success；guard failure/hosted denial 明確未 reservation/ACL。新增獨立 diagnostics-v3/p00-runtime-review，固定 retained runtime-probe-v1 + pinned archive stdin，唯讀 UID/production/fence/祖先與 shared private tree/ACL preflight；非零 UID 不阻止唯讀，但不能授權任何 mutation。拒絕已公開/不可信祖先，無 repair/Runner/cleanup。Hosted regression、host/command guard 待 CI；未安裝實機，原失敗原因未確認，NO-GO。
+
+
+CI #117 run 47075369745 三平台 raw logs success；Intel diagnostics-v3 經批准獨立安裝（root:wheel0700、7720064 bytes、SHA256 02d46695d611bcaee78ad01ec825ea43ffa69ae7510559ae1af415a0ce669fe7），retained review exit0/complete，identity/archive/11547 manifest/private preflight true，production namespace/publication 與 fixture reservation absent true，UID matching/real/effective 8/8/8 snapshot only，live false。UID 非零是目前 publication guard 阻礙，非原始失敗根因證明。下一步只讀 PID/PPID/UID/RUID/executable basename，無 args/env/secret；禁止終止、登出、修改帳號/ACL、重用或刪除 fixture。未執行 --version，保留全部診斷工具及 Supervisor，NO-GO。
