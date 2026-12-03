@@ -30,7 +30,7 @@ func runApprovedNativeInvocation(exe string,args []string,input,report *os.File)
  if err!=nil || !a.Matches(b,digest,i.uid,i.gid,time.Now()){return deny}
  expiry:=time.Unix(a.ExpiresUnix,0)
  deadline:=time.Now().Add(10*time.Second);if expiry.Before(deadline){deadline=expiry}
- config,err:=readInheritedDetachedFrame(input,deadline)
+ config,err:=readInheritedNativeJIT(input,deadline)
  _=input.Close()
  if err!=nil || config==poc.NativeProbeValue || !time.Now().Before(expiry){return deny}
  return runIsolatedPreparedNativeJob(exe,args[1],config,b,report)

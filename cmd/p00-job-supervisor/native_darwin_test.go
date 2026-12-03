@@ -21,13 +21,13 @@ func TestNativeJobCommandContract(t *testing.T){
  binary:=filepath.Join(bin,"Runner.Listener")
  // Not an executable fixture: only construct the command, never start it.
  if err:=os.WriteFile(binary,[]byte("fixture"),0700);err!=nil{t.Fatal(err)}
- secret:="c3ludGhldGljLWZpeHR1cmU="
+ secret:=syntheticNativeJIT("valid")
  cmd,err:=nativeRunnerCommand(dir,secret)
  if err!=nil{t.Fatal(err)}
  if cmd.Path!=binary || !reflect.DeepEqual(cmd.Args,[]string{binary,"run"}) || cmd.Dir!=dir ||
   cmd.Cancel!=nil || cmd.Stdin!=nil || cmd.Stdout!=nil || cmd.Stderr!=nil ||
   !reflect.DeepEqual(cmd.Env,poc.NativeRunnerEnv(secret)) || strings.Contains(strings.Join(cmd.Args," "),secret){t.Fatal("unsafe native command")}
- for _,input:=range []string{"",poc.NativeProbeValue,"bad\nframe",strings.Repeat("A",maxDetachedFrame+1)}{
+ for _,input:=range []string{"",poc.NativeProbeValue,"bad\nframe",strings.Repeat("A",maxDetachedFrame+1),"c3ludGhldGljLWZpeHR1cmU=",syntheticNativeJIT("extra path"),syntheticNativeJIT("work path"),syntheticNativeJIT("update enabled")}{
   if _,err:=nativeRunnerCommand(dir,input);err==nil{t.Fatal("invalid input accepted")}
  }
  if err:=os.Chmod(binary,0755);err!=nil{t.Fatal(err)}

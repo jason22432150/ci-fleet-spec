@@ -85,7 +85,7 @@ func isolatedRunnerCommand(root,config string,b poc.NativeJobBinding,i isolatedR
  deny:=errors.New("isolated native command denied")
  if !i.valid() || i.gid==80 || !b.Valid() || root!=filepath.Join(poc.NativeRunnerHome,b.Stage) ||
   config==poc.NativeProbeValue || len(config)==0 || len(config)>maxDetachedFrame{return nil,deny}
- if _,err:=readDetachedFrame(strings.NewReader(config+"\n"));err!=nil{return nil,deny}
+ if _,err:=readDetachedFrame(strings.NewReader(config+"\n"));err!=nil || poc.ValidateNativeJITLayout(config)!=nil{return nil,deny}
  dir:=filepath.Join(root,nativeDir)
  cmd:=exec.Command(filepath.Join(dir,"bin","Runner.Listener"),"run")
  cmd.Dir=dir

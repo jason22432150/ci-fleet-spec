@@ -123,3 +123,6 @@ Run 47009203772 三平台 raw logs success，Unix 各7 namespace cases、Darwin 
 
 
 Run 47011059519 三平台 raw logs success，root fixture namespace_acl_scope/private_sibling/evidence_unchanged true。新增 private evidence 固定 P00-wide publication exclusive mkdir + synced record（stage/listener digest/UID/GID），在 hosted-only ACL helper 任何 grant 前保留；partial/replay/second stage/different UID/consumed config 均不可自動 release。10 Unix cases 含競爭，Hosted second-stage denial 前後及 record check 待 CI。非 durable process containment、非可重用 lease；無 production grant/cleanup，NO-GO。
+
+
+Run 47012167538 三平台 raw logs success，Unix 各10 publication cases + root single_publication_fence=true/auto release=false。將既有 ValidateNativeJITLayout 接到 internal approved FD0 及兩 native command builders、legacy intent 前；8 inherited FD0 reexec cases + Darwin contract。仍僅 candidate schema，不開 live CLI、不取實際 JIT、不啟動 Runner；mutable legacy path 尚須替換，DisableUpdate 非 containment。待 CI，NO-GO。

@@ -112,7 +112,7 @@ func prepareNative(exe,root string)error{
 // only in the child's environment, as required by the official Runner.
 func nativeRunnerCommand(dir,config string)(*exec.Cmd,error){
  if config==poc.NativeProbeValue || len(config)==0 || len(config)>maxDetachedFrame{return nil,errors.New("native JIT input invalid")}
- if _,err:=readDetachedFrame(strings.NewReader(config+"\n"));err!=nil{return nil,errors.New("native JIT input invalid")}
+ if _,err:=readDetachedFrame(strings.NewReader(config+"\n"));err!=nil || poc.ValidateNativeJITLayout(config)!=nil{return nil,errors.New("native JIT input invalid")}
  if _,err:=listenerDigest(dir);err!=nil{return nil,err}
  cmd:=exec.Command(filepath.Join(dir,"bin","Runner.Listener"),"run")
  cmd.Dir=dir;cmd.Env=poc.NativeRunnerEnv(config)
@@ -125,7 +125,8 @@ func nativeRunnerCommand(dir,config string)(*exec.Cmd,error){
 // It only reports a direct child's natural exit; no remote cleanup.
 func runPreparedNativeJob(exe,root,config string,binding poc.NativeJobBinding,report *os.File)error{
  deny:=errors.New("native job launch or exit unverified; retain resources")
- if !nativeStage(exe,root) || syscall.Getpgrp()!=os.Getpid() || !binding.Valid() || binding.Stage!=filepath.Base(root) || report==nil{return deny}
+ if !nativeStage(exe,root) || syscall.Getpgrp()!=os.Getpid() || !binding.Valid() || binding.Stage!=filepath.Base(root) || report==nil ||
+  poc.ValidateNativeJITLayout(config)!=nil{return deny}
  info,err:=report.Stat()
  if err!=nil || info.Mode()&os.ModeNamedPipe==0 || report.Fd()<3{return deny}
  // Never inherit the reporting descriptor in the official Listener.

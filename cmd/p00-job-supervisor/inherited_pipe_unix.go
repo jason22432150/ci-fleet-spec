@@ -8,6 +8,8 @@ import (
  "os"
  "syscall"
  "time"
+
+ "github.com/jason22432150/ci-fleet-spec/internal/poc"
 )
 
 // os.Stdin inherited across exec need not have a Go runtime poller, so
@@ -53,5 +55,15 @@ func readInheritedDetachedFrame(input *os.File,deadline time.Time)(string,error)
  if syscall.SetNonblock(int(fd),true)!=nil{return "",deny}
  value,err:=readDetachedFrame(inheritedPipeReader{fd:int(fd),deadline:deadline})
  if err!=nil || !time.Now().Before(deadline){return "",deny}
+ return value,nil
+}
+
+// Candidate native job handoff policy, separate from the synthetic probe
+// and the opaque transport reader. The real service-issued JIT schema
+// remains unverified; acceptance is not a launch permit.
+func readInheritedNativeJIT(input *os.File,deadline time.Time)(string,error){
+ deny:=errors.New("invalid or expired native JIT handoff; retain reservation")
+ value,err:=readInheritedDetachedFrame(input,deadline)
+ if err!=nil || poc.ValidateNativeJITLayout(value)!=nil || !time.Now().Before(deadline){return "",deny}
  return value,nil
 }

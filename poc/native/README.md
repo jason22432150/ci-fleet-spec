@@ -371,3 +371,7 @@ Run 47009203772 passed all platforms, seven Unix reservation cases and existing 
 
 ## Scoped ACL verified / one-shot publication reservation
 Run 47011059519 passed all platforms and scoped private sibling/evidence checks. Added exclusive global P00 publication slot in private evidence with synced fixed identity record, consumed before any hosted fixture ACL grant. No release, including partial failure or consumed config; concurrent and replay tests plus hosted sibling denial pending CI. No production grant/CLI or actual host changes. Independent containment and operator recovery remain open.
+
+
+## One-shot publication verified / internal JIT validation integration
+Run 47012167538 passed all platforms and concurrent/single-publication checks. Internal native invocation now validates the candidate JIT layout after inherited FD0 read, both command builders reject out-of-policy input, legacy adapter rejects before intent. Eight additional inherited pipe cases and Darwin construction regressions use fixed synthetic values. No live CLI or actual JIT; schema and protected runtime launch remain unverified. New CI pending.
