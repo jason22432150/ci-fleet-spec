@@ -383,3 +383,7 @@ Run 47013367238 passed all platforms and new JIT handoff cases. Added read-only 
 
 ## Published runtime verification passed / ACL batch inspection
 Run 47015331550 passed all platforms and the hosted published runtime observation. Empty-ACL manifest checks now use bounded 64-path batches, exact path coverage and reject any ACE; individual named ACL checks and full tree verification remain unchanged. Added parser and actual multi-batch filesystem tests. New CI pending; full official package timing not measured. No live launch or deployment.
+
+
+## ACL batching verified / production-shaped publication adapter
+Run 47016316654 passed all platforms and 138-nonlink macOS batch test. Added fixed Intel root library publication adapter requiring independently verified operator approval and installed digest, exact protected approval file, sole real stage, pinned archive and no observed dedicated UID process. Shared mutation seam checks guards before reservation and exposure and verifies published tree; hosted wrapper remains fixture-only. Not exposed by CLI, never invoked on real host, zero snapshot is not containment. New CI pending.

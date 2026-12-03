@@ -68,11 +68,8 @@ func nativeRuntimeAccountMatches(account string,owner nativeRuntimeOwner)bool{
  return true
 }
 
-// Internal candidate configuration; no production caller. The single-slot
-// parent must be distinct from the protected evidence root. All paths are
-// fresh, canonical, root-controlled, and initially inaccessible to Runner.
-// No ACL removal, arbitrary ACL, shell, existing-slot repair or restart.
-// Failure retains the candidate; this function does not authorize launch.
+// Hosted-only wrapper. Production-shaped publication uses its own fixed
+// host, protected approval and archive gates; neither is a launch permit.
 func configureNativeRuntimeACL(ctx context.Context,m *RunnerTreeManifest,parent,name,account string,owner nativeRuntimeOwner)error{
  deny:=errors.New("runtime ACL candidate not verified; retain reservation")
  if ctx.Err()!=nil || os.Getuid()!=0 || os.Geteuid()!=0 ||
@@ -89,20 +86,40 @@ func configureNativeRuntimeACL(ctx context.Context,m *RunnerTreeManifest,parent,
  base:=filepath.Dir(namespace)
  if filepath.Base(namespace)!="runtime" || filepath.Dir(base)!="/private/tmp" ||
   !strings.HasPrefix(filepath.Base(base),"cifleet-private-runtime-"){return deny}
+ return configureNativeRuntimeACLAt(ctx,m,namespace,filepath.Join(base,"evidence"),filepath.Base(parent),account,owner,func()bool{return ctx.Err()==nil})
+}
+
+// Private shared mutation seam. Caller has checked the fixed production or
+// synthetic namespace, protected ancestors and authority. Recheck the
+// supplied guard before reservation and again before exposing the slot.
+// Failure retains the fence and all partial ACL state; never roll back or
+// grant on a shared ancestor.
+func configureNativeRuntimeACLAt(ctx context.Context,m *RunnerTreeManifest,namespace,evidence,stage,account string,owner nativeRuntimeOwner,allowed func()bool)error{
+ deny:=errors.New("runtime ACL candidate not verified; retain reservation")
+ if ctx.Err()!=nil || os.Getuid()!=0 || os.Geteuid()!=0 ||
+  !NativeStageNameValid(stage) || !nativeRuntimeNamespaceClear(m) || allowed==nil ||
+  !nativeRuntimeAccountMatches(account,owner) ||
+  filepath.Base(namespace)!="runtime" || filepath.Base(evidence)!="evidence" ||
+  filepath.Dir(namespace)!=filepath.Dir(evidence){return deny}
+ base:=filepath.Dir(namespace)
+ parent:=filepath.Join(namespace,stage)
+ name:="job-runner"
  root:=filepath.Join(parent,name)
- for _,p:=range []string{base,namespace,parent,root}{
+ for _,p:=range []string{base,namespace,evidence,parent,root}{
+  canonical,err:=filepath.EvalSymlinks(p)
+  if err!=nil || canonical!=p{return deny}
   info,err:=os.Lstat(p)
   if err!=nil || !info.IsDir() || info.Mode().Perm()&0022!=0{return deny}
   st,ok:=info.Sys().(*syscall.Stat_t)
   if !ok || st.Uid!=0{return deny}
-  if (p==parent || p==root) && info.Mode()!=os.ModeDir|0700{return deny}
+  if (p==parent || p==root || p==evidence) && info.Mode()!=os.ModeDir|0700{return deny}
   if (p==base || p==namespace) && info.Mode()!=os.ModeDir|0755{return deny}
  }
  entries,err:=os.ReadDir(parent)
  if err!=nil || len(entries)!=1 || entries[0].Name()!=name || !entries[0].IsDir(){return deny}
  if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)!=nil{return deny}
  // No inherited or preexisting ACLs on the directories or placeholders.
- for _,p:=range []string{base,namespace,parent,root}{
+ for _,p:=range []string{base,namespace,evidence,parent,root}{
   if !inspectNativeRuntimeACL(ctx,p,account,""){return deny}
  }
  for _,n:=range nativeRuntimePlaceholders{
@@ -121,16 +138,16 @@ func configureNativeRuntimeACL(ctx context.Context,m *RunnerTreeManifest,parent,
  // Consume a single P00-wide publication reservation before ANY ACL
  // change. The protected synthetic evidence sibling is never published.
  // This is not a reusable lease; even partial failure retains the fence.
- evidence:=filepath.Join(base,"evidence")
- if !inspectNativeRuntimeACL(ctx,evidence,account,"") ||
+ if !allowed() || !inspectNativeRuntimeACL(ctx,evidence,account,"") ||
   reserveNativeRuntimePublication(ctx,evidence,filepath.Base(parent),m.ListenerDigest(),owner,0)!=nil{return deny}
  if !grant(root,nativeRuntimeListRights){return deny}
  for _,n:=range nativeRuntimePlaceholders{
   if !nativeRuntimeDirectory(n) && !grant(filepath.Join(root,n),"delete"){return deny}
  }
  if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)!=nil ||
-  !nativeRuntimeAccountMatches(account,owner) || ctx.Err()!=nil{return deny}
+  !nativeRuntimeAccountMatches(account,owner) || ctx.Err()!=nil || !allowed(){return deny}
  // The single-slot parent is exposed last. No shared evidence ACL.
  if !grant(parent,nativeRuntimeListRights){return deny}
+ if verifyPublishedNativeRuntime(ctx,m,namespace,evidence,stage,account,owner)!=nil{return deny}
  return nil
 }

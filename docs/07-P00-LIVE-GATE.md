@@ -132,3 +132,6 @@ Run 47013367238 三平台 raw logs success，19 JIT layout/Unix 各8 FD0/Darwin 
 
 
 Run 47015331550 三平台 raw logs success，Unix 各13 publication verifier cases、macOS published prelaunch observation true。空 ACL manifest 檢查改64 paths/batch、bounded ls numeric long -d -e、精確 path inventory/ACE rejection；具名 ACL 個別檢查、完整 tree 不變。17 parser cases + macOS 138 nonlinks multi-batch/late ACE denial 待 CI，11547 nonlinks 理論181 commands，非實測效能。無 production grant/live launch，NO-GO。
+
+
+Run 47016316654 三平台 raw logs success，17 ACL batch parser/138 nonlinks filesystem 0.17s（整個合成測試）/root regression。新增未接 CLI/未呼叫的 Darwin production-shaped publication adapter，固定 installed supervisor/Intel root/cifleet/ancestor、protected exact approval record + caller independently verified digest/explicit consent、single real stage、zero UID snapshot negative gate、pinned archive/shared one-shot grant，reserve 前與 parent grant 前重驗、grant 後 published verifier。11 approval cases/single-stage/host guard/hosted regression 待 CI。非 containment 或 launch permit；失敗保留，不自動 rollback/cleanup，無實機修改，NO-GO。
