@@ -124,6 +124,9 @@ done
  // A second grant is not an idempotent repair operation.
  if configureNativeRuntimeACL(ctx,m,parent,"job-runner","daemon",owner)==nil{t.Fatal("ACL replay accepted")}
  if configureNativeRuntimeACL(ctx,m,sibling,"job-runner","daemon",owner)==nil{t.Fatal("second stage publication accepted")}
+ if verifyPublishedNativeRuntime(ctx,m,namespace,evidence,stage,"daemon",owner)!=nil{t.Fatal("published runtime verification failed")}
+ if verifyPublishedNativeRuntime(ctx,m,namespace,evidence,siblingStage,"daemon",owner)==nil{t.Fatal("private sibling accepted as published")}
+ t.Log("published_runtime_prelaunch_observation_verified=true")
  run:=func(cred *syscall.Credential,script string){
   t.Helper()
   childCtx,stop:=context.WithTimeout(ctx,10*time.Second);defer stop()
@@ -232,6 +235,7 @@ done
  if t.Failed(){return}
  // A consumed config and exited synthetic child do not release the fence.
  if configureNativeRuntimeACL(ctx,m,sibling,"job-runner","daemon",owner)==nil{t.Fatal("publication fence released after consumption")}
+ if verifyPublishedNativeRuntime(ctx,m,namespace,evidence,stage,"daemon",owner)==nil{t.Fatal("consumed runtime accepted as fresh")}
  record,err:=os.ReadFile(filepath.Join(evidence,nativeRuntimePublicationSlot,"reservation.json"))
  expected,encodeErr:=encodeNativeRuntimePublication(stage,m.ListenerDigest(),owner)
  if err!=nil || encodeErr!=nil || !bytes.Equal(record,expected){t.Fatal("publication reservation changed")}

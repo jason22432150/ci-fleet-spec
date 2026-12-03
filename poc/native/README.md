@@ -375,3 +375,7 @@ Run 47011059519 passed all platforms and scoped private sibling/evidence checks.
 
 ## One-shot publication verified / internal JIT validation integration
 Run 47012167538 passed all platforms and concurrent/single-publication checks. Internal native invocation now validates the candidate JIT layout after inherited FD0 read, both command builders reject out-of-policy input, legacy adapter rejects before intent. Eight additional inherited pipe cases and Darwin construction regressions use fixed synthetic values. No live CLI or actual JIT; schema and protected runtime launch remain unverified. New CI pending.
+
+
+## Internal JIT verified / published runtime prelaunch observation
+Run 47013367238 passed all platforms and new JIT handoff cases. Added read-only published runtime verification with fixed Intel root namespace, independently pinned archive, exact publication record and ACL/full tree checks. Existing hosted fixture checks fresh/other/consumed slots, Unix reservation verification cases pending CI. No real publication, launch wire change or actual Runner. Full archive ACL cost and containment remain open.

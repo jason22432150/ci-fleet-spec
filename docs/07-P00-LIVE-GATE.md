@@ -126,3 +126,6 @@ Run 47011059519 三平台 raw logs success，root fixture namespace_acl_scope/pr
 
 
 Run 47012167538 三平台 raw logs success，Unix 各10 publication cases + root single_publication_fence=true/auto release=false。將既有 ValidateNativeJITLayout 接到 internal approved FD0 及兩 native command builders、legacy intent 前；8 inherited FD0 reexec cases + Darwin contract。仍僅 candidate schema，不開 live CLI、不取實際 JIT、不啟動 Runner；mutable legacy path 尚須替換，DisableUpdate 非 containment。待 CI，NO-GO。
+
+
+Run 47013367238 三平台 raw logs success，19 JIT layout/Unix 各8 FD0/Darwin 15 isolated command。新增 read-only published runtime prelaunch verifier：固定 Darwin Intel root、pinned archive、binding digest/UID/GID、private reservation canonical readback、exact ACL/full manifest 前後驗證；Hosted fresh/未公開 sibling/已消耗 slot check，13 Unix record cases 待 CI。無 ACL grant/live CLI/實機；非 TOCTOU 或 containment，full archive ACL scan 效能待驗證，NO-GO。

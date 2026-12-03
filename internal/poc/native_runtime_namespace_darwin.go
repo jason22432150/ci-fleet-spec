@@ -7,9 +7,7 @@ import (
  "errors"
  "io"
  "os"
- "path/filepath"
  "runtime"
- "syscall"
 )
 
 // Credential-free private preparation only. The fixed runtime root must
@@ -24,16 +22,7 @@ func PrepareNativePrivateRuntimeNamespace(ctx context.Context,stage string,archi
   !NativeStageNameValid(stage) || ctx.Err()!=nil || archive==nil ||
   !nativeRuntimeAccountMatches("cifleet",owner){return NativeSealedPayload{},deny}
  parent:=NativeSupervisorRuntimeRoot
- for d:=parent;;d=filepath.Dir(d){
-  info,err:=os.Lstat(d)
-  if err!=nil || !info.IsDir() || info.Mode().Perm()&0022!=0{return NativeSealedPayload{},deny}
-  st,ok:=info.Sys().(*syscall.Stat_t)
-  if !ok || st.Uid!=0 || (d==parent && info.Mode()!=os.ModeDir|0755){return NativeSealedPayload{},deny}
-  // Strict empty ACL policy for the new namespace. No allow ACE or
-  // inherited ACE. Do not modify any existing ancestor on failure.
-  if !inspectNativeRuntimeACL(ctx,d,"cifleet",""){return NativeSealedPayload{},deny}
-  if d=="/"{break}
- }
+ if !verifyNativeRuntimeAncestors(ctx,parent,0755){return NativeSealedPayload{},deny}
  p,err:=PinnedRunnerPackage("darwin","amd64")
  if err!=nil{return NativeSealedPayload{},deny}
  return reserveNativeRuntimeNamespace(ctx,parent,stage,archive,p,0,owner)
