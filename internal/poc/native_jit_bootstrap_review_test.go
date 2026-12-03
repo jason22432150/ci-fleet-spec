@@ -38,6 +38,14 @@ func TestNativeJITBootstrapReview(t *testing.T){
   {"sandbox URL",func(m map[string]string,w *nativeJITBootstrapExpectation){w.githubURL="https://github.com/jason22432150/ci-fleet-sandbox";m[".runner"]=strings.TrimSuffix(settings,"}")+`,"GitHubUrl":"https://github.com/jason22432150/ci-fleet-sandbox"}`},""},
   {"wrong repo even if expected",func(m map[string]string,w *nativeJITBootstrapExpectation){w.githubURL="https://github.com/other/repo";m[".runner"]=strings.TrimSuffix(settings,"}")+`,"GitHubUrl":"https://github.com/other/repo"}`},"settings"},
   {"invalid HTTPS even if expected",func(m map[string]string,w *nativeJITBootstrapExpectation){w.serverURL="http://service.invalid/runner";m[".runner"]=strings.Replace(settings,"https:","http:",1)},"settings"},
+  {"ambiguous OAuth migration fallback",func(m map[string]string,w *nativeJITBootstrapExpectation){
+   w.credential=nativeJITCredentialExpectation{scheme:"OAuth",authorizationURL:"https://service.invalid/authorize",authorizationURLV2:"https://service.invalid/v2",endpointURL:"https://service.invalid/authorize"}
+   m[".credentials"]=`{"Scheme":"OAuth","Data":{"clientId":"synthetic","authorizationUrl":"https://service.invalid/authorize","authorizationUrlV2":"https://service.invalid/v2"}}`
+  },"credential"},
+  {"explicit OAuth migration endpoint",func(m map[string]string,w *nativeJITBootstrapExpectation){
+   w.credential=nativeJITCredentialExpectation{scheme:"OAuth",authorizationURL:"https://service.invalid/authorize",authorizationURLV2:"https://service.invalid/v2",endpointURL:"https://service.invalid/token"}
+   m[".credentials"]=`{"Scheme":"OAuth","Data":{"clientId":"synthetic","authorizationUrl":"https://service.invalid/authorize","authorizationUrlV2":"https://service.invalid/v2","oauthEndpointUrl":"https://service.invalid/token"}}`
+  },""},
   {"wrong credential",func(m map[string]string,w *nativeJITBootstrapExpectation){m[".credentials"]="synthetic-only"},"credential"},
   {"wrong scheme",func(m map[string]string,w *nativeJITBootstrapExpectation){w.credential.scheme="OAuth"},"credential"},
   {"wrong RSA",func(m map[string]string,w *nativeJITBootstrapExpectation){m[".credentials_rsaparams"]="{}"},"RSA"},

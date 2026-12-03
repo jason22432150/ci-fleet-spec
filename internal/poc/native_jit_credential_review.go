@@ -63,7 +63,15 @@ func reviewNativeJITCredential(raw []byte,want nativeJITCredentialExpectation)er
   if values["authorizationUrlV2"]!=want.authorizationURLV2||
    (want.authorizationURLV2!=""&&!nativeJITReviewHTTPS(want.authorizationURLV2)){return deny}
   endpoint:=values["oauthEndpointUrl"]
-  if endpoint==""{endpoint=values["authorizationUrl"]}
+  if endpoint==""{
+   // Runner v2.338.2 may select authorizationUrlV2 when both
+   // allowAuthUrlV2 and HostContext.AllowAuthMigration are true.
+   // Missing oauthEndpointUrl then falls back to that effective URL.
+   // This offline review does not know those runtime flags. Only
+   // permit fallback when both possible endpoints are identical.
+   if want.authorizationURLV2!=""&&want.authorizationURLV2!=want.authorizationURL{return deny}
+   endpoint=values["authorizationUrl"]
+  }
   if !nativeJITReviewHTTPS(want.endpointURL)||endpoint!=want.endpointURL{return deny}
   if flag,exists:=values["requireFipsCryptography"];exists&&flag!="true"&&flag!="false"{return deny}
  default:return deny

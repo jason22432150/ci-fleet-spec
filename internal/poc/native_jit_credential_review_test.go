@@ -19,12 +19,21 @@ func TestNativeJITCredentialReview(t *testing.T){
  token:=`{"Scheme":"OAuthAccessToken","Data":{"token":"synthetic-only"}}`
  fallback:=oauth;fallback.endpointURL=auth
  v2:=oauth;v2.authorizationURLV2="https://service.invalid/v2"
+ v2Fallback:=v2;v2Fallback.endpointURL=auth
+ v2Effective:=v2;v2Effective.endpointURL=v2.authorizationURLV2
+ sameV2:=fallback;sameV2.authorizationURLV2=auth
+ missingEndpoint:=strings.Replace(good,`,"oauthEndpointUrl":"https://service.invalid/token"`,"",1)
+ ambiguous:=strings.Replace(missingEndpoint,`"clientId":`,`"authorizationUrlV2":"https://service.invalid/v2","clientId":`,1)
  for _,tc:=range []struct{name,raw string;want nativeJITCredentialExpectation;ok bool}{
   {"oauth",good,oauth,true},
   {"BOM","\ufeff"+good,oauth,true},
   {"token",token,access,true},
   {"fallback",strings.Replace(good,`,"oauthEndpointUrl":"https://service.invalid/token"`,"",1),fallback,true},
   {"explicit v2",strings.Replace(good,`"clientId":`,`"authorizationUrlV2":"https://service.invalid/v2","clientId":`,1),v2,true},
+  {"ambiguous v2 fallback legacy expectation",ambiguous,v2Fallback,false},
+  {"ambiguous v2 fallback migrated expectation",ambiguous,v2Effective,false},
+  {"identical v2 fallback",strings.Replace(missingEndpoint,`"clientId":`,`"authorizationUrlV2":"https://service.invalid/authorize","clientId":`,1),sameV2,true},
+  {"empty explicit endpoint",strings.Replace(good,endpoint,"",1),fallback,false},
   {"wrong scheme",good,access,false},
   {"unknown scheme",strings.Replace(good,"OAuth","Other",1),oauth,false},
   {"wrong endpoint",strings.Replace(good,"service.invalid/token","other.invalid/token",1),oauth,false},
