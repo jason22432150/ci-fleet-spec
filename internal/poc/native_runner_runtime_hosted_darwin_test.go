@@ -279,4 +279,7 @@ done
  if err!=nil || string(data)!="private-evidence"{t.Fatal("private evidence changed")}
  t.Log("go_runtime_fixture_acl_verified=true; one_shot_config_delete_verified=true; actual_runner_verified=false; live_launch_enabled=false")
  t.Log("namespace_acl_scope_verified=true; private_sibling_verified=true; evidence_unchanged=true")
+ t.Run("version_only_publication",func(t *testing.T){
+  testHostedVersionOnlyPublication(t,raw,pin,m,actor,outsider)
+ })
 }

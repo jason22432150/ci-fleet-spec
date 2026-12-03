@@ -13,20 +13,26 @@ import (
 
 const nativeRuntimePublicationSlot="p00-runtime-publication"
 const nativeRuntimePublicationProtocol="native-runtime-publication-v1"
+const nativeVersionOnlyPublicationProtocol="native-version-only-publication-v1"
 
 // Nonsecret one-shot reservation, not a launch approval or reusable lease.
 func encodeNativeRuntimePublication(stage,digest string,owner nativeRuntimeOwner)([]byte,error){
+ return encodeNativeRuntimePublicationKind(stage,digest,owner,false)
+}
+func encodeNativeRuntimePublicationKind(stage,digest string,owner nativeRuntimeOwner,versionOnly bool)([]byte,error){
  if !NativeStageNameValid(stage) || !nativeBindingDigest.MatchString(digest) ||
   !owner.valid() || owner.uid==0 || owner.gid==0 || owner.gid==80{
   return nil,errors.New("invalid native runtime publication identity")
  }
+ protocol:=nativeRuntimePublicationProtocol
+ if versionOnly{protocol=nativeVersionOnlyPublicationProtocol}
  return json.Marshal(struct{
   Protocol string `json:"protocol"`
   Stage string `json:"stage"`
   ListenerSHA string `json:"listener_sha256"`
   RunnerUID int `json:"runner_uid"`
   RunnerGID int `json:"runner_gid"`
- }{nativeRuntimePublicationProtocol,stage,digest,owner.uid,owner.gid})
+ }{protocol,stage,digest,owner.uid,owner.gid})
 }
 
 // Private filesystem seam. The caller must verify the trusted ancestor,
@@ -36,8 +42,11 @@ func encodeNativeRuntimePublication(stage,digest string,owner nativeRuntimeOwner
 // reservations. This deliberately restricts P00 to a single publication
 // until independent containment and operator recovery are designed.
 func reserveNativeRuntimePublication(ctx context.Context,parent,stage,digest string,owner nativeRuntimeOwner,uid int)error{
+ return reserveNativeRuntimePublicationKind(ctx,parent,stage,digest,owner,uid,false)
+}
+func reserveNativeRuntimePublicationKind(ctx context.Context,parent,stage,digest string,owner nativeRuntimeOwner,uid int,versionOnly bool)error{
  deny:=errors.New("native runtime publication denied; retain reservation")
- data,err:=encodeNativeRuntimePublication(stage,digest,owner)
+ data,err:=encodeNativeRuntimePublicationKind(stage,digest,owner,versionOnly)
  if err!=nil || ctx.Err()!=nil || uid!=os.Geteuid() ||
   !filepath.IsAbs(parent) || filepath.Clean(parent)!=parent{return deny}
  canonical,err:=filepath.EvalSymlinks(parent)

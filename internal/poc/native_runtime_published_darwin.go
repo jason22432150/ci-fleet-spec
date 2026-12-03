@@ -48,6 +48,9 @@ func verifyNativeRuntimeAncestors(ctx context.Context,root string,mode os.FileMo
 // ancestors. Exact ACL and manifest at observation time, not a TOCTOU
 // fence against an already running process with the same UID.
 func verifyPublishedNativeRuntime(ctx context.Context,m *RunnerTreeManifest,namespace,evidence,stage,account string,owner nativeRuntimeOwner)error{
+ return verifyPublishedNativeRuntimeKind(ctx,m,namespace,evidence,stage,account,owner,false)
+}
+func verifyPublishedNativeRuntimeKind(ctx context.Context,m *RunnerTreeManifest,namespace,evidence,stage,account string,owner nativeRuntimeOwner,versionOnly bool)error{
  deny:=errors.New("published runtime candidate not verified")
  if ctx.Err()!=nil || os.Getuid()!=0 || os.Geteuid()!=0 ||
   !nativeRuntimeAccountMatches(account,owner) || !NativeStageNameValid(stage) ||
@@ -70,21 +73,21 @@ func verifyPublishedNativeRuntime(ctx context.Context,m *RunnerTreeManifest,name
  if !ok || st.Uid!=0{return deny}
  entries,err:=os.ReadDir(slot)
  if err!=nil || len(entries)!=1 || entries[0].Name()!="job-runner" || !entries[0].IsDir(){return deny}
- if verifyNativeRuntimePublication(ctx,evidence,stage,m.ListenerDigest(),owner,0)!=nil{return deny}
+ if verifyNativeRuntimePublicationKind(ctx,evidence,stage,m.ListenerDigest(),owner,0,versionOnly)!=nil{return deny}
  for _,p:=range []string{filepath.Join(evidence,nativeRuntimePublicationSlot),filepath.Join(evidence,nativeRuntimePublicationSlot,"reservation.json")}{
   if !inspectNativeRuntimeACL(ctx,p,account,""){return deny}
  }
- if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)!=nil{return deny}
+ if verifyRunnerTreeLayoutKind(ctx,m,root,0,true,&owner,false,versionOnly)!=nil{return deny}
  for _,p:=range []string{slot,root}{
   if !inspectNativeRuntimeACL(ctx,p,account,nativeRuntimeListRights){return deny}
  }
- for _,name:=range nativeRuntimePlaceholders{
+ for _,name:=range nativeLayoutPlaceholders(versionOnly){
   rights:="delete";if nativeRuntimeDirectory(name){rights=""}
   if !inspectNativeRuntimeACL(ctx,filepath.Join(root,name),account,rights){return deny}
  }
  if !inspectNativePayloadEmptyACL(ctx,m,root){return deny}
- if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)!=nil ||
-  verifyNativeRuntimePublication(ctx,evidence,stage,m.ListenerDigest(),owner,0)!=nil ||
+ if verifyRunnerTreeLayoutKind(ctx,m,root,0,true,&owner,false,versionOnly)!=nil ||
+  verifyNativeRuntimePublicationKind(ctx,evidence,stage,m.ListenerDigest(),owner,0,versionOnly)!=nil ||
   !nativeRuntimeAccountMatches(account,owner) || ctx.Err()!=nil{return deny}
  return nil
 }

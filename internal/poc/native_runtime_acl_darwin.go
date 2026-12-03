@@ -100,6 +100,9 @@ func(e nativeRuntimeACLFailure)Error()string{
  // No ACL grant, publication reservation, subprocess execution from the
  // payload or permission to launch. Caller establishes trusted ancestors.
 func inspectNativePrivateRuntimeACL(ctx context.Context,m *RunnerTreeManifest,namespace,evidence,stage,account string,owner nativeRuntimeOwner)error{
+ return inspectNativePrivateRuntimeACLKind(ctx,m,namespace,evidence,stage,account,owner,false)
+}
+func inspectNativePrivateRuntimeACLKind(ctx context.Context,m *RunnerTreeManifest,namespace,evidence,stage,account string,owner nativeRuntimeOwner,versionOnly bool)error{
  phase:="guard"
  deny:=func()error{return nativeRuntimeACLFailure(phase)}
  if ctx.Err()!=nil || os.Getuid()!=0 || os.Geteuid()!=0 ||
@@ -126,13 +129,13 @@ func inspectNativePrivateRuntimeACL(ctx context.Context,m *RunnerTreeManifest,na
  entries,err:=os.ReadDir(parent)
  if err!=nil || len(entries)!=1 || entries[0].Name()!=name || !entries[0].IsDir(){return deny()}
  phase="private_tree"
- if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)!=nil{return deny()}
+ if verifyRunnerTreeLayoutKind(ctx,m,root,0,true,&owner,false,versionOnly)!=nil{return deny()}
  phase="private_metadata_acl"
  // No inherited or preexisting ACLs on the directories or placeholders.
  for _,p:=range []string{base,namespace,evidence,parent,root}{
   if !inspectNativeRuntimeACL(ctx,p,account,""){return deny()}
  }
- for _,n:=range nativeRuntimePlaceholders{
+ for _,n:=range nativeLayoutPlaceholders(versionOnly){
   if !inspectNativeRuntimeACL(ctx,filepath.Join(root,n),account,""){return deny()}
  }
  // Also reject preexisting ACL on every regular file and directory in
@@ -148,8 +151,23 @@ func inspectNativePrivateRuntimeACL(ctx context.Context,m *RunnerTreeManifest,na
 // Failure retains the fence and all partial ACL state; never roll back or
 // grant on a shared ancestor.
 func configureNativeRuntimeACLAt(ctx context.Context,m *RunnerTreeManifest,namespace,evidence,stage,account string,owner nativeRuntimeOwner,allowed func()bool)error{
+ return configureNativeRuntimeACLKind(ctx,m,namespace,evidence,stage,account,owner,allowed,false)
+}
+
+// For now version-only exposure is hosted synthetic only. The future fixed
+// operator diagnostic must establish its own distinct executable authority.
+func configureHostedNativeVersionOnlyACL(ctx context.Context,m *RunnerTreeManifest,namespace,evidence,stage string,owner nativeRuntimeOwner,allowed func()bool)error{
+ base:=filepath.Dir(namespace)
+ if os.Getenv("P00_HOSTED_PRIVATE_RUNTIME_FIXTURE")!="1" ||
+  filepath.Dir(base)!="/private/tmp" || !strings.HasPrefix(filepath.Base(base),"cifleet-version-only-") ||
+  filepath.Join(base,"evidence")!=evidence || !nativeRuntimeAccountMatches("daemon",owner){
+  return nativeRuntimeACLFailure("guard")
+ }
+ return configureNativeRuntimeACLKind(ctx,m,namespace,evidence,stage,"daemon",owner,allowed,true)
+}
+func configureNativeRuntimeACLKind(ctx context.Context,m *RunnerTreeManifest,namespace,evidence,stage,account string,owner nativeRuntimeOwner,allowed func()bool,versionOnly bool)error{
  if allowed==nil{return nativeRuntimeACLFailure("guard")}
- if err:=inspectNativePrivateRuntimeACL(ctx,m,namespace,evidence,stage,account,owner);err!=nil{return err}
+ if err:=inspectNativePrivateRuntimeACLKind(ctx,m,namespace,evidence,stage,account,owner,versionOnly);err!=nil{return err}
  phase:="publication_guard"
  deny:=func()error{return nativeRuntimeACLFailure(phase)}
  parent:=filepath.Join(namespace,stage)
@@ -169,15 +187,15 @@ func configureNativeRuntimeACLAt(ctx context.Context,m *RunnerTreeManifest,names
  phase="publication_evidence_acl"
  if !inspectNativeRuntimeACL(ctx,evidence,account,""){return deny()}
  phase="publication_reservation"
- if reserveNativeRuntimePublication(ctx,evidence,filepath.Base(parent),m.ListenerDigest(),owner,0)!=nil{return deny()}
+ if reserveNativeRuntimePublicationKind(ctx,evidence,filepath.Base(parent),m.ListenerDigest(),owner,0,versionOnly)!=nil{return deny()}
  phase="root_acl"
  if !grant(root,nativeRuntimeListRights){return deny()}
  phase="placeholder_acl"
- for _,n:=range nativeRuntimePlaceholders{
+ for _,n:=range nativeLayoutPlaceholders(versionOnly){
   if !nativeRuntimeDirectory(n) && !grant(filepath.Join(root,n),"delete"){return deny()}
  }
  phase="post_grant_tree_identity"
- if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)!=nil ||
+ if verifyRunnerTreeLayoutKind(ctx,m,root,0,true,&owner,false,versionOnly)!=nil ||
   !nativeRuntimeAccountMatches(account,owner) || ctx.Err()!=nil{return deny()}
  phase="exposure_guard"
  if !allowed(){return deny()}
@@ -185,6 +203,6 @@ func configureNativeRuntimeACLAt(ctx context.Context,m *RunnerTreeManifest,names
  phase="stage_acl"
  if !grant(parent,nativeRuntimeListRights){return deny()}
  phase="published_verification"
- if verifyPublishedNativeRuntime(ctx,m,namespace,evidence,stage,account,owner)!=nil{return deny()}
+ if verifyPublishedNativeRuntimeKind(ctx,m,namespace,evidence,stage,account,owner,versionOnly)!=nil{return deny()}
  return nil
 }

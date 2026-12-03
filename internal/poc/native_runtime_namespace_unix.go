@@ -17,6 +17,12 @@ import (
 // removed, even when archive validation or materialization fails.
 // No ACL grant, real JIT or process launch.
 func reserveNativeRuntimeNamespace(ctx context.Context,parent,stage string,archive io.Reader,p RunnerPackage,uid int,owner nativeRuntimeOwner)(NativeSealedPayload,error){
+ return reserveNativeRuntimeNamespaceKind(ctx,parent,stage,archive,p,uid,owner,false)
+}
+func reserveNativeVersionOnlyNamespace(ctx context.Context,parent,stage string,archive io.Reader,p RunnerPackage,uid int,owner nativeRuntimeOwner)(NativeSealedPayload,error){
+ return reserveNativeRuntimeNamespaceKind(ctx,parent,stage,archive,p,uid,owner,true)
+}
+func reserveNativeRuntimeNamespaceKind(ctx context.Context,parent,stage string,archive io.Reader,p RunnerPackage,uid int,owner nativeRuntimeOwner,versionOnly bool)(NativeSealedPayload,error){
  deny:=errors.New("private runtime namespace not prepared; retain reservation")
  if ctx.Err()!=nil || archive==nil || !NativeStageNameValid(stage) ||
   !owner.valid() || uid!=os.Geteuid() ||
@@ -29,7 +35,7 @@ func reserveNativeRuntimeNamespace(ctx context.Context,parent,stage string,archi
  if !ok || int(st.Uid)!=uid{return NativeSealedPayload{},deny}
  slot:=filepath.Join(parent,stage)
  if os.Mkdir(slot,0700)!=nil || os.Chmod(slot,0700)!=nil || syncSealedDir(parent)!=nil{return NativeSealedPayload{},deny}
- got,err:=materializeSealedRunnerLayout(ctx,slot,"job-runner",archive,p,uid,&owner)
+ got,err:=materializeSealedRunnerLayoutKind(ctx,slot,"job-runner",archive,p,uid,&owner,versionOnly)
  if err!=nil{return NativeSealedPayload{},deny}
  after,err:=os.Lstat(parent)
  if err!=nil || !os.SameFile(before,after) || after.Mode()!=before.Mode(){return NativeSealedPayload{},deny}

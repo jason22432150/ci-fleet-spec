@@ -16,8 +16,11 @@ import (
 // accepting a partial record. Caller verifies the protected ancestors
 // and their ACL separately. This is observation, never release/cleanup.
 func verifyNativeRuntimePublication(ctx context.Context,parent,stage,digest string,owner nativeRuntimeOwner,uid int)error{
+ return verifyNativeRuntimePublicationKind(ctx,parent,stage,digest,owner,uid,false)
+}
+func verifyNativeRuntimePublicationKind(ctx context.Context,parent,stage,digest string,owner nativeRuntimeOwner,uid int,versionOnly bool)error{
  deny:=errors.New("native runtime publication not verified")
- want,err:=encodeNativeRuntimePublication(stage,digest,owner)
+ want,err:=encodeNativeRuntimePublicationKind(stage,digest,owner,versionOnly)
  if err!=nil || ctx.Err()!=nil || uid!=os.Geteuid() ||
   !filepath.IsAbs(parent) || filepath.Clean(parent)!=parent{return deny}
  canonical,err:=filepath.EvalSymlinks(parent)
