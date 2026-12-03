@@ -82,9 +82,7 @@ func verifyPublishedNativeRuntime(ctx context.Context,m *RunnerTreeManifest,name
   rights:="delete";if nativeRuntimeDirectory(name){rights=""}
   if !inspectNativeRuntimeACL(ctx,filepath.Join(root,name),account,rights){return deny}
  }
- for name,e:=range m.entries{
-  if e.link=="" && !inspectNativeRuntimeACL(ctx,filepath.Join(root,filepath.FromSlash(name)),account,""){return deny}
- }
+ if !inspectNativePayloadEmptyACL(ctx,m,root){return deny}
  if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)!=nil ||
   verifyNativeRuntimePublication(ctx,evidence,stage,m.ListenerDigest(),owner,0)!=nil ||
   !nativeRuntimeAccountMatches(account,owner) || ctx.Err()!=nil{return deny}

@@ -129,3 +129,6 @@ Run 47012167538 三平台 raw logs success，Unix 各10 publication cases + root
 
 
 Run 47013367238 三平台 raw logs success，19 JIT layout/Unix 各8 FD0/Darwin 15 isolated command。新增 read-only published runtime prelaunch verifier：固定 Darwin Intel root、pinned archive、binding digest/UID/GID、private reservation canonical readback、exact ACL/full manifest 前後驗證；Hosted fresh/未公開 sibling/已消耗 slot check，13 Unix record cases 待 CI。無 ACL grant/live CLI/實機；非 TOCTOU 或 containment，full archive ACL scan 效能待驗證，NO-GO。
+
+
+Run 47015331550 三平台 raw logs success，Unix 各13 publication verifier cases、macOS published prelaunch observation true。空 ACL manifest 檢查改64 paths/batch、bounded ls numeric long -d -e、精確 path inventory/ACE rejection；具名 ACL 個別檢查、完整 tree 不變。17 parser cases + macOS 138 nonlinks multi-batch/late ACE denial 待 CI，11547 nonlinks 理論181 commands，非實測效能。無 production grant/live launch，NO-GO。

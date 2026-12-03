@@ -110,9 +110,7 @@ func configureNativeRuntimeACL(ctx context.Context,m *RunnerTreeManifest,parent,
  }
  // Also reject preexisting ACL on every regular file and directory in
  // the sealed payload. Never follow a manifest symlink via ls.
- for n,e:=range m.entries{
-  if e.link=="" && !inspectNativeRuntimeACL(ctx,filepath.Join(root,filepath.FromSlash(n)),account,""){return deny}
- }
+ if !inspectNativePayloadEmptyACL(ctx,m,root){return deny}
  grant:=func(path,rights string)bool{
   bounded,cancel:=context.WithTimeout(ctx,5*time.Second);defer cancel()
   cmd:=exec.CommandContext(bounded,"/bin/chmod","+a","user:"+account+" allow "+rights,path)

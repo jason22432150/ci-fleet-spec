@@ -379,3 +379,7 @@ Run 47012167538 passed all platforms and concurrent/single-publication checks. I
 
 ## Internal JIT verified / published runtime prelaunch observation
 Run 47013367238 passed all platforms and new JIT handoff cases. Added read-only published runtime verification with fixed Intel root namespace, independently pinned archive, exact publication record and ACL/full tree checks. Existing hosted fixture checks fresh/other/consumed slots, Unix reservation verification cases pending CI. No real publication, launch wire change or actual Runner. Full archive ACL cost and containment remain open.
+
+
+## Published runtime verification passed / ACL batch inspection
+Run 47015331550 passed all platforms and the hosted published runtime observation. Empty-ACL manifest checks now use bounded 64-path batches, exact path coverage and reject any ACE; individual named ACL checks and full tree verification remain unchanged. Added parser and actual multi-batch filesystem tests. New CI pending; full official package timing not measured. No live launch or deployment.
