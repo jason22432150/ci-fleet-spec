@@ -107,6 +107,7 @@ func writeNativeJITSyntheticSeed(ctx context.Context,base string,b NativeJobBind
  }
  after,ok:=nativeJITInitializationDirectory(base,uid)
  if !ok||!os.SameFile(before,after)||ctx.Err()!=nil||verifyNativeJITSyntheticSeed(ctx,base,b,owner)!=nil{return deny}
+ if recordNativeJITSyntheticCompletion(ctx,base,b,owner)!=nil{return deny}
  return nil
 }
 
@@ -134,7 +135,7 @@ func TestNativeJITSyntheticSeed(t *testing.T){
   write:=func()error{return writeNativeJITSyntheticSeed(ctx,base,b,owner,func(n int){
    if (name=="cancel after first"&&n==1)||(name=="cancel after second"&&n==2){cancel()}
   })}
-  observe:=func(binding NativeJobBinding)error{return verifyNativeJITSyntheticSeed(context.Background(),base,binding,owner)}
+  observe:=func(binding NativeJobBinding)error{return verifyNativeJITSyntheticCompletion(context.Background(),base,binding,owner)}
   switch name{
   case "preexisting root","partial intent","published","cancel before":
    if write()==nil||observe(b)==nil{t.Fatal("unsafe initial state accepted")}
