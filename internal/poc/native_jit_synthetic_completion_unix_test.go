@@ -37,14 +37,21 @@ func encodeNativeJITSyntheticCompletion(b NativeJobBinding,owner nativeRuntimeOw
 // An existing completion slot, including a partial record, is consumed.
 // No resume, replay, repair, deletion, credential bytes or hashes.
 func recordNativeJITSyntheticCompletion(ctx context.Context,base string,b NativeJobBinding,owner nativeRuntimeOwner)error{
- deny:=errors.New("synthetic completion denied; retain fixture")
  data,err:=encodeNativeJITSyntheticCompletion(b,owner)
- if err!=nil||ctx.Err()!=nil||verifyNativeJITSyntheticSeed(ctx,base,b,owner)!=nil{return deny}
+ if err!=nil{return err}
+ return recordNativeSyntheticCompletionKind(ctx,base,nativeJITSyntheticCompletionSlot,data,func()error{return verifyNativeJITSyntheticSeed(ctx,base,b,owner)})
+}
+
+// Test-only shared exclusive record writer. The exact expected record and
+// verification closure are supplied by fixed synthetic fixture adapters.
+func recordNativeSyntheticCompletionKind(ctx context.Context,base,slotName string,data []byte,check func()error)error{
+ deny:=errors.New("synthetic completion denied; retain fixture")
+ if len(data)==0||len(data)>4096||check==nil||ctx.Err()!=nil||check()!=nil{return deny}
  evidence:=filepath.Join(base,"evidence")
  uid:=os.Geteuid()
  before,ok:=nativeJITInitializationDirectory(evidence,uid)
  if !ok{return deny}
- slot:=filepath.Join(evidence,nativeJITSyntheticCompletionSlot)
+ slot:=filepath.Join(evidence,slotName)
  if os.Mkdir(slot,0700)!=nil{return deny}
  if os.Chmod(slot,0700)!=nil||syncSealedDir(evidence)!=nil||ctx.Err()!=nil{return deny}
  f,err:=os.OpenFile(filepath.Join(slot,"completion.json"),os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600)
@@ -56,21 +63,26 @@ func recordNativeJITSyntheticCompletion(ctx context.Context,base string,b Native
  closeErr:=f.Close()
  if writeErr!=nil||closeErr!=nil||syncSealedDir(slot)!=nil||syncSealedDir(evidence)!=nil{return deny}
  after,ok:=nativeJITInitializationDirectory(evidence,uid)
- if !ok||!os.SameFile(before,after)||verifyNativeJITSyntheticCompletion(ctx,base,b,owner)!=nil{return deny}
+ if !ok||!os.SameFile(before,after)||verifyNativeSyntheticCompletionKind(ctx,base,slotName,data,check)!=nil{return deny}
  return nil
 }
 
 // Read-only observation, requires both exact records and fresh complete
 // synthetic bytes. No completion can repair or bypass a partial intent.
 func verifyNativeJITSyntheticCompletion(ctx context.Context,base string,b NativeJobBinding,owner nativeRuntimeOwner)error{
- deny:=errors.New("synthetic completion not verified")
  want,err:=encodeNativeJITSyntheticCompletion(b,owner)
- if err!=nil||ctx.Err()!=nil||verifyNativeJITSyntheticSeed(ctx,base,b,owner)!=nil{return deny}
+ if err!=nil{return err}
+ return verifyNativeSyntheticCompletionKind(ctx,base,nativeJITSyntheticCompletionSlot,want,func()error{return verifyNativeJITSyntheticSeed(ctx,base,b,owner)})
+}
+
+func verifyNativeSyntheticCompletionKind(ctx context.Context,base,slotName string,want []byte,check func()error)error{
+ deny:=errors.New("synthetic completion not verified")
+ if len(want)==0||len(want)>4096||check==nil||ctx.Err()!=nil||check()!=nil{return deny}
  uid:=os.Geteuid()
  evidence:=filepath.Join(base,"evidence")
  parent,ok:=nativeJITInitializationDirectory(evidence,uid)
  if !ok{return deny}
- slot:=filepath.Join(evidence,nativeJITSyntheticCompletionSlot)
+ slot:=filepath.Join(evidence,slotName)
  slotInfo,ok:=nativeJITInitializationDirectory(slot,uid)
  if !ok{return deny}
  path:=filepath.Join(slot,"completion.json")
@@ -92,7 +104,7 @@ func verifyNativeJITSyntheticCompletion(ctx context.Context,base string,b Native
  if err!=nil||pathErr!=nil||!valid(after)||!valid(current)||!sameTreeFile(opened,after)||!sameTreeFile(opened,current){return deny}
  entries,err:=os.ReadDir(slot)
  if err!=nil||len(entries)!=1||entries[0].Name()!="completion.json"{return deny}
- if verifyNativeJITSyntheticSeed(ctx,base,b,owner)!=nil{return deny}
+ if check()!=nil{return deny}
  for _,d:=range []struct{path string;before os.FileInfo}{{evidence,parent},{slot,slotInfo}}{
   after,ok:=nativeJITInitializationDirectory(d.path,uid)
   if !ok||!sameTreeFile(d.before,after){return deny}
