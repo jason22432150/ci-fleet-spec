@@ -351,3 +351,7 @@ Run 46933979332 passed all platforms; nine Unix runtime candidate cases and seal
 
 ## Hosted fixture workflow repair
 Commit 1166951 had a failed Actions check suite with zero jobs due to a malformed workflow insertion. Reconstructed the workflow using literal insertion; local YAML parsing, matrix/step checks and bash syntax checks passed and blob hash matched. Actual hosted fixture not yet executed; no permission or test policy change.
+
+
+## Distinct UID access verified / Go fixture ACL phase
+Run 46934865649 passed all platforms and the explicitly executed hosted root distinct-UID probe. Extended only that fresh synthetic fixture with named actor ACLs, ancestor listing, fixed inert executable, config/work write-read and cleanup, outsider denial and protected namespace denial; verify full tree before one-shot config deletion and consumed payload afterward. No production ACL grant, real credentials or Runner invocation. Hosted CI pending.

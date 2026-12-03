@@ -56,6 +56,7 @@ func TestHostedPrivateRuntimeDistinctUID(t *testing.T){
   {listenerArchivePath,tar.TypeReg,"listener",0755},
   {"other",tar.TypeReg,"data",0644},
   {"alias",tar.TypeSymlink,"",0755},
+  {"run.sh",tar.TypeReg,"#!/bin/sh\nprintf '%s' synthetic-payload\n",0755},
  })
  sum:=sha256.Sum256(raw)
  pin:=RunnerPackage{Size:int64(len(raw)),SHA256:hex.EncodeToString(sum[:])}
@@ -105,4 +106,116 @@ done
   })
  }
  t.Log("private_runtime_distinct_uid_verified=true; runnable_acl_verified=false; live_launch_enabled=false")
+ // A separate synthetic-only phase grants access to this fresh fixture,
+ // NEVER to the actual protected evidence ancestor or a real Runner.
+ if t.Failed(){return}
+ grant:=func(path,rule string){
+  cmd:=exec.CommandContext(ctx,"/bin/chmod","+a",rule,path)
+  cmd.Dir="/";cmd.Env=[]string{"PATH=/usr/bin:/bin"}
+  cmd.Stdout,cmd.Stderr=io.Discard,io.Discard
+  if cmd.Run()!=nil{t.Fatal("fixture ACL grant failed")}
+ }
+ // Root and per-file ACLs first; expose the single-slot fixture parent last.
+ rights:="user:daemon allow list,search,readattr,readextattr,readsecurity"
+ grant(root,rights)
+ for _,name:=range nativeRuntimePlaceholders{
+  if !nativeRuntimeDirectory(name){grant(filepath.Join(root,name),"user:daemon allow delete")}
+ }
+ grant(parent,rights)
+ run:=func(cred *syscall.Credential,script string){
+  t.Helper()
+  childCtx,stop:=context.WithTimeout(ctx,10*time.Second);defer stop()
+  cmd:=exec.CommandContext(childCtx,"/bin/sh","-c",script,"fixture",root,parent,strconv.FormatUint(uint64(cred.Uid),10),strconv.FormatUint(uint64(cred.Gid),10))
+  cmd.Dir="/";cmd.Env=[]string{"PATH=/usr/bin:/bin","LC_ALL=C"}
+  cmd.SysProcAttr=&syscall.SysProcAttr{Credential:cred}
+  cmd.Stdout,cmd.Stderr=io.Discard,io.Discard
+  if err:=cmd.Run();err!=nil{
+   if e,ok:=err.(*exec.ExitError);ok{t.Fatalf("runtime ACL fixture failed: code %d",e.ExitCode())}
+   t.Fatal("runtime ACL fixture unavailable")
+  }
+ }
+ const identityCheck=`set -eu
+[ "$(/usr/bin/id -u)" = "$3" ] && [ "$(/usr/bin/id -ru)" = "$3" ] || exit 30
+[ "$(/usr/bin/id -g)" = "$4" ] && [ "$(/usr/bin/id -rg)" = "$4" ] || exit 31
+`
+ t.Run("acl_outsider",func(t *testing.T){
+  run(outsider,identityCheck+`if /bin/ls "$2" >/dev/null 2>&1; then exit 32; fi
+if /bin/ls "$1" >/dev/null 2>&1; then exit 33; fi
+if /bin/cat "$1/bin/Runner.Listener" >/dev/null 2>&1; then exit 34; fi
+if "$1/run.sh" >/dev/null 2>&1; then exit 35; fi
+for name in .runner .credentials .credentials_rsaparams; do
+ if /bin/cat "$1/$name" >/dev/null 2>&1; then exit 36; fi
+ if (printf '%s' denied > "$1/$name") 2>/dev/null; then exit 37; fi
+done
+for name in _work _diag; do
+ if (printf '%s' denied > "$1/$name/probe") 2>/dev/null; then exit 38; fi
+done
+`)
+  if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)!=nil{t.Fatal("outsider changed runtime")}
+ })
+ if t.Failed(){return}
+ t.Run("acl_actor",func(t *testing.T){
+  run(actor,identityCheck+`/bin/ls "$2" >/dev/null || exit 40
+/bin/ls "$1" >/dev/null || exit 41
+[ "$(/bin/cat "$1/bin/Runner.Listener")" = listener ] || exit 42
+[ "$(/bin/cat "$1/alias")" = data ] || exit 43
+[ "$("$1/run.sh")" = synthetic-payload ] || exit 44
+for name in .runner .credentials .credentials_rsaparams; do
+ printf '%s' synthetic > "$1/$name" || exit 45
+ [ "$(/bin/cat "$1/$name")" = synthetic ] || exit 46
+ : > "$1/$name" || exit 47
+done
+for name in _work _diag; do
+ printf '%s' synthetic > "$1/$name/probe" || exit 48
+ [ "$(/bin/cat "$1/$name/probe")" = synthetic ] || exit 49
+ /bin/rm "$1/$name/probe" || exit 50
+done
+if (printf '%s' denied > "$1/bin/Runner.Listener") 2>/dev/null; then exit 51; fi
+if /bin/chmod 0777 "$1/bin/Runner.Listener" 2>/dev/null; then exit 52; fi
+if /bin/mv "$1/bin" "$1/bin-replaced" 2>/dev/null; then exit 53; fi
+if /bin/mv "$1" "$1-replaced" 2>/dev/null; then exit 54; fi
+if /bin/rm "$1/run.sh" 2>/dev/null; then exit 55; fi
+if /bin/ln "$1/other" "$1/hardlink" 2>/dev/null; then exit 56; fi
+if /bin/ln -s other "$1/symlink" 2>/dev/null; then exit 57; fi
+if /bin/mkdir "$1/bin.synthetic-version" 2>/dev/null; then exit 58; fi
+if (printf '%s' denied > "$1/unexpected") 2>/dev/null; then exit 59; fi
+`)
+  if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)!=nil{t.Fatal("actor changed protected payload or left runtime data")}
+ })
+ if t.Failed(){return}
+ t.Run("acl_one_shot_delete",func(t *testing.T){
+  run(actor,identityCheck+`for name in .runner .credentials .credentials_rsaparams; do
+ /bin/rm "$1/$name" || exit 60
+ if (printf '%s' denied > "$1/$name") 2>/dev/null; then exit 61; fi
+done
+`)
+  // Independently check exact consumed root and all synthetic payload
+  // contents/metadata, without recreating config files or altering ACLs.
+  expected:=map[string]bool{"bin":true,"other":true,"alias":true,"run.sh":true,"_work":true,"_diag":true}
+  entries,err:=os.ReadDir(root)
+  if err!=nil || len(entries)!=len(expected){t.Fatal("consumed root entries invalid")}
+  for _,e:=range entries{if !expected[e.Name()]{t.Fatal("unexpected consumed root entry")}}
+  for _,name:=range nativeRuntimePlaceholders{
+   path:=filepath.Join(root,name)
+   info,err:=os.Lstat(path)
+   if nativeRuntimeDirectory(name){
+    if err!=nil || !validNativeRuntimePlaceholder(path,name,info,owner){t.Fatal("runtime directory changed")}
+   }else if !os.IsNotExist(err){t.Fatal("consumed config still exists")}
+  }
+  for name,e:=range m.entries{
+   path:=filepath.Join(root,filepath.FromSlash(name))
+   info,err:=os.Lstat(path)
+   if err!=nil || sealedTreeMetadataReason(info,0,e)!=""{t.Fatal("consumed payload metadata changed")}
+   if e.link!=""{
+    value,err:=os.Readlink(path);if err!=nil || value!=e.link{t.Fatal("consumed link changed")}
+   }else if !e.dir{
+    data,err:=os.ReadFile(path);digest:=sha256.Sum256(data)
+    if err!=nil || hex.EncodeToString(digest[:])!=e.digest{t.Fatal("consumed payload content changed")}
+   }
+  }
+  bin,err:=os.ReadDir(filepath.Join(root,"bin"))
+  if err!=nil || len(bin)!=1 || bin[0].Name()!="Runner.Listener"{t.Fatal("consumed bin entries invalid")}
+ })
+ if t.Failed(){return}
+ t.Log("go_runtime_fixture_acl_verified=true; one_shot_config_delete_verified=true; actual_runner_verified=false; live_launch_enabled=false")
 }
