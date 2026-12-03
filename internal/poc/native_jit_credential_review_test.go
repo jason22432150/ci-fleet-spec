@@ -49,7 +49,8 @@ func TestNativeJITCredentialReview(t *testing.T){
  }
 }
 
-func TestNativeJITRSAReview(t *testing.T){
+func nativeJITSyntheticRSAFixture(t *testing.T)map[string]string{
+ t.Helper()
  // Disposable synthetic key generated in memory, never service-issued,
  // never printed or persisted. Only canonical .NET parameter fixtures.
  k,err:=rsa.GenerateKey(rand.Reader,2048)
@@ -63,6 +64,16 @@ func TestNativeJITRSAReview(t *testing.T){
   "exponent":enc(big.NewInt(int64(k.E)),3),"inverseQ":enc(new(big.Int).ModInverse(q,p),128),
   "modulus":enc(k.N,256),"p":enc(p,128),"q":enc(q,128),
  }
+ return fixture
+}
+
+func TestNativeJITRSAReview(t *testing.T){
+ fixture:=nativeJITSyntheticRSAFixture(t)
+ one:=big.NewInt(1)
+ modulusBytes,err:=base64.StdEncoding.DecodeString(fixture["modulus"])
+ if err!=nil{t.Fatal("synthetic modulus decode")}
+ modulus:=new(big.Int).SetBytes(modulusBytes)
+ enc:=func(v *big.Int,n int)string{return base64.StdEncoding.EncodeToString(v.FillBytes(make([]byte,n)))}
  for _,tc:=range []struct{name string;edit func(map[string]string);ok bool}{
   {"valid",nil,true},
   {"missing",func(m map[string]string){delete(m,"d")},false},
@@ -73,7 +84,7 @@ func TestNativeJITRSAReview(t *testing.T){
   {"zero",func(m map[string]string){m["d"]=enc(big.NewInt(0),256)},false},
   {"exponent",func(m map[string]string){m["exponent"]=enc(big.NewInt(3),3)},false},
   {"same primes",func(m map[string]string){m["q"]=m["p"]},false},
-  {"modulus mismatch",func(m map[string]string){m["modulus"]=enc(new(big.Int).Add(k.N,one),256)},false},
+  {"modulus mismatch",func(m map[string]string){m["modulus"]=enc(new(big.Int).Add(modulus,one),256)},false},
   {"crt mismatch",func(m map[string]string){m["dp"]=enc(big.NewInt(1),128)},false},
   {"inverse mismatch",func(m map[string]string){m["inverseQ"]=enc(big.NewInt(1),128)},false},
  }{t.Run(tc.name,func(t *testing.T){
