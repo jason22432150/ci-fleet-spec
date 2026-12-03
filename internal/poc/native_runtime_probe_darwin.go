@@ -71,6 +71,7 @@ type NativeRuntimeProbeObservation struct{
  FixtureACLVerified bool `json:"fixture_acl_verified"`
  EffectiveAccessVerified bool `json:"effective_access_verified"`
  VersionVerified bool `json:"version_verified"`
+ VersionAttempt *NativeVersionAttemptObservation `json:"version_attempt,omitempty"`
  PostVersionTreeVerified bool `json:"post_version_tree_verified"`
  UIDSnapshotZeroAfter bool `json:"uid_snapshot_zero_after"`
  LiveLaunchEnabled bool `json:"live_launch_enabled"`
@@ -186,7 +187,7 @@ func probeNativePinnedRuntime(ctx context.Context,archive io.Reader,second bool)
  }
  v.FixtureACLVerified=true
  root:=filepath.Join(namespace,scope.stage,"job-runner")
- child:=func(limit time.Duration,exe string,args ...string)(*exec.Cmd,context.CancelFunc){
+ child:=func(limit time.Duration,exe string,args ...string)(*exec.Cmd,context.Context,context.CancelFunc){
   bounded,cancel:=context.WithTimeout(ctx,limit)
   cmd:=exec.CommandContext(bounded,exe,args...)
   cmd.Dir=root
@@ -194,7 +195,7 @@ func probeNativePinnedRuntime(ctx context.Context,archive io.Reader,second bool)
   cmd.Env=[]string{"HOME="+filepath.Join(root,"_work"),"TMPDIR="+filepath.Join(root,"_work"),"USER=cifleet","LOGNAME=cifleet","PATH=/usr/bin:/bin:/usr/sbin:/sbin","LC_ALL=C"}
   cmd.SysProcAttr=&syscall.SysProcAttr{Credential:&syscall.Credential{Uid:uint32(uid),Gid:uint32(gid),Groups:[]uint32{uint32(gid)}}}
   cmd.Stderr=io.Discard
-  return cmd,cancel
+  return cmd,bounded,cancel
  }
  v.Phase="effective_access"
  if !allowed(){return v,deny}
@@ -224,18 +225,18 @@ for d in _work _diag; do
  /bin/rm "$1/$d/version-probe"
 done
 `
- cmd,stop:=child(30*time.Second,"/bin/sh","-c",script,"fixture",root,strconv.FormatUint(uid,10),strconv.FormatUint(gid,10),evidence)
+ cmd,_,stop:=child(30*time.Second,"/bin/sh","-c",script,"fixture",root,strconv.FormatUint(uid,10),strconv.FormatUint(gid,10),evidence)
  cmd.Stdout=io.Discard
  err=cmd.Run();stop()
  if err!=nil || !allowed() || verifyPublishedNativeRuntime(ctx,m,namespace,evidence,scope.stage,"cifleet",owner)!=nil{return v,deny}
  v.EffectiveAccessVerified=true
  v.Phase="version"
  if !allowed(){return v,deny}
- cmd,stop=child(60*time.Second,filepath.Join(root,"bin","Runner.Listener"),"--version")
- var output nativeACLBuffer
- cmd.Stdout=&output
- err=cmd.Run();stop()
- if err!=nil || output.data.String()!=RunnerVersion+"\n"{return v,deny}
+ cmd,versionCtx,stop:=child(60*time.Second,filepath.Join(root,"bin","Runner.Listener"),"--version")
+ attempt:=observeNativeVersionAttempt(versionCtx,cmd)
+ stop()
+ v.VersionAttempt=&attempt
+ if attempt.Failure!=""{return v,deny}
  v.VersionVerified=true
  v.Phase="post_version"
  // Only the bounded metadata-only _diag exception is allowed here.
