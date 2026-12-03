@@ -14,9 +14,9 @@ import (
 )
 
 func run(args []string)error{
- if len(args)!=0{return errors.New("runtime probe accepts no arguments")}
+ if len(args)!=1 || args[0]!=poc.NativeRuntimeProbeV2RiskAcceptance{return errors.New("explicit diagnostic-only same-UID risk acceptance required")}
  ctx,cancel:=context.WithTimeout(context.Background(),10*time.Minute);defer cancel()
- v,err:=poc.ProbeNativePinnedRuntimeV2(ctx,os.Stdin)
+ v,err:=poc.ProbeNativePinnedRuntimeV2(ctx,os.Stdin,args[0])
  if encodeErr:=json.NewEncoder(os.Stdout).Encode(v);encodeErr!=nil{return encodeErr}
  return err
 }

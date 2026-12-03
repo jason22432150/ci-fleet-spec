@@ -26,6 +26,10 @@ const NativeRuntimeProbeV2InstallPath="/Library/Application Support/CI-Fleet/p00
 const nativeRuntimeProbeV2Base="/Library/Application Support/CI-Fleet/p00/runtime-probe-v2"
 const nativeRuntimeProbeV2Stage="p00-job-stage.Probe002"
 
+// Exact operator opt-in for this fixed credential-free fixture only.
+// Never accepted by a live launch or production publication API.
+const NativeRuntimeProbeV2RiskAcceptance="--accept-same-uid-diagnostic-risk"
+
 type nativeProbeScope struct{install,base,stage string}
 func nativeProbeFixedScope(second bool)nativeProbeScope{
  if second{return nativeProbeScope{NativeRuntimeProbeV2InstallPath,nativeRuntimeProbeV2Base,nativeRuntimeProbeV2Stage}}
@@ -55,6 +59,11 @@ type NativeRuntimeProbeObservation struct{
  ACLFailurePhase string `json:"acl_failure_phase,omitempty"`
  GuardFailure string `json:"guard_failure,omitempty"`
  GuardUIDSnapshot *NativeUIDObservation `json:"guard_uid_snapshot,omitempty"`
+ UIDSnapshotBefore *NativeUIDObservation `json:"uid_snapshot_before,omitempty"`
+ UIDSnapshotAfter *NativeUIDObservation `json:"uid_snapshot_after,omitempty"`
+ UIDNonzeroObserved bool `json:"uid_nonzero_observed"`
+ SameUIDDiagnosticRiskAccepted bool `json:"same_uid_diagnostic_risk_accepted"`
+ ContainmentVerified bool `json:"containment_verified"`
  ArchiveVerified bool `json:"archive_verified"`
  ManifestEntries int `json:"manifest_entries"`
  ListenerSHA string `json:"listener_sha256"`
@@ -67,6 +76,30 @@ type NativeRuntimeProbeObservation struct{
  LiveLaunchEnabled bool `json:"live_launch_enabled"`
 }
 
+// Observe the actual counts without classifying process names or claiming
+// that any same-UID process is safe. Only the explicitly accepted fixed
+// second credential-free fixture may continue on a valid nonzero count.
+// Invalid/unavailable observations deny BOTH probes. No production caller.
+func recordNativeProbeUID(v *NativeRuntimeProbeObservation,second bool,o NativeUIDObservation,err error)bool{
+ v.GuardUIDSnapshot=nil
+ if err!=nil || !o.Valid(){v.GuardFailure="uid_snapshot_unverified";return false}
+ v.GuardUIDSnapshot=&o
+ if v.UIDSnapshotBefore==nil{first:=o;v.UIDSnapshotBefore=&first}
+ if o.MatchingProcesses!=0{
+  v.UIDNonzeroObserved=true
+  if !second || !v.SameUIDDiagnosticRiskAccepted{v.GuardFailure="uid_snapshot_nonzero";return false}
+ }
+ return true
+}
+
+func recordNativeProbeUIDAfter(v *NativeRuntimeProbeObservation)bool{
+ if v.GuardUIDSnapshot==nil || !v.GuardUIDSnapshot.Valid(){return false}
+ after:=*v.GuardUIDSnapshot
+ v.UIDSnapshotAfter=&after
+ v.UIDSnapshotZeroAfter=after.MatchingProcesses==0
+ return true
+}
+
 // Fixed disposable *test scope*, never the production runtime/evidence.
 // No credential, arbitrary executable, workflow, GitHub API or cleanup.
 // Retain all files even on failure. The operator must approve this
@@ -77,7 +110,10 @@ func ProbeNativePinnedRuntime(ctx context.Context,archive io.Reader)(NativeRunti
 
 // A separately installed and explicitly approved one-shot probe. Never
 // reuses the retained v1 fixture or consumes the production reservation.
-func ProbeNativePinnedRuntimeV2(ctx context.Context,archive io.Reader)(NativeRuntimeProbeObservation,error){
+func ProbeNativePinnedRuntimeV2(ctx context.Context,archive io.Reader,acceptance string)(NativeRuntimeProbeObservation,error){
+ if acceptance!=NativeRuntimeProbeV2RiskAcceptance{
+  return NativeRuntimeProbeObservation{Phase:"operator_consent",GuardFailure:"diagnostic_risk_not_accepted"},errors.New("explicit diagnostic-only same-UID risk acceptance required")
+ }
  return probeNativePinnedRuntime(ctx,archive,true)
 }
 func probeNativePinnedRuntime(ctx context.Context,archive io.Reader,second bool)(NativeRuntimeProbeObservation,error){
@@ -88,6 +124,9 @@ func probeNativePinnedRuntime(ctx context.Context,archive io.Reader,second bool)
  exe,err:=os.Executable()
  if err!=nil || exe!=scope.install || !nativeRuntimeDiagnosticMetadata(exe,0) ||
   !verifyNativeRuntimeAncestors(ctx,filepath.Dir(exe),0700) || !inspectNativeRuntimeACL(ctx,exe,"cifleet",""){return v,deny}
+ // Only the separate second-probe wrapper accepts the fixed opt-in,
+ // and only its installed executable reaches this point.
+ v.SameUIDDiagnosticRiskAccepted=second
  if !verifyNativeRuntimeAncestors(ctx,filepath.Dir(scope.base),0755) ||
   !verifyNativeRuntimeAncestors(ctx,NativeSupervisorEvidenceRoot,0700){return v,deny}
  u,err:=user.Lookup("cifleet");if err!=nil{return v,deny}
@@ -105,9 +144,7 @@ func probeNativePinnedRuntime(ctx context.Context,archive io.Reader,second bool)
   }
   if second && !retainedProbeBoundaryVerified(ctx){v.GuardFailure="retained_fixture_unverified";return false}
   o,err:=ObserveNativeUID(uid)
-  if err!=nil || !o.Valid(){v.GuardFailure="uid_snapshot_unverified";return false}
-  v.GuardUIDSnapshot=&o
-  if o.MatchingProcesses!=0{v.GuardFailure="uid_snapshot_nonzero";return false}
+  if !recordNativeProbeUID(&v,second,o,err){return false}
   if ctx.Err()!=nil{v.GuardFailure="context_expired";return false}
   return true
  }
@@ -216,7 +253,9 @@ done
  }
  v.PostVersionTreeVerified=true
  if !allowed(){return v,deny}
- v.UIDSnapshotZeroAfter=true
+ if !recordNativeProbeUIDAfter(&v){v.GuardFailure="uid_snapshot_unverified";return v,deny}
+ // Completion is only a successful credential-free diagnostic. Neither
+ // a zero nor a nonzero observation establishes process containment.
  v.Phase="complete"
  return v,nil
 }
