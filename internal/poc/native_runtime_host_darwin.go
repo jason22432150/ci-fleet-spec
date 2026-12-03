@@ -63,6 +63,15 @@ func ObserveNativeRuntimeHost(ctx context.Context,runnerUID,runnerGID int)(Nativ
   !nativeRuntimeAccountMatches("cifleet",owner){return v,deny}
  exe,err:=os.Executable()
  if err!=nil || exe!=NativeSupervisorInstallPath{return v,deny}
+ return observeNativeRuntimeHost(ctx,owner)
+}
+
+// Shared fixed read-only observation. Entry points enforce distinct
+// executable trust policies; the diagnostic never becomes a supervisor.
+func observeNativeRuntimeHost(ctx context.Context,owner nativeRuntimeOwner)(NativeRuntimeHostObservation,error){
+ var v NativeRuntimeHostObservation
+ deny:=errors.New("native runtime host observation unavailable")
+ if ctx.Err()!=nil || !nativeRuntimeAccountMatches("cifleet",owner){return v,deny}
  v.RunnerIdentityVerified=true
  info,err:=os.Lstat(NativeSupervisorRuntimeRoot)
  v.RuntimeExists=err==nil && info!=nil

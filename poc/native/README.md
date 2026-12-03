@@ -395,3 +395,7 @@ Run 47018659476 passed all platforms and publication guard tests. Canonical laun
 
 ## Protected launch contract verified / fixed host inspection
 Run 47020719833 passed three platforms and canonical protected-path/legacy-denial tests. Added fixed installed-supervisor read-only -inspect-native-runtime diagnostic; no write, ACL mutation or launch. New CI pending, actual host not inspected. See docs/08-P00-NATIVE-BOUNDARY.md for the unresolved trusted-Native vs independent containment decision; no gate relaxation.
+
+
+## Separate read-only diagnostic v1
+Run 47021901819 passed all platforms and host observation tests. New cmd/p00-runtime-inspect uses a separate fixed root-only versioned path, no args, no Runner execution, and shares only read-only host observation. See docs/09-P00-DIAGNOSTIC-INSTALL.md for the proposed nonreplacement native build/install review. New CI pending; no actual install or host operation.

@@ -23,3 +23,6 @@ Recommendation for discussion: retain the original personal/trusted-private Nati
 2. Review exact new supervisor build and checksum. Operator must approve any install/update and directory provisioning separately. No replacing old binary/evidence automatically.
 3. On an approved disposable Intel fixture, verify official pinned package and effective ACL with actual dedicated identity, and credential-free Listener --version. No JIT or sandbox mutation; use a separate test scope, never consume live publication slot.
 4. Resolve A/B and record explicit acceptance before opening the live gate. Actual service JIT schema, update/refresh, exact approval source, sandbox-only Actions Write/dispatch, terminal evidence and cleanup remain independent gates. Never interpret a diagnostic result as consent or as proof of complete isolation.
+
+
+The fixed standalone diagnostic is now implemented separately from the supervisor; see [diagnostic installation review](09-P00-DIAGNOSTIC-INSTALL.md). CI and operator approval are still required. No live boundary decision has been made.

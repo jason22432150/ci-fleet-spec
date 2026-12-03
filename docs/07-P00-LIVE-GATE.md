@@ -141,3 +141,6 @@ Run 47018659476 三平台 raw logs success，11 approval/single-stage/production
 
 
 Run 47020719833 三平台 raw logs success，protected wire/legacy deny/SDK command/root guard/Hosted regression。新增固定唯讀 -inspect-native-runtime（Intel installed supervisor/固定 runtime，ancestor ACL/empty namespace/absence reservation/UID aggregate，無 ready permit/寫入/授 ACL/live），9 Darwin empty cases + host guard 待 CI。docs/08-P00-NATIVE-BOUNDARY.md 明列原 R08 trusted Native residual-risk one-job vs disposable isolation，尚未選擇或放寬 live gate。實機未執行；strict empty ancestor ACL 可能拒絕正常 macOS，禁止為通過而移除系統 ACL。NO-GO。
+
+
+Run 47021901819 三平台 raw logs success，9 empty-directory cases/host guard/root regression。新增獨立固定 diagnostics-v1/p00-runtime-inspect 唯讀無參數 command，Intel root/0700/ACL guard，共用 observation 但不放寬 Supervisor trust。9 metadata cases、host/command guards 待 CI。docs/09-P00-DIAGNOSTIC-INSTALL.md 說明獨立 native build/不覆寫/另行批准；未安裝或執行實機，strict ancestor ACL 可能阻擋，不移除系統 ACL，NO-GO。

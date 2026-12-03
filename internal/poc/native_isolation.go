@@ -7,6 +7,8 @@ const NativeSupervisorEvidenceRoot = "/Library/Application Support/CI-Fleet/p00/
 // Separate operator-provisioned root; never grant ACL to the evidence tree.
 const NativeSupervisorRuntimeRoot = "/Library/Application Support/CI-Fleet/p00/runtime"
 const NativeRunnerHome = "/Users/cifleet"
+// A separate, versioned read-only command; not a valid launch supervisor.
+const NativeRuntimeDiagnosticPath = "/Library/Application Support/CI-Fleet/p00/diagnostics-v1/p00-runtime-inspect"
 
 type NativeIsolationEvidence struct {
  RunnerIdentity bool `json:"runner_identity"`
