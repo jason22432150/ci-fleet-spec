@@ -35,3 +35,10 @@ func TestNativeRuntimeACLHostGuard(t *testing.T){
  if configureNativeRuntimeACL(context.Background(),nil,NativeSupervisorEvidenceRoot,"runtime","cifleet",nativeRuntimeOwner{502,20})==nil{t.Fatal("shared evidence accepted")}
  if configureNativeRuntimeACL(context.Background(),nil,"/tmp","runtime","other",nativeRuntimeOwner{502,20})==nil{t.Fatal("arbitrary account/path accepted")}
 }
+
+func TestNativeRuntimeACLFailureGuard(t *testing.T){
+ ctx,cancel:=context.WithCancel(context.Background());cancel()
+ err:=configureNativeRuntimeACLAt(ctx,nil,"/untrusted/runtime","/untrusted/evidence","invalid","other",nativeRuntimeOwner{},nil)
+ if err!=nativeRuntimeACLFailure("guard"){t.Fatal("expected fixed guard failure")}
+ if err.Error()!="runtime ACL candidate not verified (guard); retain reservation"{t.Fatal("unexpected diagnostic")}
+}

@@ -25,6 +25,8 @@ const nativeRuntimeProbeStage="p00-job-stage.Probe001"
 
 type NativeRuntimeProbeObservation struct{
  Phase string `json:"phase"`
+ ACLFailurePhase string `json:"acl_failure_phase,omitempty"`
+ GuardFailure string `json:"guard_failure,omitempty"`
  ArchiveVerified bool `json:"archive_verified"`
  ManifestEntries int `json:"manifest_entries"`
  ListenerSHA string `json:"listener_sha256"`
@@ -55,13 +57,18 @@ func ProbeNativePinnedRuntime(ctx context.Context,archive io.Reader)(NativeRunti
  owner:=nativeRuntimeOwner{int(uid),int(gid)}
  if e1!=nil || e2!=nil || !nativeRuntimeAccountMatches("cifleet",owner){return v,deny}
  allowed:=func()bool{
-  if ctx.Err()!=nil || !nativeRuntimeAccountMatches("cifleet",owner){return false}
+  v.GuardFailure=""
+  if ctx.Err()!=nil{v.GuardFailure="context_expired";return false}
+  if !nativeRuntimeAccountMatches("cifleet",owner){v.GuardFailure="identity_unverified";return false}
   // Do not touch the real namespace or its one-shot publication record.
   for _,p:=range []string{NativeSupervisorRuntimeRoot,filepath.Join(NativeSupervisorEvidenceRoot,nativeRuntimePublicationSlot)}{
-   if _,err:=os.Lstat(p);!os.IsNotExist(err){return false}
+   if _,err:=os.Lstat(p);!os.IsNotExist(err){v.GuardFailure="production_namespace_present_or_unverified";return false}
   }
   o,err:=ObserveNativeUID(uid)
-  return err==nil && o.Valid() && o.MatchingProcesses==0 && ctx.Err()==nil
+  if err!=nil || !o.Valid(){v.GuardFailure="uid_snapshot_unverified";return false}
+  if o.MatchingProcesses!=0{v.GuardFailure="uid_snapshot_nonzero";return false}
+  if ctx.Err()!=nil{v.GuardFailure="context_expired";return false}
+  return true
  }
  if !allowed(){return v,deny}
  v.Phase="archive"
@@ -87,7 +94,10 @@ func ProbeNativePinnedRuntime(ctx context.Context,archive io.Reader)(NativeRunti
  if err!=nil || got.Entries!=m.EntryCount() || got.ListenerSHA!=m.ListenerDigest(){return v,deny}
  v.PrivateRuntimeVerified=true
  v.Phase="fixture_acl"
- if configureNativeRuntimeACLAt(ctx,m,namespace,evidence,nativeRuntimeProbeStage,"cifleet",owner,allowed)!=nil{return v,deny}
+ if err:=configureNativeRuntimeACLAt(ctx,m,namespace,evidence,nativeRuntimeProbeStage,"cifleet",owner,allowed);err!=nil{
+  if failure,ok:=err.(nativeRuntimeACLFailure);ok{v.ACLFailurePhase=string(failure)}
+  return v,deny
+ }
  v.FixtureACLVerified=true
  root:=filepath.Join(namespace,nativeRuntimeProbeStage,"job-runner")
  child:=func(limit time.Duration,exe string,args ...string)(*exec.Cmd,context.CancelFunc){

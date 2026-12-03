@@ -120,6 +120,14 @@ done
  if t.Failed(){return}
  // The shared candidate configuration keeps the parent private until
  // all inner ACLs and the pinned tree have been independently checked.
+ // A denied safety guard must leave the fresh slot private and unreserved.
+ err=configureNativeRuntimeACLAt(ctx,m,namespace,evidence,stage,"daemon",owner,func()bool{return false})
+ if err!=nativeRuntimeACLFailure("publication_guard"){t.Fatal("guard failure phase mismatch")}
+ if _,err:=os.Lstat(filepath.Join(evidence,nativeRuntimePublicationSlot));!os.IsNotExist(err){t.Fatal("denied guard consumed publication")}
+ for _,p:=range []string{parent,root,filepath.Join(root,".runner"),filepath.Join(root,".credentials"),filepath.Join(root,".credentials_rsaparams")}{
+  if !inspectNativeRuntimeACL(ctx,p,"daemon",""){t.Fatal("denied guard changed ACL")}
+ }
+ t.Log("publication_guard_denial_verified=true; reservation_created=false; acl_changed=false")
  if err:=configureNativeRuntimeACL(ctx,m,parent,"job-runner","daemon",owner);err!=nil{t.Fatal(err)}
  // A second grant is not an idempotent repair operation.
  if configureNativeRuntimeACL(ctx,m,parent,"job-runner","daemon",owner)==nil{t.Fatal("ACL replay accepted")}
