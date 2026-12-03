@@ -123,6 +123,7 @@ done
  if err:=configureNativeRuntimeACL(ctx,m,parent,"job-runner","daemon",owner);err!=nil{t.Fatal(err)}
  // A second grant is not an idempotent repair operation.
  if configureNativeRuntimeACL(ctx,m,parent,"job-runner","daemon",owner)==nil{t.Fatal("ACL replay accepted")}
+ if configureNativeRuntimeACL(ctx,m,sibling,"job-runner","daemon",owner)==nil{t.Fatal("second stage publication accepted")}
  run:=func(cred *syscall.Credential,script string){
   t.Helper()
   childCtx,stop:=context.WithTimeout(ctx,10*time.Second);defer stop()
@@ -229,6 +230,12 @@ done
   if err!=nil || len(bin)!=1 || bin[0].Name()!="Runner.Listener"{t.Fatal("consumed bin entries invalid")}
  })
  if t.Failed(){return}
+ // A consumed config and exited synthetic child do not release the fence.
+ if configureNativeRuntimeACL(ctx,m,sibling,"job-runner","daemon",owner)==nil{t.Fatal("publication fence released after consumption")}
+ record,err:=os.ReadFile(filepath.Join(evidence,nativeRuntimePublicationSlot,"reservation.json"))
+ expected,encodeErr:=encodeNativeRuntimePublication(stage,m.ListenerDigest(),owner)
+ if err!=nil || encodeErr!=nil || !bytes.Equal(record,expected){t.Fatal("publication reservation changed")}
+ t.Log("single_publication_fence_verified=true; automatic_release_enabled=false")
  // Check both unrelated private trees as root after the actor consumed its
  // own slot. No ACL was granted to the common namespace or sibling.
  if verifyRunnerTreeLayout(ctx,m,filepath.Join(sibling,"job-runner"),0,true,&owner)!=nil{t.Fatal("private sibling changed")}

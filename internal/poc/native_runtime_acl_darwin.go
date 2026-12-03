@@ -120,6 +120,12 @@ func configureNativeRuntimeACL(ctx context.Context,m *RunnerTreeManifest,parent,
   cmd.Stdout,cmd.Stderr=io.Discard,io.Discard
   return cmd.Run()==nil && inspectNativeRuntimeACL(ctx,path,account,rights)
  }
+ // Consume a single P00-wide publication reservation before ANY ACL
+ // change. The protected synthetic evidence sibling is never published.
+ // This is not a reusable lease; even partial failure retains the fence.
+ evidence:=filepath.Join(base,"evidence")
+ if !inspectNativeRuntimeACL(ctx,evidence,account,"") ||
+  reserveNativeRuntimePublication(ctx,evidence,filepath.Base(parent),m.ListenerDigest(),owner,0)!=nil{return deny}
  if !grant(root,nativeRuntimeListRights){return deny}
  for _,n:=range nativeRuntimePlaceholders{
   if !nativeRuntimeDirectory(n) && !grant(filepath.Join(root,n),"delete"){return deny}

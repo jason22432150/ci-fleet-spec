@@ -367,3 +367,7 @@ Run 47007277197 passed all platforms, sixteen parser cases and five root fixture
 
 ## Runtime namespace verified / scoped synthetic ACL integration
 Run 47009203772 passed all platforms, seven Unix reservation cases and existing root ACL fixture. Hosted root fixture now creates two private stage slots through the actual namespace reservation helper and separate synthetic evidence. Only one slot is published with named ACL; test both identities against the still-private sibling and evidence, verify all unrelated ACLs and contents afterward. No production publication or live CLI. Same UID cannot be assumed isolated from another already-published slot. New CI pending.
+
+
+## Scoped ACL verified / one-shot publication reservation
+Run 47011059519 passed all platforms and scoped private sibling/evidence checks. Added exclusive global P00 publication slot in private evidence with synced fixed identity record, consumed before any hosted fixture ACL grant. No release, including partial failure or consumed config; concurrent and replay tests plus hosted sibling denial pending CI. No production grant/CLI or actual host changes. Independent containment and operator recovery remain open.

@@ -120,3 +120,6 @@ Run 47007277197 三平台 raw logs success，16 ACL parser、host guard、5 root
 
 
 Run 47009203772 三平台 raw logs success，Unix 各7 namespace cases、Darwin guard/既有 root ACL fixture。將 Hosted root fixture 接到實際 reserveNativeRuntimeNamespace 兩個 stage，獨立 evidence sentinel；ACL helper 限定 opt-in daemon/fresh tmp runtime/stage/job-runner，僅 selected slot/child/config grant。兩帳號拒絕未公開 sibling/evidence 存取及 rename，root 最終檢查 sibling manifest/ACL/evidence。已公開的同 UID slots 仍可能互通；非完整 containment。待 CI，未授正式 ACL，NO-GO。
+
+
+Run 47011059519 三平台 raw logs success，root fixture namespace_acl_scope/private_sibling/evidence_unchanged true。新增 private evidence 固定 P00-wide publication exclusive mkdir + synced record（stage/listener digest/UID/GID），在 hosted-only ACL helper 任何 grant 前保留；partial/replay/second stage/different UID/consumed config 均不可自動 release。10 Unix cases 含競爭，Hosted second-stage denial 前後及 record check 待 CI。非 durable process containment、非可重用 lease；無 production grant/cleanup，NO-GO。
