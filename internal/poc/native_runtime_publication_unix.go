@@ -38,7 +38,8 @@ func encodeNativeRuntimePublicationKind(stage,digest string,owner nativeRuntimeO
 // Private filesystem seam. The caller must verify the trusted ancestor,
 // ACL and actual dedicated account before invoking it. Exclusive mkdir
 // is the only admission operation, shared across stages and identities.
-// No release/recovery API: even an incomplete directory blocks all later
+// The shared advisory directory lock serializes this admission with the
+// initialization reservation. No release/recovery API: even an incomplete directory blocks all later
 // reservations. This deliberately restricts P00 to a single publication
 // until independent containment and operator recovery are designed.
 func reserveNativeRuntimePublication(ctx context.Context,parent,stage,digest string,owner nativeRuntimeOwner,uid int)error{
@@ -49,6 +50,10 @@ func reserveNativeRuntimePublicationKind(ctx context.Context,parent,stage,digest
  data,err:=encodeNativeRuntimePublicationKind(stage,digest,owner,versionOnly)
  if err!=nil || ctx.Err()!=nil || uid!=os.Geteuid() ||
   !filepath.IsAbs(parent) || filepath.Clean(parent)!=parent{return deny}
+ lock,err:=lockNativeReservationParent(ctx,parent,uid)
+ if err!=nil{return deny}
+ defer lock.Close()
+ if !nativeJITInitializationAbsentAt(parent){return deny}
  canonical,err:=filepath.EvalSymlinks(parent)
  if err!=nil || canonical!=parent{return deny}
  info,err:=os.Lstat(parent)
@@ -68,6 +73,6 @@ func reserveNativeRuntimePublicationKind(ctx context.Context,parent,stage,digest
  closeErr:=f.Close()
  if writeErr!=nil || closeErr!=nil || syncSealedDir(slot)!=nil || syncSealedDir(parent)!=nil{return deny}
  after,err:=os.Lstat(parent)
- if err!=nil || !os.SameFile(info,after) || after.Mode()!=info.Mode() || ctx.Err()!=nil{return deny}
+ if err!=nil || !os.SameFile(info,after) || after.Mode()!=info.Mode() || !nativeJITInitializationAbsentAt(parent) || ctx.Err()!=nil{return deny}
  return nil
 }

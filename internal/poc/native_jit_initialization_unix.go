@@ -103,13 +103,16 @@ func observeNativeJITInitialization(ctx context.Context,parent string,b NativeJo
 
 // Exclusive mkdir is the one-shot admission point. No file payload is
 // accepted by this API. A failure after mkdir retains the attempt.
-// Separate initialization and publication slots are NOT an atomic
-// interlock: future live integration must serialize both under the same
-// trusted authority. Existing publication entry points are unchanged.
+// Both reservation writers use the same nonblocking directory lock.
+// The durable slot, not the lock, prevents reuse after return or crash.
+// No initialized publication route or production initializer is enabled.
 func reserveNativeJITInitialization(ctx context.Context,parent string,b NativeJobBinding,owner nativeRuntimeOwner,uid int)error{
  deny:=errors.New("native JIT initialization denied; retain reservation")
  data,err:=encodeNativeJITInitialization(b,owner)
  if err!=nil||ctx.Err()!=nil{return deny}
+ lock,err:=lockNativeReservationParent(ctx,parent,uid)
+ if err!=nil{return deny}
+ defer lock.Close()
  before,ok:=nativeJITInitializationDirectory(parent,uid)
  if !ok||!nativeJITInitializationUnpublished(parent){return deny}
  slot:=filepath.Join(parent,nativeJITInitializationSlot)

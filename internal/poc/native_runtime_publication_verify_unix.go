@@ -24,7 +24,7 @@ func verifyNativeRuntimePublicationKind(ctx context.Context,parent,stage,digest 
  if err!=nil || ctx.Err()!=nil || uid!=os.Geteuid() ||
   !filepath.IsAbs(parent) || filepath.Clean(parent)!=parent{return deny}
  canonical,err:=filepath.EvalSymlinks(parent)
- if err!=nil || canonical!=parent{return deny}
+ if err!=nil || canonical!=parent || !nativeJITInitializationAbsentAt(parent){return deny}
  slot:=filepath.Join(parent,nativeRuntimePublicationSlot)
  var dirs []os.FileInfo
  for _,p:=range []string{parent,slot}{
@@ -58,6 +58,6 @@ func verifyNativeRuntimePublicationKind(ctx context.Context,parent,stage,digest 
   info,err:=os.Lstat(p)
   if err!=nil || !sameTreeFile(dirs[i],info){return deny}
  }
- if ctx.Err()!=nil{return deny}
+ if ctx.Err()!=nil || !nativeJITInitializationAbsentAt(parent){return deny}
  return nil
 }
