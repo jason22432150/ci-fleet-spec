@@ -205,6 +205,14 @@ func nativeIsolationChild(exe,dir string)(poc.NativeIsolationEvidence,error){
 func runNativeIsolationMode(mode,arg string)error{
  exe,err:=os.Executable()
  if err!=nil{return errors.New("isolation executable unavailable")}
+ if mode=="-inspect-native-runtime"{
+  if arg!=poc.NativeSupervisorRuntimeRoot || !isolatedSupervisorHost(exe){return errors.New("native runtime diagnostic requires protected installed supervisor")}
+  i,err:=lookupIsolatedRunner();if err!=nil{return err}
+  ctx,cancel:=context.WithTimeout(context.Background(),45*time.Second);defer cancel()
+  v,err:=poc.ObserveNativeRuntimeHost(ctx,int(i.uid),int(i.gid))
+  if err!=nil{return err}
+  return json.NewEncoder(os.Stdout).Encode(v)
+ }
  if mode=="-observe-native-uid"{
   v,err:=observeDedicatedNativeUID(exe,arg)
   if err!=nil{return err}

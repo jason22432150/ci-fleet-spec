@@ -211,7 +211,7 @@ func verifyProbe(exe,root string)(verifiedProbe,error){
 
 func run()error{
  if len(os.Args)!=3{return errors.New("select one fixed synthetic probe mode and private directory")}
- if os.Args[1]=="-verify-native-isolation" || os.Args[1]=="-native-isolation-child" || os.Args[1]=="-observe-native-uid"{return runNativeIsolationMode(os.Args[1],os.Args[2])}
+ if os.Args[1]=="-verify-native-isolation" || os.Args[1]=="-native-isolation-child" || os.Args[1]=="-observe-native-uid" || os.Args[1]=="-inspect-native-runtime"{return runNativeIsolationMode(os.Args[1],os.Args[2])}
  exe,err:=trustedExecutable();if err!=nil{return err}
  switch os.Args[1]{
  case "-prepare-native":return prepareNative(exe,os.Args[2])

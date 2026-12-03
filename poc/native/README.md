@@ -391,3 +391,7 @@ Run 47016316654 passed all platforms and 138-nonlink macOS batch test. Added fix
 
 ## Protected launch wire (closed live gate)
 Run 47018659476 passed all platforms and publication guard tests. Canonical launch wire and isolated command builder now select the protected runtime stage; legacy stage is preparation evidence only. Both old internal mutable-tree launch adapters and SDK installed-root Start gate deny live execution. Synthetic tests and credential-free preparation remain. Controller/supervisor versions must match. This is a command-contract migration, not a live launch implementation. New CI pending.
+
+
+## Protected launch contract verified / fixed host inspection
+Run 47020719833 passed three platforms and canonical protected-path/legacy-denial tests. Added fixed installed-supervisor read-only -inspect-native-runtime diagnostic; no write, ACL mutation or launch. New CI pending, actual host not inspected. See docs/08-P00-NATIVE-BOUNDARY.md for the unresolved trusted-Native vs independent containment decision; no gate relaxation.

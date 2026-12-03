@@ -138,3 +138,6 @@ Run 47016316654 三平台 raw logs success，17 ACL batch parser/138 nonlinks fi
 
 
 Run 47018659476 三平台 raw logs success，11 approval/single-stage/production guard/root fixture。統一 canonical launch wire 到 protected runtime stage，SDK legacy stage 僅 preparation evidence；Darwin builder 拒 legacy path；兩個舊 internal live adapters 固定拒絕，SDK installed root Start gate 關閉，保留 synthetic/credential-free preparation。不得混用新舊版本；仍須完成實際 protected runtime/approval/effective-access/containment 接合。未開 CLI/實機/remote，待 CI，NO-GO。
+
+
+Run 47020719833 三平台 raw logs success，protected wire/legacy deny/SDK command/root guard/Hosted regression。新增固定唯讀 -inspect-native-runtime（Intel installed supervisor/固定 runtime，ancestor ACL/empty namespace/absence reservation/UID aggregate，無 ready permit/寫入/授 ACL/live），9 Darwin empty cases + host guard 待 CI。docs/08-P00-NATIVE-BOUNDARY.md 明列原 R08 trusted Native residual-risk one-job vs disposable isolation，尚未選擇或放寬 live gate。實機未執行；strict empty ancestor ACL 可能拒絕正常 macOS，禁止為通過而移除系統 ACL。NO-GO。
