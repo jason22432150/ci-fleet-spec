@@ -154,8 +154,8 @@ func configureNativeRuntimeACLAt(ctx context.Context,m *RunnerTreeManifest,names
  return configureNativeRuntimeACLKind(ctx,m,namespace,evidence,stage,account,owner,allowed,false)
 }
 
-// For now version-only exposure is hosted synthetic only. The future fixed
-// operator diagnostic must establish its own distinct executable authority.
+// Hosted version-only test entry. The independent Intel diagnostic has
+// a separate fixed executable authority and invokes the private seam.
 func configureHostedNativeVersionOnlyACL(ctx context.Context,m *RunnerTreeManifest,namespace,evidence,stage string,owner nativeRuntimeOwner,allowed func()bool)error{
  base:=filepath.Dir(namespace)
  if os.Getenv("P00_HOSTED_PRIVATE_RUNTIME_FIXTURE")!="1" ||
