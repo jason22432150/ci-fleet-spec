@@ -35,8 +35,10 @@ type nativeSupervisorCommandPlan struct{
  binding poc.NativeJobBinding
 }
 
-// The Runner UID is a target identity, NOT the Supervisor UID. Never
-// treat a same-UID supervisor as a trusted isolation boundary.
+// The Runner UID is a target identity, NOT the Supervisor UID. The
+// stage argument refers only to the legacy preparation evidence; the
+// canonical command wire selects the separate protected runtime slot.
+// Never treat a same-UID supervisor as a trusted isolation boundary.
 func planNativeSupervisorCommand(b poc.NativeJobBinding,stage string,u *user.User,digest string)(nativeSupervisorCommandPlan,error){
  deny:=errors.New("native supervisor command plan denied")
  if !b.Valid() || stage!=filepath.Join(nativeRunnerHome,b.Stage) ||

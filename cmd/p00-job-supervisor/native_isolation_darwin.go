@@ -83,7 +83,8 @@ func isolatedSupervisorHost(exe string)bool{
 
 func isolatedRunnerCommand(root,config string,b poc.NativeJobBinding,i isolatedRunnerIdentity)(*exec.Cmd,error){
  deny:=errors.New("isolated native command denied")
- if !i.valid() || i.gid==80 || !b.Valid() || root!=filepath.Join(poc.NativeRunnerHome,b.Stage) ||
+ expected,err:=poc.NativeProtectedRuntimeStage(b)
+ if err!=nil || !i.valid() || i.gid==80 || root!=expected ||
   config==poc.NativeProbeValue || len(config)==0 || len(config)>maxDetachedFrame{return nil,deny}
  if _,err:=readDetachedFrame(strings.NewReader(config+"\n"));err!=nil || poc.ValidateNativeJITLayout(config)!=nil{return nil,deny}
  dir:=filepath.Join(root,nativeDir)
@@ -144,31 +145,13 @@ func verifyIsolatedListener(root,digest string,uid uint32)error{
  return nil
 }
 
-// Internal production-shaped adapter, intentionally not exposed by run().
-// Only the trusted controller can eventually supply an authorized binding,
-// JIT frame and owned pipe. Root evidence lives outside the runner stage.
-// The child always gets explicit nonroot UID/GID and primary group only.
+// The prior runner-owned launch adapter is intentionally retired.
+// A canonical protected command plan is not sufficient to start a job.
+// A future implementation must bind the actual published runtime,
+// effective access, approval consumption and independently established
+// process/update containment. No fallback to verifyIsolatedListener.
 func runIsolatedPreparedNativeJob(exe,root,config string,b poc.NativeJobBinding,report *os.File)error{
- deny:=errors.New("isolated native launch denied; retain reservation")
- if !isolatedSupervisorHost(exe) || syscall.Getpgrp()!=os.Getpid() || report==nil ||
-  !b.Valid() || root!=filepath.Join(poc.NativeRunnerHome,b.Stage){return deny}
- info,err:=report.Stat()
- if err!=nil || info.Mode()&os.ModeNamedPipe==0 || report.Fd()<3{return deny}
- syscall.CloseOnExec(int(report.Fd()));defer report.Close()
- i,err:=lookupIsolatedRunner()
- if err!=nil || verifyIsolatedListener(root,b.ListenerSHA,i.uid)!=nil{return deny}
- cmd,err:=isolatedRunnerCommand(root,config,b,i)
- if err!=nil{return deny}
- // Require a root-owned one-shot approval for the exact binding,
- // actual installed binary and target UID/GID before consuming the stage.
- digest,err:=isolatedSupervisorDigest(exe)
- if err!=nil{return deny}
- evidence,err:=reserveApprovedNativeLaunch(poc.NativeSupervisorEvidenceRoot,b,digest,i,time.Now())
- if err!=nil{return deny}
- intent:=poc.NativeJobIntent{Protocol:poc.NativeBoundJobProtocol,Binding:b,SupervisorPID:os.Getpid(),SupervisorPGID:syscall.Getpgrp()}
- if !intent.Valid() || persist(evidence,"native-launch-intent.json",intent)!=nil{return deny}
- if verifyIsolatedListener(root,b.ListenerSHA,i.uid)!=nil{return deny}
- return runBoundNativeChildReported(evidence,intent,cmd,report)
+ return errors.New("protected native launch disabled; retain reservation")
 }
 
 var isolationProbeName=regexp.MustCompile(`^p00-isolation-probe\.[A-Za-z0-9]{1,32}$`)

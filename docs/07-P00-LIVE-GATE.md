@@ -135,3 +135,6 @@ Run 47015331550 三平台 raw logs success，Unix 各13 publication verifier cas
 
 
 Run 47016316654 三平台 raw logs success，17 ACL batch parser/138 nonlinks filesystem 0.17s（整個合成測試）/root regression。新增未接 CLI/未呼叫的 Darwin production-shaped publication adapter，固定 installed supervisor/Intel root/cifleet/ancestor、protected exact approval record + caller independently verified digest/explicit consent、single real stage、zero UID snapshot negative gate、pinned archive/shared one-shot grant，reserve 前與 parent grant 前重驗、grant 後 published verifier。11 approval cases/single-stage/host guard/hosted regression 待 CI。非 containment 或 launch permit；失敗保留，不自動 rollback/cleanup，無實機修改，NO-GO。
+
+
+Run 47018659476 三平台 raw logs success，11 approval/single-stage/production guard/root fixture。統一 canonical launch wire 到 protected runtime stage，SDK legacy stage 僅 preparation evidence；Darwin builder 拒 legacy path；兩個舊 internal live adapters 固定拒絕，SDK installed root Start gate 關閉，保留 synthetic/credential-free preparation。不得混用新舊版本；仍須完成實際 protected runtime/approval/effective-access/containment 接合。未開 CLI/實機/remote，待 CI，NO-GO。

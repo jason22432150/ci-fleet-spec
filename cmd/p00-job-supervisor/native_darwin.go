@@ -119,35 +119,13 @@ func nativeRunnerCommand(dir,config string)(*exec.Cmd,error){
  return cmd,nil
 }
 
-// Internal-only launch adapter, NOT yet wired to the CLI. The future
-// authenticated controller must prove acquisition and exact JIT ownership,
-// and persist its own launch intent before authorizing this supervisor.
-// It only reports a direct child's natural exit; no remote cleanup.
+// Retired legacy launch adapter. Credential-free preparation remains
+// available, but a runner-owned tree must never execute an acquired job.
 func runPreparedNativeJob(exe,root,config string,binding poc.NativeJobBinding,report *os.File)error{
- deny:=errors.New("native job launch or exit unverified; retain resources")
- if !nativeStage(exe,root) || syscall.Getpgrp()!=os.Getpid() || !binding.Valid() || binding.Stage!=filepath.Base(root) || report==nil ||
-  poc.ValidateNativeJITLayout(config)!=nil{return deny}
- info,err:=report.Stat()
- if err!=nil || info.Mode()&os.ModeNamedPipe==0 || report.Fd()<3{return deny}
- // Never inherit the reporting descriptor in the official Listener.
- syscall.CloseOnExec(int(report.Fd()))
- defer report.Close()
- var prepared nativePreparation
- if readProbeEvidence(root,"native-prepared.json",&prepared)!=nil ||
-  prepared.Version!=poc.RunnerVersion || prepared.Arch!="amd64" || !prepared.ArchiveVerified{return deny}
- dir:=filepath.Join(root,nativeDir)
- digest,err:=listenerDigest(dir)
- if err!=nil || digest!=prepared.ListenerSHA || digest!=binding.ListenerSHA{return deny}
- // An existing intent is never reused even after start/exit failure.
- intent:=poc.NativeJobIntent{Protocol:poc.NativeBoundJobProtocol,Binding:binding,SupervisorPID:os.Getpid(),SupervisorPGID:syscall.Getpgrp()}
- if !intent.Valid() || persist(root,"native-launch-intent.json",intent)!=nil{return deny}
- cmd,err:=nativeRunnerCommand(dir,config)
- if err!=nil{return deny}
- config=""
- return runBoundNativeChildReported(root,intent,cmd,report)
+ return errors.New("legacy native launch disabled; retain resources")
 }
 
-// Only the fixed native command reaches this internal helper outside tests.
+// Currently reachable only from synthetic tests; no native live adapter.
 // Persist the direct child PID immediately after Start, then always wait
 // naturally even if evidence persistence fails. Never kill or retry.
 func runBoundNativeChild(root string,intent poc.NativeJobIntent,cmd *exec.Cmd)error{

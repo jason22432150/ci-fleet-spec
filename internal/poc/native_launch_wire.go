@@ -10,13 +10,21 @@ import (
 const NativeSupervisorLaunchMode="-supervise-native"
 const NativeLaunchWireLimit=1024
 
-// Canonical nonsecret wire. Shape is not authority to launch.
+// Canonical nonsecret wire for the protected runtime slot. The legacy
+// runner-owned preparation stage is evidence only, never a launch path.
+// Shape is not authority to launch.
+func NativeProtectedRuntimeStage(b NativeJobBinding)(string,error){
+ if !b.Valid(){return "",errors.New("native runtime stage invalid")}
+ return path.Join(NativeSupervisorRuntimeRoot,b.Stage),nil
+}
 func NativeSupervisorLaunchArgs(b NativeJobBinding)([]string,error){
  deny:=errors.New("native invocation invalid")
  if !b.Valid(){return nil,deny}
  raw,err:=json.Marshal(b)
  if err!=nil || len(raw)>NativeLaunchWireLimit{return nil,deny}
- return []string{NativeSupervisorLaunchMode,path.Join(NativeRunnerHome,b.Stage),string(raw)},nil
+ stage,err:=NativeProtectedRuntimeStage(b)
+ if err!=nil{return nil,deny}
+ return []string{NativeSupervisorLaunchMode,stage,string(raw)},nil
 }
 func ParseNativeSupervisorLaunchArgs(args []string)(NativeJobBinding,error){
  deny:=errors.New("native invocation invalid")

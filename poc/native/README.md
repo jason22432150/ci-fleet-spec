@@ -387,3 +387,7 @@ Run 47015331550 passed all platforms and the hosted published runtime observatio
 
 ## ACL batching verified / production-shaped publication adapter
 Run 47016316654 passed all platforms and 138-nonlink macOS batch test. Added fixed Intel root library publication adapter requiring independently verified operator approval and installed digest, exact protected approval file, sole real stage, pinned archive and no observed dedicated UID process. Shared mutation seam checks guards before reservation and exposure and verifies published tree; hosted wrapper remains fixture-only. Not exposed by CLI, never invoked on real host, zero snapshot is not containment. New CI pending.
+
+
+## Protected launch wire (closed live gate)
+Run 47018659476 passed all platforms and publication guard tests. Canonical launch wire and isolated command builder now select the protected runtime stage; legacy stage is preparation evidence only. Both old internal mutable-tree launch adapters and SDK installed-root Start gate deny live execution. Synthetic tests and credential-free preparation remain. Controller/supervisor versions must match. This is a command-contract migration, not a live launch implementation. New CI pending.

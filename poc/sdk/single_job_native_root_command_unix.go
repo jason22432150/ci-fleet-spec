@@ -9,7 +9,6 @@ import (
  "os/exec"
  "os/user"
  "runtime"
- "slices"
  "time"
 
  "github.com/jason22432150/ci-fleet-spec/internal/poc"
@@ -47,25 +46,13 @@ func prepareRootNativeSupervisorCommand(ctx context.Context,j *jobJournal,p *nat
  return cmd,nil
 }
 
-// Under journal lock, immediately before Start. The synthetic fixture path
-// never targets the installed executable. A recorded approval intent
-// forbids all other commands, even a copied exec.Cmd.
+// Under journal lock, immediately before Start. Keep the synthetic
+// fixture path only. A root approval is necessary but not sufficient;
+// the real installed command remains closed until protected runtime,
+// effective-access and containment integration are complete.
 func(j *jobJournal)rootNativeCommandReadyLocked(cmd *exec.Cmd)bool{
  n:=j.record
- if cmd==nil{return false}
- if n.NativeLaunchApprovalIntent==nil{
-  return cmd.Path!=trustedNativeSupervisorPath && !n.NativeLaunchApprovalPublished && j.nativeApprovedCommand==nil
- }
- a:=n.NativeLaunchApprovalIntent
- if !n.NativeLaunchApprovalPublished || j.nativeApprovedCommand!=cmd ||
-  !unusedSupervisorCommand(cmd) || n.NativeBinding==nil || j.admissionPermit==nil ||
-  os.Getuid()!=0 || os.Geteuid()!=0 || runtime.GOOS!="darwin" || runtime.GOARCH!="amd64"{return false}
- pre:=j.admissionPermit.approval
- if !a.Matches(*n.NativeBinding,pre.SupervisorSHA,pre.RunnerUID,pre.RunnerGID,time.Now()){return false}
- args,err:=poc.NativeSupervisorLaunchArgs(*n.NativeBinding)
- return err==nil && cmd.Path==trustedNativeSupervisorPath &&
-  slices.Equal(cmd.Args,append([]string{trustedNativeSupervisorPath},args...)) &&
-  cmd.Dir=="/" && slices.Equal(cmd.Env,[]string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin"}) &&
-  trustedSupervisorAncestors(trustedNativeSupervisorPath) &&
-  verifySupervisorBinary(trustedNativeSupervisorPath,pre.SupervisorSHA,0)==nil
+ return cmd!=nil && cmd.Path!=trustedNativeSupervisorPath &&
+  n.NativeLaunchApprovalIntent==nil && !n.NativeLaunchApprovalPublished &&
+  j.nativeApprovedCommand==nil
 }

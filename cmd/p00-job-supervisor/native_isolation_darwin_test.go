@@ -17,10 +17,10 @@ import (
 
 func TestIsolatedRunnerCommand(t *testing.T){
  b:=poc.NativeJobBinding{RepositoryID:1478892166,SetID:7,RunID:99,RequestID:42,RunnerID:5,Label:"ci-fleet-p00-job-0123456789abcdef01234567",Commit:strings.Repeat("a",40),Stage:"p00-job-stage.Abc12345",ListenerSHA:strings.Repeat("b",64)}
- for _,name:=range []string{"valid","wrong account","wrong home","root UID","root GID","admin GID","overflow UID","wrong stage","wrong binding","synthetic marker","invalid frame","opaque config","extra path","work path","update enabled"}{t.Run(name,func(t *testing.T){
+ for _,name:=range []string{"valid","wrong account","wrong home","root UID","root GID","admin GID","overflow UID","wrong stage","legacy stage","wrong binding","synthetic marker","invalid frame","opaque config","extra path","work path","update enabled"}{t.Run(name,func(t *testing.T){
   binding:=b
   u:=&user.User{Username:"cifleet",HomeDir:poc.NativeRunnerHome,Uid:"502",Gid:"20"}
-  root:=filepath.Join(poc.NativeRunnerHome,b.Stage)
+  root:=filepath.Join(poc.NativeSupervisorRuntimeRoot,b.Stage)
   config:=syntheticNativeJIT("valid")
   switch name{
   case "wrong account":u.Username="other"
@@ -30,6 +30,7 @@ func TestIsolatedRunnerCommand(t *testing.T){
   case "admin GID":u.Gid="80"
   case "overflow UID":u.Uid="4294967295"
   case "wrong stage":root="/tmp/"+b.Stage
+  case "legacy stage":root=filepath.Join(poc.NativeRunnerHome,b.Stage)
   case "wrong binding":binding.RepositoryID++
   case "synthetic marker":config=poc.NativeProbeValue
   case "invalid frame":config="bad\nframe"

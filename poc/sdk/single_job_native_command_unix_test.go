@@ -41,7 +41,7 @@ func TestNativeSupervisorCommandPlan(t *testing.T){
   if err!=nil || plan.executable!=trustedNativeSupervisorPath || plan.directory!="/" ||
    plan.runnerUID!=502 || plan.runnerGID!=20 || plan.supervisorDigest!=digest ||
    len(plan.args)!=4 || plan.args[0]!=trustedNativeSupervisorPath || plan.args[1]!="-supervise-native" ||
-   plan.args[2]!=stage || !reflect.DeepEqual(plan.env,[]string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin"}){t.Fatal("wrong plan")}
+   plan.args[2]!=filepath.Join(poc.NativeSupervisorRuntimeRoot,b.Stage) || plan.args[2]==stage || !reflect.DeepEqual(plan.env,[]string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin"}){t.Fatal("wrong plan")}
   var got poc.NativeJobBinding
   if json.Unmarshal([]byte(plan.args[3]),&got)!=nil || got!=b || plan.binding!=b{t.Fatal("wrong binding")}
  })}
