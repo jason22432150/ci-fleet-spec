@@ -93,4 +93,52 @@ if /bin/mkdir "$1/bin.synthetic" 2>/dev/null; then exit 37; fi
   if !inspectNativeRuntimeACL(ctx,p,"daemon",""){t.Fatal("unexpected ACL")}
  }
  t.Log("version_only_publication_verified=true; config_creation_denied=true; ancestor_listing_verified=true; jit_record_rejected=true; actual_runner_verified=false; live_launch_enabled=false")
+ t.Run("post_version",func(t *testing.T){
+  verify:=func()error{return verifyPublishedNativeVersionOnlyAfter(ctx,m,namespace,evidence,stage,"daemon",owner)}
+  if verify()!=nil{t.Fatal("empty diagnostic directory rejected")}
+  logPath:=filepath.Join(root,"_diag","Runner_20261203-120000-utc.log")
+  run(actor,identity+`umask 077
+(set -C; printf '%s' synthetic > "$1/_diag/Runner_20261203-120000-utc.log")
+`)
+  if verify()!=nil{t.Fatal("bounded diagnostic metadata rejected")}
+  if verifyPublishedNativeRuntimeKind(ctx,m,namespace,evidence,stage,"daemon",owner,true)==nil{t.Fatal("post-version accepted as fresh")}
+  if verifyPublishedNativeRuntimePolicy(ctx,m,namespace,evidence,stage,"daemon",owner,false,true)==nil{t.Fatal("post-version policy accepted JIT")}
+  run(actor,identity+`umask 077
+(set -C; printf x > "$1/_diag/unexpected")
+`)
+  if verify()==nil{t.Fatal("unexpected log accepted")}
+  run(actor,identity+`/bin/rm "$1/_diag/unexpected"
+(set -C; printf x > "$1/_work/unexpected")
+`)
+  if verify()==nil{t.Fatal("unexpected work entry accepted")}
+  run(actor,identity+`/bin/rm "$1/_work/unexpected"
+`)
+  if os.Chmod(logPath,0666)!=nil{t.Fatal("fixture chmod")}
+  if verify()==nil{t.Fatal("unsafe log mode accepted")}
+  if os.Chmod(logPath,0600)!=nil{t.Fatal("fixture restore")}
+  if os.Chown(logPath,owner.uid,int(outsider.Gid))!=nil{t.Fatal("fixture group")}
+  if verify()==nil{t.Fatal("wrong log group accepted")}
+  if os.Chown(logPath,owner.uid,owner.gid)!=nil{t.Fatal("fixture restore")}
+  // Only the disposable hosted test changes its own files/ACLs.
+  cmd:=exec.CommandContext(ctx,"/bin/chmod","+a","user:daemon allow read",logPath)
+  cmd.Dir="/";cmd.Env=[]string{"PATH=/usr/bin:/bin","LC_ALL=C"}
+  cmd.Stdout,cmd.Stderr=io.Discard,io.Discard
+  if cmd.Run()!=nil{t.Fatal("fixture log ACL")}
+  if verify()==nil{t.Fatal("unexpected log ACL accepted")}
+  cmd=exec.CommandContext(ctx,"/bin/chmod","-N",logPath)
+  cmd.Dir="/";cmd.Env=[]string{"PATH=/usr/bin:/bin","LC_ALL=C"}
+  cmd.Stdout,cmd.Stderr=io.Discard,io.Discard
+  if cmd.Run()!=nil{t.Fatal("fixture log ACL restore")}
+  if os.WriteFile(filepath.Join(root,".runner"),nil,0600)!=nil{t.Fatal("fixture config")}
+  if verify()==nil{t.Fatal("config accepted after version")}
+  if os.Remove(filepath.Join(root,".runner"))!=nil{t.Fatal("fixture restore")}
+  recordPath:=filepath.Join(evidence,nativeRuntimePublicationSlot,"reservation.json")
+  wrong,err:=encodeNativeRuntimePublication(stage,m.ListenerDigest(),owner)
+  if err!=nil||os.WriteFile(recordPath,wrong,0600)!=nil{t.Fatal("fixture record")}
+  if verify()==nil{t.Fatal("JIT protocol accepted after version")}
+  right,err:=encodeNativeRuntimePublicationKind(stage,m.ListenerDigest(),owner,true)
+  if err!=nil||os.WriteFile(recordPath,right,0600)!=nil{t.Fatal("fixture restore")}
+  if verify()!=nil{t.Fatal("restored synthetic fixture rejected")}
+  t.Log("version_only_post_verified=true; strict_prelaunch_rejected=true; unsafe_diag_rejected=true; config_rejected=true; wrong_protocol_rejected=true; actual_runner_verified=false; live_launch_enabled=false")
+ })
 }
