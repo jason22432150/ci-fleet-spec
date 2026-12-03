@@ -359,3 +359,7 @@ Run 46934865649 passed all platforms and the explicitly executed hosted root dis
 
 ## Go ACL fixture verified / bounded ACL helper
 Run 47004100428 passed all platforms and all five root fixture access subtests. Extracted internal Darwin ACL helper with exact named ACE check, fixed fresh single-slot fixture parent, initial payload verification and parent-last grant; rejects replay and shared evidence path. Still restricted to disposable daemon fixture, no production ACL or live Runner. New parser and integration tests pending CI.
+
+
+## ACL module verified / separate private namespace
+Run 47007277197 passed all platforms, sixteen parser cases and five root fixture cases. New fixed operator-provisioned sibling runtime root separates private stage reservations from evidence. Credential-free preparation only, exclusive 0700 slot/job-runner, exact archive/candidate verification, no ACL grant, no operator installation. Seven synthetic reservation cases and Darwin host guard pending CI. Real publication remains disabled.

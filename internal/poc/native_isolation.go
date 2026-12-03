@@ -4,6 +4,8 @@ package poc
 // parent are operator-provisioned, root-owned and never writable by Runner.
 const NativeSupervisorInstallPath = "/Library/Application Support/CI-Fleet/p00/p00-job-supervisor"
 const NativeSupervisorEvidenceRoot = "/Library/Application Support/CI-Fleet/p00/evidence"
+// Separate operator-provisioned root; never grant ACL to the evidence tree.
+const NativeSupervisorRuntimeRoot = "/Library/Application Support/CI-Fleet/p00/runtime"
 const NativeRunnerHome = "/Users/cifleet"
 
 type NativeIsolationEvidence struct {

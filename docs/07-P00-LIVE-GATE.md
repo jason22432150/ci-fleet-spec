@@ -114,3 +114,6 @@ Run 46934865649 三平台 raw logs 通過，macOS root opt-in distinct UID 私�
 
 
 Run 47004100428 三平台 raw logs success；macOS root fixture 五個 access subtests，Go ACL/one-shot config delete true，actual runner/live false。抽出 Darwin ACL helper，固定身份/獨立單 slot root parent/manifest/no existing ACL，bounded ls 精確 ACE 權限檢查，parent 最後 grant；僅 daemon /private/tmp 合成 fixture，拒絕 replay/shared evidence，16 parser cases + host guards，待 CI。未證實實際 ls 格式或正式 namespace/containment，NO-GO。
+
+
+Run 47007277197 三平台 raw logs success，16 ACL parser、host guard、5 root fixture cases。新增獨立固定 p00/runtime/<stage>/job-runner 私有保留，operator-provisioned root 0755、Darwin amd64 root/cifleet/ancestor no-ACL guard、stage 0700 exclusive，重用 pinned archive/full candidate；失敗保留，未建立/改動實機 parent、未授 ACL、未接 CLI，7 Unix synthetic cases + Darwin guard 待 CI。NO-GO。
