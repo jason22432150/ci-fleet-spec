@@ -83,22 +83,26 @@ func configureNativeRuntimeACL(ctx context.Context,m *RunnerTreeManifest,parent,
  if err!=nil || canonical!=parent{return deny}
  // Restrict the current integration to the explicit disposable hosted
  // fixture. A real runtime namespace needs a separately reviewed entry.
- if account!="daemon" || !strings.HasPrefix(parent,"/private/tmp/cifleet-private-runtime-") ||
-  filepath.Base(parent)!="private" || filepath.Base(filepath.Dir(parent))=="." ||
-  filepath.Dir(filepath.Dir(parent))!="/private/tmp" || name!="runtime"{return deny}
+ if account!="daemon" || os.Getenv("P00_HOSTED_PRIVATE_RUNTIME_FIXTURE")!="1" ||
+  !NativeStageNameValid(filepath.Base(parent)) || name!="job-runner"{return deny}
+ namespace:=filepath.Dir(parent)
+ base:=filepath.Dir(namespace)
+ if filepath.Base(namespace)!="runtime" || filepath.Dir(base)!="/private/tmp" ||
+  !strings.HasPrefix(filepath.Base(base),"cifleet-private-runtime-"){return deny}
  root:=filepath.Join(parent,name)
- for _,p:=range []string{filepath.Dir(parent),parent,root}{
+ for _,p:=range []string{base,namespace,parent,root}{
   info,err:=os.Lstat(p)
   if err!=nil || !info.IsDir() || info.Mode().Perm()&0022!=0{return deny}
   st,ok:=info.Sys().(*syscall.Stat_t)
   if !ok || st.Uid!=0{return deny}
-  if p!=filepath.Dir(parent) && info.Mode()!=os.ModeDir|0700{return deny}
+  if (p==parent || p==root) && info.Mode()!=os.ModeDir|0700{return deny}
+  if (p==base || p==namespace) && info.Mode()!=os.ModeDir|0755{return deny}
  }
  entries,err:=os.ReadDir(parent)
  if err!=nil || len(entries)!=1 || entries[0].Name()!=name || !entries[0].IsDir(){return deny}
  if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)!=nil{return deny}
  // No inherited or preexisting ACLs on the directories or placeholders.
- for _,p:=range []string{filepath.Dir(parent),parent,root}{
+ for _,p:=range []string{base,namespace,parent,root}{
   if !inspectNativeRuntimeACL(ctx,p,account,""){return deny}
  }
  for _,n:=range nativeRuntimePlaceholders{

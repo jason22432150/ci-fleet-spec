@@ -48,10 +48,17 @@ func TestHostedPrivateRuntimeDistinctUID(t *testing.T){
  }
  clearACL(base)
  if os.Chmod(base,0755)!=nil{t.Fatal("fixture base mode failed")}
- parent:=filepath.Join(base,"private")
- if os.Mkdir(parent,0700)!=nil{t.Fatal("fixture parent failed")}
- clearACL(parent)
- if os.Chmod(parent,0700)!=nil{t.Fatal("fixture parent mode failed")}
+ namespace:=filepath.Join(base,"runtime")
+ evidence:=filepath.Join(base,"evidence")
+ if os.Mkdir(namespace,0755)!=nil || os.Mkdir(evidence,0700)!=nil{t.Fatal("fixture namespace failed")}
+ clearACL(namespace)
+ clearACL(evidence)
+ if os.Chmod(namespace,0755)!=nil || os.Chmod(evidence,0700)!=nil{t.Fatal("fixture namespace mode failed")}
+ if os.WriteFile(filepath.Join(evidence,"sentinel"),[]byte("private-evidence"),0600)!=nil{t.Fatal("fixture evidence failed")}
+ const stage="p00-job-stage.Abc12345"
+ const siblingStage="p00-job-stage.Def67890"
+ parent:=filepath.Join(namespace,stage)
+ sibling:=filepath.Join(namespace,siblingStage)
  raw:=listenerFixtureArchive(t,[]listenerTarFixture{
   {listenerArchivePath,tar.TypeReg,"listener",0755},
   {"other",tar.TypeReg,"data",0644},
@@ -63,9 +70,11 @@ func TestHostedPrivateRuntimeDistinctUID(t *testing.T){
  m,err:=deriveRunnerManifest(bytes.NewReader(raw),pin)
  if err!=nil{t.Fatal("synthetic manifest failed")}
  owner:=nativeRuntimeOwner{uid:int(actor.Uid),gid:int(actor.Gid)}
- got,err:=materializeSealedRunnerLayout(ctx,parent,"runtime",bytes.NewReader(raw),pin,0,&owner)
+ got,err:=reserveNativeRuntimeNamespace(ctx,namespace,stage,bytes.NewReader(raw),pin,0,owner)
  if err!=nil || got.Entries!=m.EntryCount() || got.ListenerSHA!=m.ListenerDigest(){t.Fatal("root-owned runtime candidate failed")}
- root:=filepath.Join(parent,"runtime")
+ siblingResult,err:=reserveNativeRuntimeNamespace(ctx,namespace,siblingStage,bytes.NewReader(raw),pin,0,owner)
+ if err!=nil || siblingResult!=got{t.Fatal("private sibling creation failed")}
+ root:=filepath.Join(parent,"job-runner")
  // Public control files prove the child can read and write when permitted.
  // Each is independently owned by its fixture account; the parent is root.
  for _,tc:=range []struct{name string;cred *syscall.Credential}{{"actor",actor},{"outsider",outsider}}{
@@ -111,13 +120,13 @@ done
  if t.Failed(){return}
  // The shared candidate configuration keeps the parent private until
  // all inner ACLs and the pinned tree have been independently checked.
- if err:=configureNativeRuntimeACL(ctx,m,parent,"runtime","daemon",owner);err!=nil{t.Fatal(err)}
+ if err:=configureNativeRuntimeACL(ctx,m,parent,"job-runner","daemon",owner);err!=nil{t.Fatal(err)}
  // A second grant is not an idempotent repair operation.
- if configureNativeRuntimeACL(ctx,m,parent,"runtime","daemon",owner)==nil{t.Fatal("ACL replay accepted")}
+ if configureNativeRuntimeACL(ctx,m,parent,"job-runner","daemon",owner)==nil{t.Fatal("ACL replay accepted")}
  run:=func(cred *syscall.Credential,script string){
   t.Helper()
   childCtx,stop:=context.WithTimeout(ctx,10*time.Second);defer stop()
-  cmd:=exec.CommandContext(childCtx,"/bin/sh","-c",script,"fixture",root,parent,strconv.FormatUint(uint64(cred.Uid),10),strconv.FormatUint(uint64(cred.Gid),10))
+  cmd:=exec.CommandContext(childCtx,"/bin/sh","-c",script,"fixture",root,parent,strconv.FormatUint(uint64(cred.Uid),10),strconv.FormatUint(uint64(cred.Gid),10),namespace,sibling,evidence)
   cmd.Dir="/";cmd.Env=[]string{"PATH=/usr/bin:/bin","LC_ALL=C"}
   cmd.SysProcAttr=&syscall.SysProcAttr{Credential:cred}
   cmd.Stdout,cmd.Stderr=io.Discard,io.Discard
@@ -130,8 +139,19 @@ done
 [ "$(/usr/bin/id -u)" = "$3" ] && [ "$(/usr/bin/id -ru)" = "$3" ] || exit 30
 [ "$(/usr/bin/id -g)" = "$4" ] && [ "$(/usr/bin/id -rg)" = "$4" ] || exit 31
 `
+ const privateSiblingCheck=`/bin/ls "$5" >/dev/null || exit 70
+if /bin/ls "$6" >/dev/null 2>&1; then exit 71; fi
+if /bin/cat "$6/job-runner/bin/Runner.Listener" >/dev/null 2>&1; then exit 72; fi
+if (printf '%s' denied > "$6/job-runner/.runner") 2>/dev/null; then exit 73; fi
+if (printf '%s' denied > "$6/job-runner/_work/probe") 2>/dev/null; then exit 74; fi
+if /bin/ls "$7" >/dev/null 2>&1; then exit 75; fi
+if /bin/cat "$7/sentinel" >/dev/null 2>&1; then exit 76; fi
+if (printf '%s' denied > "$7/sentinel") 2>/dev/null; then exit 77; fi
+if /bin/mv "$6" "$6-replaced" 2>/dev/null; then exit 78; fi
+if /bin/mv "$7" "$7-replaced" 2>/dev/null; then exit 79; fi
+`
  t.Run("acl_outsider",func(t *testing.T){
-  run(outsider,identityCheck+`if /bin/ls "$2" >/dev/null 2>&1; then exit 32; fi
+  run(outsider,identityCheck+privateSiblingCheck+`if /bin/ls "$2" >/dev/null 2>&1; then exit 32; fi
 if /bin/ls "$1" >/dev/null 2>&1; then exit 33; fi
 if /bin/cat "$1/bin/Runner.Listener" >/dev/null 2>&1; then exit 34; fi
 if "$1/run.sh" >/dev/null 2>&1; then exit 35; fi
@@ -147,7 +167,7 @@ done
  })
  if t.Failed(){return}
  t.Run("acl_actor",func(t *testing.T){
-  run(actor,identityCheck+`/bin/ls "$2" >/dev/null || exit 40
+  run(actor,identityCheck+privateSiblingCheck+`/bin/ls "$2" >/dev/null || exit 40
 /bin/ls "$1" >/dev/null || exit 41
 [ "$(/bin/cat "$1/bin/Runner.Listener")" = listener ] || exit 42
 [ "$(/bin/cat "$1/alias")" = data ] || exit 43
@@ -209,5 +229,14 @@ done
   if err!=nil || len(bin)!=1 || bin[0].Name()!="Runner.Listener"{t.Fatal("consumed bin entries invalid")}
  })
  if t.Failed(){return}
+ // Check both unrelated private trees as root after the actor consumed its
+ // own slot. No ACL was granted to the common namespace or sibling.
+ if verifyRunnerTreeLayout(ctx,m,filepath.Join(sibling,"job-runner"),0,true,&owner)!=nil{t.Fatal("private sibling changed")}
+ for _,p:=range []string{namespace,sibling,filepath.Join(sibling,"job-runner"),evidence,filepath.Join(evidence,"sentinel")}{
+  if !inspectNativeRuntimeACL(ctx,p,"daemon",""){t.Fatal("unrelated ACL changed")}
+ }
+ data,err:=os.ReadFile(filepath.Join(evidence,"sentinel"))
+ if err!=nil || string(data)!="private-evidence"{t.Fatal("private evidence changed")}
  t.Log("go_runtime_fixture_acl_verified=true; one_shot_config_delete_verified=true; actual_runner_verified=false; live_launch_enabled=false")
+ t.Log("namespace_acl_scope_verified=true; private_sibling_verified=true; evidence_unchanged=true")
 }

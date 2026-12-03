@@ -363,3 +363,7 @@ Run 47004100428 passed all platforms and all five root fixture access subtests. 
 
 ## ACL module verified / separate private namespace
 Run 47007277197 passed all platforms, sixteen parser cases and five root fixture cases. New fixed operator-provisioned sibling runtime root separates private stage reservations from evidence. Credential-free preparation only, exclusive 0700 slot/job-runner, exact archive/candidate verification, no ACL grant, no operator installation. Seven synthetic reservation cases and Darwin host guard pending CI. Real publication remains disabled.
+
+
+## Runtime namespace verified / scoped synthetic ACL integration
+Run 47009203772 passed all platforms, seven Unix reservation cases and existing root ACL fixture. Hosted root fixture now creates two private stage slots through the actual namespace reservation helper and separate synthetic evidence. Only one slot is published with named ACL; test both identities against the still-private sibling and evidence, verify all unrelated ACLs and contents afterward. No production publication or live CLI. Same UID cannot be assumed isolated from another already-published slot. New CI pending.

@@ -117,3 +117,6 @@ Run 47004100428 三平台 raw logs success；macOS root fixture 五個 access su
 
 
 Run 47007277197 三平台 raw logs success，16 ACL parser、host guard、5 root fixture cases。新增獨立固定 p00/runtime/<stage>/job-runner 私有保留，operator-provisioned root 0755、Darwin amd64 root/cifleet/ancestor no-ACL guard、stage 0700 exclusive，重用 pinned archive/full candidate；失敗保留，未建立/改動實機 parent、未授 ACL、未接 CLI，7 Unix synthetic cases + Darwin guard 待 CI。NO-GO。
+
+
+Run 47009203772 三平台 raw logs success，Unix 各7 namespace cases、Darwin guard/既有 root ACL fixture。將 Hosted root fixture 接到實際 reserveNativeRuntimeNamespace 兩個 stage，獨立 evidence sentinel；ACL helper 限定 opt-in daemon/fresh tmp runtime/stage/job-runner，僅 selected slot/child/config grant。兩帳號拒絕未公開 sibling/evidence 存取及 rename，root 最終檢查 sibling manifest/ACL/evidence。已公開的同 UID slots 仍可能互通；非完整 containment。待 CI，未授正式 ACL，NO-GO。
