@@ -1,0 +1,128 @@
+//go:build darwin
+
+package poc
+
+import (
+ "bytes"
+ "context"
+ "errors"
+ "io"
+ "os"
+ "os/exec"
+ "os/user"
+ "path/filepath"
+ "strconv"
+ "strings"
+ "syscall"
+ "time"
+)
+
+const nativeRuntimeListRights="list,search,readattr,readextattr,readsecurity"
+const nativeRuntimeACLMax=65536
+
+// Check exact named ACL, not just mode bits. Ignore only the presentation
+// order of comma-separated rights. Never accept extra ACEs or inheritance.
+func nativeRuntimeACLMatches(raw string,account,rights string)bool{
+ if len(raw)==0 || len(raw)>nativeRuntimeACLMax || !strings.HasSuffix(raw,"\n"){return false}
+ lines:=strings.Split(strings.TrimSuffix(raw,"\n"),"\n")
+ if len(lines)==0 || len(lines[0])<11{return false}
+ if rights==""{return len(lines)==1 && lines[0][10]!='+'}
+ if len(lines)!=2 || lines[0][10]!='+'{return false}
+ fields:=strings.Fields(lines[1])
+ if len(fields)!=4 || fields[0]!="0:" || fields[1]!="user:"+account || fields[2]!="allow"{return false}
+ expected:=strings.Split(rights,",")
+ observed:=strings.Split(fields[3],",")
+ if len(expected)!=len(observed){return false}
+ seen:=map[string]bool{}
+ for _,v:=range observed{if seen[v]{return false};seen[v]=true}
+ for _,v:=range expected{if !seen[v]{return false}}
+ return true
+}
+
+type nativeACLBuffer struct{data bytes.Buffer}
+func(b *nativeACLBuffer)Write(p []byte)(int,error){
+ if len(p)>nativeRuntimeACLMax-b.data.Len(){return 0,errors.New("ACL observation exceeds limit")}
+ return b.data.Write(p)
+}
+
+func inspectNativeRuntimeACL(ctx context.Context,path,account,rights string)bool{
+ bounded,cancel:=context.WithTimeout(ctx,5*time.Second);defer cancel()
+ cmd:=exec.CommandContext(bounded,"/bin/ls","-lde",path)
+ cmd.Env=[]string{"PATH=/usr/bin:/bin","LC_ALL=C"};cmd.Dir="/"
+ var b nativeACLBuffer
+ cmd.Stdout=&b;cmd.Stderr=io.Discard
+ return cmd.Run()==nil && nativeRuntimeACLMatches(b.data.String(),account,rights)
+}
+
+func nativeRuntimeAccountMatches(account string,owner nativeRuntimeOwner)bool{
+ // Fixed names only; daemon is reserved for hosted synthetic fixtures.
+ if account!="cifleet" && account!="daemon"{return false}
+ if !owner.valid() || owner.uid==0 || owner.gid==0 || owner.gid==80{return false}
+ u,err:=user.Lookup(account)
+ if err!=nil || u.Username!=account || u.Uid!=strconv.Itoa(owner.uid) || u.Gid!=strconv.Itoa(owner.gid){return false}
+ if account=="daemon"{return owner.gid==1}
+ if u.HomeDir!="/Users/cifleet"{return false}
+ groups,err:=u.GroupIds()
+ if err!=nil{return false}
+ for _,g:=range groups{if g=="0" || g=="80"{return false}}
+ return true
+}
+
+// Internal candidate configuration; no production caller. The single-slot
+// parent must be distinct from the protected evidence root. All paths are
+// fresh, canonical, root-controlled, and initially inaccessible to Runner.
+// No ACL removal, arbitrary ACL, shell, existing-slot repair or restart.
+// Failure retains the candidate; this function does not authorize launch.
+func configureNativeRuntimeACL(ctx context.Context,m *RunnerTreeManifest,parent,name,account string,owner nativeRuntimeOwner)error{
+ deny:=errors.New("runtime ACL candidate not verified; retain reservation")
+ if ctx.Err()!=nil || os.Getuid()!=0 || os.Geteuid()!=0 ||
+  !nativeRuntimeAccountMatches(account,owner) || !filepath.IsAbs(parent) || filepath.Clean(parent)!=parent ||
+  parent==NativeSupervisorEvidenceRoot || strings.HasPrefix(parent,NativeSupervisorEvidenceRoot+"/") ||
+  filepath.Base(name)!=name || name=="." || name==".." || name==""{return deny}
+ canonical,err:=filepath.EvalSymlinks(parent)
+ if err!=nil || canonical!=parent{return deny}
+ // Restrict the current integration to the explicit disposable hosted
+ // fixture. A real runtime namespace needs a separately reviewed entry.
+ if account!="daemon" || !strings.HasPrefix(parent,"/private/tmp/cifleet-private-runtime-") ||
+  filepath.Base(parent)!="private" || filepath.Base(filepath.Dir(parent))=="." ||
+  filepath.Dir(filepath.Dir(parent))!="/private/tmp" || name!="runtime"{return deny}
+ root:=filepath.Join(parent,name)
+ for _,p:=range []string{filepath.Dir(parent),parent,root}{
+  info,err:=os.Lstat(p)
+  if err!=nil || !info.IsDir() || info.Mode().Perm()&0022!=0{return deny}
+  st,ok:=info.Sys().(*syscall.Stat_t)
+  if !ok || st.Uid!=0{return deny}
+  if p!=filepath.Dir(parent) && info.Mode()!=os.ModeDir|0700{return deny}
+ }
+ entries,err:=os.ReadDir(parent)
+ if err!=nil || len(entries)!=1 || entries[0].Name()!=name || !entries[0].IsDir(){return deny}
+ if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)!=nil{return deny}
+ // No inherited or preexisting ACLs on the directories or placeholders.
+ for _,p:=range []string{filepath.Dir(parent),parent,root}{
+  if !inspectNativeRuntimeACL(ctx,p,account,""){return deny}
+ }
+ for _,n:=range nativeRuntimePlaceholders{
+  if !inspectNativeRuntimeACL(ctx,filepath.Join(root,n),account,""){return deny}
+ }
+ // Also reject preexisting ACL on every regular file and directory in
+ // the sealed payload. Never follow a manifest symlink via ls.
+ for n,e:=range m.entries{
+  if e.link=="" && !inspectNativeRuntimeACL(ctx,filepath.Join(root,filepath.FromSlash(n)),account,""){return deny}
+ }
+ grant:=func(path,rights string)bool{
+  bounded,cancel:=context.WithTimeout(ctx,5*time.Second);defer cancel()
+  cmd:=exec.CommandContext(bounded,"/bin/chmod","+a","user:"+account+" allow "+rights,path)
+  cmd.Dir="/";cmd.Env=[]string{"PATH=/usr/bin:/bin","LC_ALL=C"}
+  cmd.Stdout,cmd.Stderr=io.Discard,io.Discard
+  return cmd.Run()==nil && inspectNativeRuntimeACL(ctx,path,account,rights)
+ }
+ if !grant(root,nativeRuntimeListRights){return deny}
+ for _,n:=range nativeRuntimePlaceholders{
+  if !nativeRuntimeDirectory(n) && !grant(filepath.Join(root,n),"delete"){return deny}
+ }
+ if verifyRunnerTreeLayout(ctx,m,root,0,true,&owner)!=nil ||
+  !nativeRuntimeAccountMatches(account,owner) || ctx.Err()!=nil{return deny}
+ // The single-slot parent is exposed last. No shared evidence ACL.
+ if !grant(parent,nativeRuntimeListRights){return deny}
+ return nil
+}

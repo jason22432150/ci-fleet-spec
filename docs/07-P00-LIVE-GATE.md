@@ -111,3 +111,6 @@ Commit 1166951 check suite 126928130424 failure / zero check runs；上一輪字
 
 
 Run 46934865649 三平台 raw logs 通過，macOS root opt-in distinct UID 私有 access denial/actor/outsider 成功。擴充既有 Go 合成 fixture：限定 daemon named ACL（root/三 config，再公開單 slot parent），outsider 先拒絕、actor ancestor list/payload/link read/inert script、config write/read/reset、work/diag；root namespace/修改/rename/link 禁止，再驗證完整 tree；三 config delete/recreate denial、consumed root/bin及 payload 複核。僅合成 fixture，待 CI，無 production ACL grant/Runner/JIT/實機，NO-GO。
+
+
+Run 47004100428 三平台 raw logs success；macOS root fixture 五個 access subtests，Go ACL/one-shot config delete true，actual runner/live false。抽出 Darwin ACL helper，固定身份/獨立單 slot root parent/manifest/no existing ACL，bounded ls 精確 ACE 權限檢查，parent 最後 grant；僅 daemon /private/tmp 合成 fixture，拒絕 replay/shared evidence，16 parser cases + host guards，待 CI。未證實實際 ls 格式或正式 namespace/containment，NO-GO。

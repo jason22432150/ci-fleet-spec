@@ -109,19 +109,11 @@ done
  // A separate synthetic-only phase grants access to this fresh fixture,
  // NEVER to the actual protected evidence ancestor or a real Runner.
  if t.Failed(){return}
- grant:=func(path,rule string){
-  cmd:=exec.CommandContext(ctx,"/bin/chmod","+a",rule,path)
-  cmd.Dir="/";cmd.Env=[]string{"PATH=/usr/bin:/bin"}
-  cmd.Stdout,cmd.Stderr=io.Discard,io.Discard
-  if cmd.Run()!=nil{t.Fatal("fixture ACL grant failed")}
- }
- // Root and per-file ACLs first; expose the single-slot fixture parent last.
- rights:="user:daemon allow list,search,readattr,readextattr,readsecurity"
- grant(root,rights)
- for _,name:=range nativeRuntimePlaceholders{
-  if !nativeRuntimeDirectory(name){grant(filepath.Join(root,name),"user:daemon allow delete")}
- }
- grant(parent,rights)
+ // The shared candidate configuration keeps the parent private until
+ // all inner ACLs and the pinned tree have been independently checked.
+ if err:=configureNativeRuntimeACL(ctx,m,parent,"runtime","daemon",owner);err!=nil{t.Fatal(err)}
+ // A second grant is not an idempotent repair operation.
+ if configureNativeRuntimeACL(ctx,m,parent,"runtime","daemon",owner)==nil{t.Fatal("ACL replay accepted")}
  run:=func(cred *syscall.Credential,script string){
   t.Helper()
   childCtx,stop:=context.WithTimeout(ctx,10*time.Second);defer stop()
