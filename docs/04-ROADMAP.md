@@ -101,3 +101,7 @@ CI #152 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47288262099 
 
 ## CI #153 and M06-03C native management client
 CI #153 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47289375056 at bc82bab41bae7d32b2cfd27f89cc2dc505721d62: dashboard 144893789246, Ubuntu 144893789502, macOS 144893789542, Windows 144893789749 success. Raw Go logs confirm seven transport, 31 API and ten SQLite PASS lines per platform, modules verified, no Go FAIL/SKIP. Added in-process session-bound native client with fixed GET endpoints, direct loopback, no proxy/redirect/cookie/compression, bounded time/response, strict canonical JSON and historical-only semantic validation. Real local session and hostile response tests pending hosted CI. See docs/29-M06-NATIVE-CLIENT.md. No authenticated cross-process IPC, Tauri bridge, live controller or job operations; next M06-04A offline desktop integration after CI. P00 NO-GO.
+
+
+## M06-04A independent Tauri desktop shell candidate
+Based on b9faac72d374b5dd9bf77d610e203c5cffdc7584 (CI #154 still running when branch started). Added Tauri 2 offline desktop shell reusing the locked React dashboard, single local window, no native command bridge or capabilities/plugins, restrictive CSP and navigation policy, static policy tests, hosted Linux cargo-check candidate with lock artifact. See docs/30-M06-TAURI-OFFLINE-SHELL.md. Rust lock, actual WebView and three-platform build acceptance remain open. Do not supersede in-flight main CI. P00 NO-GO.
