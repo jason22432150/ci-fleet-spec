@@ -210,10 +210,24 @@ jobs:
           python3 ../scripts/verify-rust-lock.py
           git diff --exit-code -- Cargo.toml rust-toolchain.toml Cargo.lock
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+          cache: false
       - name: Native Linux WebView smoke (synthetic data only)
         timeout-minutes: 5
         run: |
           set -euo pipefail
+          fixture_dir="$(mktemp -d "$RUNNER_TEMP/cifleet-cli-webview.XXXXXXXX")"
+          trap 'rm -rf -- "$fixture_dir"' EXIT
+          (
+            cd ..
+            go build -o "$fixture_dir/cifleet-inspect" ./cmd/cifleet-inspect
+            go run ./dashboard/testfixture > "$fixture_dir/checkpoint.json"
+          )
+          "$fixture_dir/cifleet-inspect" checkpoint-status --generation synthetic-private-generation --revision 5 < "$fixture_dir/checkpoint.json" > "$fixture_dir/status.json"
+          test -s "$fixture_dir/status.json"
+          export CIFLEET_SYNTHETIC_STATUS="$fixture_dir/status.json"
           dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" python3 scripts/linux-webview-smoke.py
 
       - name: Direct native lifecycle smoke (normal WM close)

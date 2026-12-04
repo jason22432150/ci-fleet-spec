@@ -161,3 +161,7 @@ CI #169 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47326891648 
 
 ## CI #170 and M06-04F2C structured review
 CI #170 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47328109890 at 0960448512aa2249d5a67f7acc9cb7508d5a2d72: eight jobs passed; all four native selected graphs and feature gates confirmed chrono absent, Windows encoding fixed; RustSec 145024424092 still denied single maintenance warning. Added strict JSON review classification and synthetic tests, exact lock/advisory/category/version and proposed UTC expiry 2027-01-03; scanner exit retained, no exception approved. See docs/44-M06-CHRONO-STRUCTURED-REVIEW.md. New CI pending. Explicit operator approval required before any exception; P00 NO-GO.
+
+
+## CI #171 and M06-04F3A real CLI-to-WebView contract
+CI #171 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47329878825 at b420defcef848490400d72aa0e2cdaaf8bec2979: eight jobs succeeded; advisory 145030509251 seven review tests passed, actual JSON matched candidate NOT APPROVED, DB 5cbfe494a310f0527586e8caed26224659dc12c5, strict exit 1, unchanged lock. M06-04F2C diagnostic accepted, no exception. Add hosted canonical synthetic checkpoint generator and actual Go CLI binary output import into real Linux WebView, verify aggregate reservation counts, stale historical label, denied authority, no identity leak. See docs/45-M06-CLI-DESKTOP-INTEGRATION.md. New CI pending; strict audit and merge/release blocker retained. P00 NO-GO.

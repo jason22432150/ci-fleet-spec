@@ -350,6 +350,33 @@ def main():
                         "Historical data misrepresented as live or authorized")
                 print("PASS: real file-input import, historical counts and denied actions", flush=True)
 
+                # Real Go CLI output, not a second hand-written status fixture.
+                # The hosted workflow generates only synthetic input.
+                cli_output = pathlib.Path(os.environ["CIFLEET_SYNTHETIC_STATUS"]).resolve(strict=True)
+                require(cli_output.is_file() and cli_output.stat().st_size <= 65536,
+                        "Invalid synthetic CLI output")
+                cli_raw = cli_output.read_bytes()
+                require(b"synthetic-private-" not in cli_raw, "CLI leaked synthetic identity")
+                cli_data = json.loads(cli_raw)
+                require(cli_data["checkpoint_revision"] == 5 and
+                        cli_data["reservation_records"] == 1 and
+                        cli_data["lifecycle_records"]["busy"] == 1 and
+                        cli_data["snapshot_within_max_age"] is False,
+                        "Unexpected CLI integration fixture")
+                cli_file = root / "cli-status.json"
+                cli_file.write_bytes(cli_raw)
+                select_file(cli_file)
+                wait_for(lambda: snapshot()["values"] == ["1", "1", "1", "1"],
+                         "real Go CLI output import")
+                cli_import = snapshot()
+                require(cli_import["notice"] == "已匯入歷史資料，來源尚未驗證" and
+                        "忙碌1" in cli_import["rows"] and
+                        "即時執行中 Job未知" in cli_import["rows"] and
+                        "調度 / 釋放 / 清理未啟用" in cli_import["rows"] and
+                        any("已逾當時限制" in row for row in cli_import["rows"]),
+                        "CLI data misrepresented in WebView")
+                print("PASS: real Go CLI aggregate imported into native WebView without live authority", flush=True)
+
                 invalid = root / "invalid.json"
                 invalid.write_text(json.dumps(dict(fixture, admission_allowed=True)), encoding="utf-8")
                 select_file(invalid)
