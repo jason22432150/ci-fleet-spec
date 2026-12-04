@@ -305,3 +305,45 @@ jobs:
           python ../scripts/verify-native-binary.py "$TARGET" "target/$TARGET/debug/$EXECUTABLE"
           python ../scripts/verify-rust-lock.py
           git diff --exit-code -- Cargo.toml Cargo.lock rust-toolchain.toml tauri.conf.json
+
+  desktop-rust-advisory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact committed desktop lock
+        working-directory: dashboard/src-tauri
+        run: |
+          set -euo pipefail
+          git ls-files --error-unmatch Cargo.lock
+          python3 ../scripts/verify-rust-lock.py
+      - name: Audit entire Rust lock against current RustSec advisories
+        shell: bash
+        run: |
+          set -euo pipefail
+          lock="$GITHUB_WORKSPACE/dashboard/src-tauri/Cargo.lock"
+          audit_root="$(mktemp -d "$RUNNER_TEMP/cifleet-rust-audit.XXXXXXXX")"
+          trap 'rm -rf -- "$audit_root"' EXIT
+          # Run the audit tool outside the project with isolated Cargo config.
+          # This prevents audit from generating or updating a project lock.
+          export CARGO_HOME="$audit_root/cargo-home"
+          export CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse
+          export CARGO_TERM_COLOR=never
+          cd "$audit_root"
+          rustup toolchain install 1.100.1 --profile minimal
+          cargo +1.100.1 install --locked --version 0.23.0 --root "$audit_root/tool" cargo-audit
+          "$audit_root/tool/bin/cargo-audit" --version
+          # No target filtering, ignored IDs, severity threshold or auto-fix.
+          # Warnings also block acceptance until explicitly reviewed.
+          "$audit_root/tool/bin/cargo-audit" audit --file "$lock" --deny warnings
+      - name: Verify application lock remains unchanged
+        if: always()
+        working-directory: dashboard/src-tauri
+        run: |
+          set -euo pipefail
+          python3 ../scripts/verify-rust-lock.py
+          git diff --exit-code -- Cargo.toml Cargo.lock rust-toolchain.toml
