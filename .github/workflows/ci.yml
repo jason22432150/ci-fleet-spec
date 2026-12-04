@@ -192,8 +192,27 @@ jobs:
 
       - name: Install disposable native WebView test tools
         run: |
-          sudo apt-get install -y --no-install-recommends webkit2gtk-driver xvfb xauth dbus-x11
-          dpkg-query -W webkit2gtk-driver xvfb
+          set -euo pipefail
+          export LC_ALL=C
+          cat /etc/os-release
+          # Ubuntu renamed the driver package; use only an available
+          # candidate in the runner's existing signed apt repositories.
+          driver_package=""
+          for package in webkitgtk-webdriver webkit2gtk-driver; do
+            candidate="$(apt-cache policy "$package" | awk '/Candidate:/ {print $2; exit}')"
+            if [ -n "$candidate" ] && [ "$candidate" != "(none)" ]; then
+              driver_package="$package"
+              break
+            fi
+          done
+          test -n "$driver_package"
+          printf 'Selected WebKit driver package: %s\n' "$driver_package"
+          sudo apt-get install -y --no-install-recommends "$driver_package" xvfb xauth dbus-x11
+          dpkg-query -W "$driver_package" xvfb xauth dbus-x11
+          test -x /usr/bin/WebKitWebDriver
+          /usr/bin/WebKitWebDriver --help
+          command -v xvfb-run
+          command -v dbus-run-session
       - name: Native Linux WebView smoke (synthetic data only)
         timeout-minutes: 5
         run: |

@@ -165,6 +165,14 @@ def main():
                 request("DELETE", prefix)
                 session = None
                 print("PASS: WebDriver session shutdown", flush=True)
+            except Exception:
+                # Only the isolated synthetic test driver's last 8 KiB.
+                # The driver environment contains no application credentials.
+                log.flush()
+                log.seek(max(0, log.seek(0, os.SEEK_END) - 8192))
+                print("WebKitWebDriver diagnostic tail:", flush=True)
+                print(log.read(8192).decode("utf-8", errors="replace"), flush=True)
+                raise
             finally:
                 if session is not None:
                     try:

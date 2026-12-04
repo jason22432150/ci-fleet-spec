@@ -117,3 +117,7 @@ CI #158 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47295399155 
 
 ## CI #159 and M06-04B native Linux runtime smoke
 CI #159 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47298082301 at d3b6c1cfc824eebf3e46e6f4a10dbe1ad0b10386: all five jobs passed; desktop 144922494868 confirmed committed exact lock pre/post, pinned Rust/Cargo 1.100.1, three policy tests and linked Linux binary. Added native WebKitWebDriver + Xvfb hosted smoke, synthetic file-input import/rejection/clear, local DOM/CSS/offline status assertions, bounded cleanup; no application commands or dependency lock changes. See docs/33-M06-LINUX-WEBVIEW-SMOKE.md. Runtime CI pending, Rust advisory review and other native platforms remain open. Draft PR remains unmerged, P00 NO-GO.
+
+
+## CI #160 and M06-04B1 Ubuntu WebDriver compatibility
+CI #160 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47299477160 at b47ceb96fecadb3a7c447faaed19149ac82e4f6a: all four non-desktop jobs succeeded; desktop 144927121082 linked Linux binary and verified locked dependencies but failed apt step 9 (exit 100, webkit2gtk-driver replaced by webkitgtk-webdriver). Runtime never ran. Select actual apt candidate (new then legacy), verify installed driver/tools, add bounded synthetic driver diagnostic tail. See docs/34-M06-WEBVIEW-DRIVER-COMPAT.md. New PR CI pending; no app permission or lock changes. P00 NO-GO.
