@@ -59,15 +59,18 @@ export function parseHistoricalStatus(text: string): HistoricalStatus {
   if (checkpoint === null || inspected === null || inspected < checkpoint) throw denied();
   // Reconstruct rather than returning the parsed object or any unknown field.
   const lifecycle = {} as Record<LifecycleState, number>;
-  let total = 0;
-  for (const state of states) {
+  let total = 0, minRevision = 1, maxRevision = 1;
+  const min = [1, 2, 3, 4, 2, 2, 3], max = [1, 2, 3, 4, 5, 6, 7];
+  for (const [index, state] of states.entries()) {
     const n = raw.lifecycle_records[state];
     if (!count(n, 65536)) throw denied();
     lifecycle[state] = n;
     total += n;
+    minRevision += n * min[index];
+    maxRevision += n * max[index];
   }
   if (total !== raw.reservation_records ||
-      raw.checkpoint_revision < 1 + total || raw.checkpoint_revision > 1 + 7 * total ||
+      raw.checkpoint_revision < minRevision || raw.checkpoint_revision > maxRevision ||
       (total > 0 && (!raw.historical_hosts || !raw.historical_agents || !raw.historical_pools))) throw denied();
   return Object.freeze({
     schema_version: 1, source: "offline_checkpoint", recovery_relation: "unanchored",
