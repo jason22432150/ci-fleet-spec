@@ -106,9 +106,9 @@ func(s *SQLiteCheckpointStore)saveBound(ctx context.Context,expected int64,c Che
   // Decode the bytes we will actually write, eliminating time monotonic
   // components and binding checks to the persisted representation.
   candidate,decodeErr:=DecodeCheckpoint(raw);if decodeErr!=nil{return 0,decodeErr}
-  if err:=validateCheckpointSuccessor(prior.Checkpoint,candidate);err!=nil{return 0,err}
   predecessor,encodeErr:=EncodeCheckpoint(prior.Checkpoint);if encodeErr!=nil{return 0,ErrCheckpointStore}
   if expectedPayload!=nil&&!bytes.Equal(predecessor,expectedPayload){return 0,ErrCheckpointCAS}
+  if err:=validateCheckpointSuccessor(prior.Checkpoint,candidate);err!=nil{return 0,err}
   res,err=s.db.ExecContext(ctx,`UPDATE capacity_checkpoint_v1 SET revision=?,payload=? WHERE singleton=1 AND generation=? AND revision=? AND payload=?`,next,raw,c.Generation,expected,predecessor)
  }
  if err!=nil{return 0,ErrCheckpointStore}
