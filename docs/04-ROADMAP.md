@@ -205,3 +205,7 @@ CI #180 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47346434769 
 
 ## CI #181 and M06-05D3A1 Darwin ACL capability compatibility
 CI #181 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47352710675 at d481c3f7d8e5a7b02448cfcbca6572985d307fe0: seven jobs passed; macOS Go 145109073723 failed native C compilation (undeclared _PC_ACL_EXTENDED); D3A native tests not run. RustSec remains blocking. Replace unavailable selector with fgetattrlist fixed-size ATTR_VOL_INFO|ATTR_VOL_CAPABILITIES, require exact response length plus valid/supported VOL_CAP_INT_EXTENDED_SECURITY on descriptor. Retain all ACL controls and mutation tests; no security waiver. See docs/55-M06-DARWIN-ACL-CAPABILITY.md. New CI pending; P00 NO-GO.
+
+
+## CI #182 retry and M06-05D3B independent pin/late mutation
+CI #182 retry https://github.com/jason22432150/ci-fleet-spec/actions/runs/47356650786 at 0802a57e9dfa98d8c123b078b810d6069f4b2d75: seven jobs passed, ARM64 desktop cancelled, RustSec strict exit 1; macOS Go 145177028431 nine descriptor subcases and direct FD ACL control PASS, D3A/A1 accepted. Add separate independently pinned hosted binary observation and deterministic after-hash mutation tests; preserve all early tests, deny authority, document residual path/ancestor/post-return races. See docs/56-M06-PINNED-DESCRIPTOR-OBSERVATION.md. CI pending; no host changes or waiver. P00 NO-GO.

@@ -77,6 +77,17 @@ func fixtureFDNoACL(f *os.File) bool {
 // production path verifier. The optional hook enables deterministic
 // mutation tests at the precise point after opening the leaf.
 func observeDarwinDescriptorFixture(ctx context.Context,root,name string,afterOpen func())(ProtectedPathEvidence,error){
+	return observeDarwinDescriptorFixtureCore(ctx,root,name,"",afterOpen,nil)
+}
+
+// A digest pin must be supplied independently of the observed bytes.
+// This is a bounded hosted observation, not a reusable execution permit.
+func observeDarwinPinnedFixtureBinary(ctx context.Context,root,expectedDigest string,afterHash func())(ProtectedPathEvidence,error){
+	if !validServiceDigest(expectedDigest){return ProtectedPathEvidence{},errFixtureObservation}
+	return observeDarwinDescriptorFixtureCore(ctx,root,"binary",expectedDigest,nil,afterHash)
+}
+
+func observeDarwinDescriptorFixtureCore(ctx context.Context,root,name,expectedDigest string,afterOpen,afterHash func())(ProtectedPathEvidence,error){
 	deny:=func()(ProtectedPathEvidence,error){return ProtectedPathEvidence{},errFixtureObservation}
 	if ctx==nil||ctx.Err()!=nil||os.Getuid()==0||os.Getuid()!=os.Geteuid()||
 		os.Getenv("CI")!="true"||os.Getenv("GITHUB_ACTIONS")!="true"||
@@ -119,7 +130,12 @@ func observeDarwinDescriptorFixture(ctx context.Context,root,name string,afterOp
 		n,err:=io.Copy(h,io.LimitReader(f,fixtureMaxBytes+1))
 		if err!=nil||n!=before.Size()||n>fixtureMaxBytes{return deny()}
 		digest=hex.EncodeToString(h.Sum(nil))
+		if expectedDigest!=""&&digest!=expectedDigest{return deny()}
 	}
+	// Run late mutation tests only after the descriptor bytes have matched
+	// the independent pin, but before final ACL and identity rechecks.
+	if afterHash!=nil {afterHash()}
+	if ctx.Err()!=nil{return deny()}
 	if !fixtureFDNoACL(f)||!observeFixtureACL(ctx,path,kind)||
 		!fixtureFDNoACL(dir)||!observeFixtureACL(ctx,root,PathDirectory){return deny()}
 	after,err:=f.Stat()

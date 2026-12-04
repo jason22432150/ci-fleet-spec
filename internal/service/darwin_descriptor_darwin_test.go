@@ -90,3 +90,61 @@ func TestHostedDarwinDescriptorACLControl(t *testing.T){
 	if err:=exec.CommandContext(ctx,"/bin/chmod","-N",path).Run();err!=nil{t.Fatal(err)}
 	if !fixtureFDNoACL(f){t.Fatal("descriptor ACL restoration not observed")}
 }
+
+func TestHostedDarwinPinnedDescriptorLateMutation(t *testing.T){
+	if os.Getenv("CI")!="true"||os.Getenv("GITHUB_ACTIONS")!="true"||os.Getuid()==0{t.Skip("hosted only")}
+	for _,name:=range []string{"matching pin","wrong pin","invalid pin","empty pin","replace after hash","rewrite after hash","root replacement after hash","ACL after hash","cancel after hash"}{
+		t.Run(name,func(t *testing.T){
+			ctx,cancel:=context.WithTimeout(context.Background(),15*time.Second)
+			defer cancel()
+			root,err:=os.MkdirTemp("/private/tmp",fixturePrefix)
+			if err!=nil{t.Fatal(err)}
+			t.Cleanup(func(){
+				for _,path:=range []string{root,root+".saved"}{
+					if err:=os.RemoveAll(path);err!=nil{t.Error("fixture cleanup failed")}
+				}
+			})
+			payload:=bytes.Repeat([]byte("independently pinned synthetic content"),128)
+			binary:=filepath.Join(root,"binary")
+			must:=func(err error){t.Helper();if err!=nil{t.Fatal(err)}}
+			must(os.WriteFile(binary,payload,0600))
+			must(os.Chmod(binary,0555))
+			// Compute from the known fixture payload, not from the observed file.
+			pin:=fmt.Sprintf("%x",sha256.Sum256(payload))
+			called:=false
+			hook:=func(){
+				called=true
+				switch name{
+				case "replace after hash":
+					must(os.Rename(binary,binary+".saved"))
+					must(os.WriteFile(binary,payload,0555))
+				case "rewrite after hash":
+					must(os.Chmod(binary,0755))
+					must(os.WriteFile(binary,bytes.Repeat([]byte("z"),len(payload)),0755))
+					must(os.Chmod(binary,0555))
+				case "root replacement after hash":
+					must(os.Rename(root,root+".saved"))
+					must(os.Mkdir(root,0700))
+					must(os.WriteFile(binary,payload,0555))
+				case "ACL after hash":
+					must(exec.CommandContext(ctx,"/bin/chmod","+a","everyone allow read",binary).Run())
+				case "cancel after hash":
+					cancel()
+				}
+			}
+			switch name{
+			case "wrong pin": pin=fmt.Sprintf("%x",sha256.Sum256([]byte("different synthetic content")))
+			case "invalid pin": pin="invalid"
+			case "empty pin": pin=""
+			}
+			got,err:=observeDarwinPinnedFixtureBinary(ctx,root,pin,hook)
+			if name=="matching pin"{
+				if err!=nil||!called||got.Kind!=PathRegular||got.SHA256!=pin||!got.NoACL||!got.StableObservation{t.Fatal("pinned fixture rejected",err)}
+				return
+			}
+			if err!=errFixtureObservation||got!=(ProtectedPathEvidence{}){t.Fatal("unsafe pinned observation accepted")}
+			early:=name=="wrong pin"||name=="invalid pin"||name=="empty pin"
+			if called==early{t.Fatal("unexpected late hook reachability")}
+		})
+	}
+}
