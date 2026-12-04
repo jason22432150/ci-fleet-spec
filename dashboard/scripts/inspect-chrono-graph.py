@@ -20,12 +20,15 @@ def require(ok, message):
 def tree(target, *extra):
     result = subprocess.run(
         ["cargo", "+1.100.1", "tree", "--locked", "--target", target,
-         "--color", "never", *extra],
+         "--color", "never", "--charset", "ascii", *extra],
         check=True, text=True, encoding="utf-8", capture_output=True, timeout=120,
     )
     return result.stdout
 
 def main():
+    # Hosted Windows redirects stdout to a legacy code page by default.
+    # Preserve complete diagnostic output rather than replacing characters.
+    sys.stdout.reconfigure(encoding="utf-8", errors="strict")
     require(len(sys.argv) == 2 and sys.argv[1] in TARGETS, "Unexpected native target")
     target = sys.argv[1]
     lock = tomllib.loads(Path("Cargo.lock").read_text(encoding="utf-8"))
@@ -54,14 +57,20 @@ def main():
     if matches:
         print(tree(target, "--edges", "normal,build,dev", "--invert", "chrono@0.4.45"),
               flush=True)
-        print("REVIEW: chrono present in selected graph; no exception granted", flush=True)
-    else:
-        print("REVIEW: chrono absent from selected default graph; no exception granted",
-              flush=True)
+        raise SystemExit("chrono activated: maintenance review required")
+    print("REVIEW: chrono absent from selected default graph; no exception granted",
+          flush=True)
 
-    # Record the parent feature edges as independent context for review.
+    # Record parent feature edges, including build and dev dependencies.
     print("SERDE_WITH_FEATURES:", flush=True)
-    print(tree(target, "--edges", "features", "--invert", "serde_with@3.25.0"), flush=True)
+    features = tree(target, "--edges", "features", "--invert", "serde_with@3.25.0")
+    require("serde_with v3.25.0" in features, "Missing parent feature evidence")
+    print(features, flush=True)
+    require('serde_with feature "chrono_0_4"' not in features,
+            "chrono integration feature activated")
+    print(f"PASS: locked chrono absent from selected graph and parent feature tree ({target})",
+          flush=True)
+
 
 if __name__ == "__main__":
     main()
