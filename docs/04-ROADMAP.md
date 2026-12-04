@@ -217,3 +217,7 @@ CI #183 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47373836309 
 
 ## CI #184 and M06-05E2 offline install transaction
 CI #184 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47376128764 at 463e2801bd0e06e89803832f9f57f28eb8e63e20: eight jobs passed; Go Ubuntu 145191580491, macOS 145191580721, Windows 145191580875 each 27 install-preview PASS markers; E1 accepted. RustSec remains blocking. Add mutex/ID/revision-bound in-memory observation transaction, pinned two-role layout review, terminal hold on current unsafe evidence, stale and concurrent update regression; no install/register/cleanup authority or actual persistence. See docs/58-M06-INSTALL-TRANSACTION.md. CI pending; P00 NO-GO.
+
+
+## CI #185 and M06-05E3 disabled registration review
+CI #185 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47382050011 at 86489bbb49c1866d350dee23cc0a2bd99adc310c: eight jobs passed; Go macOS 145212506234, Ubuntu 145212506263, Windows 145212506219 each 17 install transaction PASS markers; E2 offline accepted. RustSec remains blocking. Add revision-bound exact retained staged claim and disabled candidate XML/absence/override review, terminal hold on unsafe current input, native plutil syntax-only fixture tests. See docs/59-M06-DISABLED-REGISTRATION-REVIEW.md. New CI pending; all authority false; no launchctl or host mutation. P00 NO-GO.

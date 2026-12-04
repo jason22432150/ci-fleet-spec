@@ -13,6 +13,7 @@ const (
 	InstallPhasePreview InstallPhase = "preview"
 	InstallPhaseReserved InstallPhase = "reservation_observed"
 	InstallPhaseReviewed InstallPhase = "staged_layout_reviewed"
+	InstallPhaseRegistrationReviewed InstallPhase = "disabled_registration_reviewed"
 	InstallPhaseHeld InstallPhase = "held_for_manual_review"
 )
 
@@ -56,6 +57,7 @@ type DarwinInstallTransaction struct {
 	shared []SharedSystemGroupEvidence
 	pins map[Role]string
 	ancestors []ProtectedPathEvidence
+	staged map[string]ProtectedPathEvidence
 }
 
 func NewDarwinInstallTransaction(id string,in DarwinInstallPreviewInput)(*DarwinInstallTransaction,error){
@@ -130,6 +132,10 @@ func(t *DarwinInstallTransaction) ReviewStaged(revision uint64,e InstallStagedEv
 			if a.Path==b.Path&&(a.UID!=b.UID||a.GID!=b.GID||a.Mode!=b.Mode||a.Kind!=b.Kind){return hold()}
 		}
 	}
+	// Retain exact reviewed claims for the later registration review.
+	t.staged=make(map[string]ProtectedPathEvidence,13)
+	for _,r:=range e.Controller{t.staged[r.Path]=r}
+	for _,r:=range e.Agent{t.staged[r.Path]=r}
 	return t.advance(InstallPhaseReviewed),nil
 }
 
