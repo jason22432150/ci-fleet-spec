@@ -34,6 +34,8 @@ type DurableLedger struct {
  clock func()time.Time
  lastObserved time.Time
  halted bool
+ reviewRevision int64
+ reviewRounds map[string]reviewSlot
 }
 
 // NewDurableLedger requires a caller-owned, dedicated SQLite store. It
