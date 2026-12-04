@@ -1,0 +1,15 @@
+# M06-03C — Native offline management client
+
+Status: implementation pending hosted CI. CI #153 at bc82bab41bae7d32b2cfd27f89cc2dc505721d62 succeeded: https://github.com/jason22432150/ci-fleet-spec/actions/runs/47289375056. Dashboard job 144893789246, Ubuntu 144893789502, macOS 144893789542, Windows 144893789749 succeeded. Raw Go logs confirm seven TestOfflineTransport, 31 TestOfflineAPI and ten TestSQLiteDriver PASS lines per platform, modules verified, no Go FAIL/SKIP.
+
+## Native client contract
+
+NewOfflineClient binds to an existing in-process OfflineServer handle and caller-supplied session token. No arbitrary URL, DNS hostname, remote management, browser bridge or external service discovery. The client uses a private standard-library HTTP transport: no proxy, redirects, cookies, compression or keep-alives; only the exact session authority may be dialed over IPv4 loopback. Fixed GET paths for status and health, 2-second dial timeout, 3-second response-header timeout, 5-second request timeout, 8 KiB response-header limit, 16 connections per host. Reject canceled contexts and a stopped Serve loop before request, dial and after reading response.
+
+The client accepts only HTTP 200, expected JSON content type, no-store and nosniff, no encoding, cookie or Location header, and at most 64 KiB of response data. Strict version-specific canonical JSON re-encoding rejects missing, duplicated, unknown or reordered fields, nulls and trailing data. Historical status requires schema v1, unanchored history, UTC ordered timestamps, bounded node and reservation counts, lifecycle totals and reachable aggregate revision bounds. All live/admission/release/cleanup flags must be false. Health must mean handler available only, never Controller ready. Errors are fixed generic values with zero result; no raw remote body or network error is returned. Immutable client state supports concurrent calls.
+
+## Tests and boundaries
+
+Actual session round trips, wrong credentials, cancellation, concurrent reads, server shutdown, invalid constructor arguments, strict JSON/semantic contract and synthetic local HTTP peers with incorrect headers, oversized responses, redirect, unauthorized and unsafe status/health are covered by the hosted Go race matrix. No additional dependency or workflow. No CLI subcommand or Tauri bridge is added yet.
+
+Loopback plaintext is not authenticated peer IPC. Checking the Serve loop cannot exclude a race with port reuse between check and dial. An untrusted local process or intercepted token remains a risk; use only the disposable in-process diagnostics session and do not log or persist client/token. Token is retained as an immutable Go string until caller releases references, not guaranteed zeroized; it is not an expiring independently authenticated identity. Response structure is not proof of provenance. No automatic retry policy, persistent controller, live status, job operation or OS change. Browser end-to-end and authenticated cross-process transport remain gates. Next M06-04A: desktop integration contract and safe offline UI bridge; production Tauri/daemon wiring remains gated. P00 NO-GO.
