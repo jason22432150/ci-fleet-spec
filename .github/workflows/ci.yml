@@ -112,38 +112,31 @@ jobs:
         working-directory: dashboard
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
-      - name: Bootstrap candidate lock (until reviewed and committed)
-        shell: bash
+          node-version: '24.22.3'
+      - name: Verify committed dependency lock
         run: |
           set -euo pipefail
-          node --version
-          npm --version
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
-          fi
-          node --input-type=module -e '
-            import fs from "node:fs";
-            const lock=JSON.parse(fs.readFileSync("package-lock.json","utf8"));
-            for(const [name,p] of Object.entries(lock.packages)){
-              if(name && (p.link || !p.resolved?.startsWith("https://registry.npmjs.org/") || !p.integrity?.startsWith("sha512-"))) throw Error("unverified dependency source: "+name);
-            }
-            console.log("Registry and SHA-512 integrity metadata verified");
-          '
-      - name: Install from candidate lock without lifecycle scripts
+          test "$(node --version)" = v24.22.3
+          test "$(npm --version)" = 11.19.1
+          node scripts/verify-lock.mjs
+      - name: Install from committed lock without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
-      - name: Typecheck, test and build
+      - name: Typecheck, test and reproducible build
         run: |
+          set -euo pipefail
           npm run check
           npm test
           npm run build
           test -s dist/app.js
           test -s dist/index.html
           test -s dist/styles.css
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dashboard-lock-candidate
-          path: dashboard/package-lock.json
-          retention-days: 7
+          sha256sum dist/app.js dist/index.html dist/styles.css > "$RUNNER_TEMP/dashboard-build.sha256"
+          npm run build
+          sha256sum -c "$RUNNER_TEMP/dashboard-build.sha256"
+          git diff --exit-code -- package.json package-lock.json
+      - name: Dependency advisory check
+        run: npm audit --audit-level=high --registry=https://registry.npmjs.org
