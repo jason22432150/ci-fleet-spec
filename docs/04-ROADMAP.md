@@ -213,3 +213,7 @@ CI #182 retry https://github.com/jason22432150/ci-fleet-spec/actions/runs/473566
 
 ## CI #183 and M06-05E1 fresh-install preview
 CI #183 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47373836309 at 44ecf127fde333b0760bf049de67cd6383524d4d: eight jobs passed; macOS 145183563063 nine late-mutation subcases and prior descriptor/ACL tests PASS; ARM64 desktop restored; D3B hosted accepted, RustSec remains blocking. Add pure Go fresh install precondition preview for exact protected ancestors, absent namespace/plists/labels/overrides, separated identities and distinct pins; conceptual steps only, all authority false. See docs/57-M06-DARWIN-INSTALL-PREVIEW.md. New CI pending; no host changes, real reservation, installation or registration. P00 NO-GO.
+
+
+## CI #184 and M06-05E2 offline install transaction
+CI #184 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47376128764 at 463e2801bd0e06e89803832f9f57f28eb8e63e20: eight jobs passed; Go Ubuntu 145191580491, macOS 145191580721, Windows 145191580875 each 27 install-preview PASS markers; E1 accepted. RustSec remains blocking. Add mutex/ID/revision-bound in-memory observation transaction, pinned two-role layout review, terminal hold on current unsafe evidence, stale and concurrent update regression; no install/register/cleanup authority or actual persistence. See docs/58-M06-INSTALL-TRANSACTION.md. CI pending; P00 NO-GO.
