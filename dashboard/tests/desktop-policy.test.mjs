@@ -24,3 +24,27 @@ test("desktop entry point uses local app only, no commands or plugins", () => {
   assert.match(source, /NewWindowResponse::Deny/);
   assert.doesNotMatch(source, /invoke_handler|#\[tauri::command\]|\.plugin\(|WebviewUrl::External|std::process::Command/);
 });
+
+test("application has no custom IPC handlers or permission manifests", () => {
+  const build = read("build.rs");
+  assert.equal(build.trim(), "fn main() {\n    tauri_build::build();\n}");
+  for (const name of ["capabilities", "permissions"]) {
+    assert.equal(existsSync(new URL("../src-tauri/" + name, import.meta.url)), false);
+  }
+  assert.doesNotMatch(source, /invoke_handler|generate_handler!|#\[tauri::command\]|\.plugin\(|\.register_uri_scheme_protocol\(/);
+  assert.doesNotMatch(read("Cargo.toml"), /tauri-plugin-|sidecar/);
+});
+test("security config has explicit empty grants and restrictive asset policy", () => {
+  assert.deepEqual(Object.keys(config.app).sort(), ["security", "windows", "withGlobalTauri"]);
+  assert.deepEqual(Object.keys(config.app.security).sort(), ["assetProtocol", "capabilities", "csp"]);
+  assert.deepEqual(config.app.security.capabilities, []);
+  const directives = Object.fromEntries(config.app.security.csp.split(";").map(part => {
+    const [name, ...values] = part.trim().split(/\s+/);
+    return [name, values.join(" ")];
+  }));
+  assert.deepEqual(directives, {
+    "default-src": "'none'", "script-src": "'self'", "style-src": "'self'",
+    "connect-src": "'none'", "img-src": "'none'", "font-src": "'none'",
+    "object-src": "'none'", "base-uri": "'none'", "form-action": "'none'", "frame-src": "'none'",
+  });
+});

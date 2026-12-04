@@ -120,6 +120,47 @@ def main():
                         "Offline security label or global API mismatch")
                 print("PASS: native WebView, bundled React/CSS, unknown initial state", flush=True)
 
+                # withGlobalTauri=false is not an IPC security boundary.
+                # Exercise the actual internal invocation path in the
+                # disposable WebView, not a mocked JS API.
+                windows_before = request("GET", prefix + "/window/handles")
+                probes = request("POST", prefix + "/execute/async", {
+                    "script": """
+                        const done = arguments[arguments.length - 1];
+                        const invoke = window.__TAURI_INTERNALS__?.invoke;
+                        if (typeof invoke !== 'function') {
+                          done({ available: false, results: [] }); return;
+                        }
+                        const calls = [
+                          ['app-version', 'plugin:app|version', {}],
+                          ['window-title', 'plugin:window|set_title',
+                            {label: 'main', value: 'CI Fleet synthetic ACL probe'}],
+                        ];
+                        Promise.all(calls.map(async ([label, command, args]) => {
+                          try {
+                            await Promise.race([
+                              invoke(command, args),
+                              new Promise((_, reject) => setTimeout(
+                                () => reject(new Error('probe timeout')), 2500)),
+                            ]);
+                            return {label, denied: false};
+                          } catch (err) {
+                            const message = String(err);
+                            return {label, denied: /not allowed|permission denied|not permitted|access denied/i.test(message)};
+                          }
+                        })).then(results => done({available: true, results}),
+                          () => done({available: true, results: []}));
+                    """,
+                    "args": [],
+                })
+                require(probes == {"available": True, "results": [
+                    {"label": "app-version", "denied": True},
+                    {"label": "window-title", "denied": True},
+                ]}, "Native IPC probes did not return explicit permission denial")
+                require(request("GET", prefix + "/window/handles") == windows_before,
+                        "Native window set changed")
+                print("PASS: real Tauri IPC denies app metadata and native window mutation", flush=True)
+
                 fixture = {
                     "schema_version": 1, "source": "offline_checkpoint",
                     "checkpoint_revision": 8, "checkpoint_at": "2026-12-04T00:00:00Z",
