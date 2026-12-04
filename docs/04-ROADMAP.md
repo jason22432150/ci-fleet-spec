@@ -133,3 +133,7 @@ CI #162 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47309526194 
 
 ## CI #163 and M06-04C2 native WebView resource/navigation denial
 CI #163 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47318156519 at ffdcb456a9383d8b02b9fa112f9f28b74285751e: all five jobs passed; desktop 144990420637 five policy tests and six runtime PASS markers, including explicit native IPC denial. M06-04C1 Linux acceptance complete. Added isolated loopback HTTP canary with positive control, enforced CSP event assertions (fetch/image/frame), no actual request, original document/URL checks after disallowed navigation, and target=_blank window-handle check. See docs/37-M06-WEBVIEW-ISOLATION.md. New PR CI pending; no new native permissions, lock or application changes, no real external sites or credentials. P00 NO-GO.
+
+
+## CI #164 and M06-04C3 scoped native handshake
+CI #164 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47319722308 at cfdf9ba59736e73aca8475fed8e9de9667f3f1c8 passed all five jobs; desktop 144995781223 five static and nine runtime PASS markers including enforced CSP, navigation and popup denial. M06-04C2 accepted on Linux. Added only offline_bridge_info constant read-only command with AppManifest and one local main-webview grant, no core default, frontend timeout/strict constant check and independent offline label, positive runtime/negative regression tests. See docs/38-M06-OFFLINE-NATIVE-BRIDGE.md. CI pending, no Go IPC/live authority/credentials, lock changes or host changes. P00 NO-GO.

@@ -1,7 +1,15 @@
-// Offline presentation only. No command handlers, plugins, sidecars,
-// controller connection, token, file-system bridge or service operations.
+// One explicitly scoped, constant read-only command. No controller,
+// token, filesystem, process, network or service operations.
+#[tauri::command]
+fn offline_bridge_info(webview: tauri::WebviewWindow) -> Result<&'static str, &'static str> {
+    if webview.label() != "main" {
+        return Err("offline bridge unavailable");
+    }
+    Ok("cifleet-offline-bridge-v1")
+}
 fn main() {
     let result = tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![offline_bridge_info])
         .setup(|app| {
             tauri::WebviewWindowBuilder::new(
                 app,

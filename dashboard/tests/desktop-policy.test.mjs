@@ -10,34 +10,40 @@ test("only local bundled assets, no dev server or sidecar", () => {
   assert.deepEqual(Object.keys(config.bundle).sort(), ["active", "icon"]);
   assert.deepEqual(config.app.windows, []);
 });
-test("no global API, capabilities or asset filesystem access", () => {
+const expectedCapability = [{ identifier: "offline-main", description: "Only the bundled main webview may read constant offline bridge metadata.", local: true, webviews: ["main"], permissions: ["allow-offline-bridge-info"] }];
+test("no global API, only scoped capability and no asset filesystem access", () => {
   assert.equal(config.app.withGlobalTauri, false);
-  assert.deepEqual(config.app.security.capabilities, []);
+  assert.deepEqual(config.app.security.capabilities, expectedCapability);
   assert.deepEqual(config.app.security.assetProtocol, { enable: false, scope: [] });
   assert.equal(existsSync(new URL("../src-tauri/capabilities", import.meta.url)), false);
   assert.match(config.app.security.csp, /(?:^|; )connect-src 'none'(?:;|$)/);
 });
-test("desktop entry point uses local app only, no commands or plugins", () => {
+test("desktop entry point uses local app only, no plugins or external launch", () => {
   assert.match(source, /WebviewUrl::App\("index.html"\.into\(\)\)/);
   assert.match(source, /\.devtools\(false\)/);
   assert.match(source, /\.on_navigation\(/);
   assert.match(source, /NewWindowResponse::Deny/);
-  assert.doesNotMatch(source, /invoke_handler|#\[tauri::command\]|\.plugin\(|WebviewUrl::External|std::process::Command/);
+  assert.doesNotMatch(source, /\.plugin\(|WebviewUrl::External|std::process::Command/);
 });
 
-test("application has no custom IPC handlers or permission manifests", () => {
+test("only the fixed command is registered and included in the app ACL", () => {
   const build = read("build.rs");
-  assert.equal(build.trim(), "fn main() {\n    tauri_build::build();\n}");
-  for (const name of ["capabilities", "permissions"]) {
-    assert.equal(existsSync(new URL("../src-tauri/" + name, import.meta.url)), false);
-  }
-  assert.doesNotMatch(source, /invoke_handler|generate_handler!|#\[tauri::command\]|\.plugin\(|\.register_uri_scheme_protocol\(/);
+  assert.match(build, /AppManifest::new\(\)\.commands\(&\["offline_bridge_info"\]\)/);
+  assert.equal((build.match(/\.commands\(/g) || []).length, 1);
+  assert.equal((source.match(/#\[tauri::command\]/g) || []).length, 1);
+  assert.match(source, /generate_handler!\[offline_bridge_info\]/);
+  assert.equal((source.match(/\.invoke_handler\(/g) || []).length, 1);
+  assert.match(source, /webview\.label\(\) != "main"/);
+  assert.match(source, /Ok\("cifleet-offline-bridge-v1"\)/);
+  assert.equal(existsSync(new URL("../src-tauri/capabilities", import.meta.url)), false);
+  assert.equal(existsSync(new URL("../src-tauri/permissions", import.meta.url)), false);
+  assert.doesNotMatch(source, /\.plugin\(|\.register_uri_scheme_protocol\(/);
   assert.doesNotMatch(read("Cargo.toml"), /tauri-plugin-|sidecar/);
 });
-test("security config has explicit empty grants and restrictive asset policy", () => {
+test("security config has exactly one local grant and restrictive asset policy", () => {
   assert.deepEqual(Object.keys(config.app).sort(), ["security", "windows", "withGlobalTauri"]);
   assert.deepEqual(Object.keys(config.app.security).sort(), ["assetProtocol", "capabilities", "csp"]);
-  assert.deepEqual(config.app.security.capabilities, []);
+  assert.deepEqual(config.app.security.capabilities, expectedCapability);
   const directives = Object.fromEntries(config.app.security.csp.split(";").map(part => {
     const [name, ...values] = part.trim().split(/\s+/);
     return [name, values.join(" ")];

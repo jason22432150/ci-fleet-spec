@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { readDesktopBridge, type OfflineBridgeState } from "./offlineBridge.ts";
 import { maxStatusBytes, parseHistoricalStatus, states, type HistoricalStatus, type LifecycleState } from "./status.ts";
 
 const labels: Record<LifecycleState, string> = {
@@ -9,6 +10,12 @@ function Metric({ label, value }: { label: string; value: number | undefined }) 
   return <section className="metric"><span>{label}</span><strong>{value ?? "—"}</strong><small>歷史紀錄，非即時狀態</small></section>;
 }
 export function App() {
+  const [bridge, setBridge] = useState<OfflineBridgeState>("unavailable");
+  useEffect(() => {
+    let active = true;
+    void readDesktopBridge().then(value => { if (active) setBridge(value); });
+    return () => { active = false; };
+  }, []);
   const [status, setStatus] = useState<HistoricalStatus | null>(null);
   const [notice, setNotice] = useState("尚未匯入診斷資料");
   const sequence = useRef(0);
@@ -63,6 +70,6 @@ export function App() {
         <p className="muted">格式驗證不等於來源認證；時效欄位只反映產生診斷時的判定。</p>
       </section>
     </div>
-    <footer>CI Fleet · 唯讀離線預覽 · Schema v1</footer>
+    <footer>CI Fleet · 唯讀離線預覽 · Schema v1 · <span id="offline-bridge-state">{bridge === "offline-v1" ? "桌面唯讀橋接 v1（非 Controller）" : "桌面唯讀橋接未確認"}</span></footer>
   </main>;
 }

@@ -208,6 +208,22 @@ def main():
                         "Native window set changed")
                 print("PASS: real Tauri IPC denies app metadata and native window mutation", flush=True)
 
+                wait_for(lambda: execute("return document.getElementById('offline-bridge-state')?.textContent") ==
+                         "桌面唯讀橋接 v1（非 Controller）", "native bridge UI handshake")
+                bridge = request("POST", prefix + "/execute/async", {
+                    "script": """
+                        const done = arguments[arguments.length - 1];
+                        window.__TAURI_INTERNALS__.invoke('offline_bridge_info', {})
+                          .then(value => done({value}), () => done({failed: true}));
+                    """,
+                    "args": [],
+                })
+                require(bridge == {"value": "cifleet-offline-bridge-v1"},
+                        "Unexpected native bridge contract")
+                require(snapshot()["values"] == ["—"] * 4 and "即時狀態未知" in snapshot()["safety"],
+                        "Handshake promoted unknown status")
+                print("PASS: scoped constant native bridge and no live-status promotion", flush=True)
+
                 with loopback_canary() as (canary, observed):
                     # Require actual browser CSP violation events, not merely
                     # a failed fetch (which could be caused by CORS or networking).

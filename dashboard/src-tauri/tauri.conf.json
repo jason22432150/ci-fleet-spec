@@ -15,7 +15,19 @@
         "enable": false,
         "scope": []
       },
-      "capabilities": []
+      "capabilities": [
+        {
+          "identifier": "offline-main",
+          "description": "Only the bundled main webview may read constant offline bridge metadata.",
+          "local": true,
+          "webviews": [
+            "main"
+          ],
+          "permissions": [
+            "allow-offline-bridge-info"
+          ]
+        }
+      ]
     }
   },
   "bundle": {
