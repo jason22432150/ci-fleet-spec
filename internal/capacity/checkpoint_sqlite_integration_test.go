@@ -203,3 +203,24 @@ func TestSQLiteDriverRecoveryReadOnly(t *testing.T){
   revision!=2||string(raw)!=string(original){t.Fatal("inspection changed persisted row",err)}
  if _,err:=ro.ExecContext(ctx,"UPDATE capacity_checkpoint_v1 SET revision=revision+1");err==nil{t.Fatal("read-only fixture permits writes")}
 }
+
+
+func TestSQLiteDriverLifecycleReview(t *testing.T){
+ ctx,cancel:=context.WithTimeout(context.Background(),45*time.Second);defer cancel()
+ db:=openSQLiteIntegrationFixture(t,filepath.Join(t.TempDir(),"review.db"))
+ store,err:=OpenSQLiteCheckpointStore(ctx,db);if err!=nil{t.Fatal(err)}
+ config,now:=ledgerFixture()
+ d,err:=newDurableLedger(ctx,store,config,"generation",func()time.Time{return now});if err!=nil{t.Fatal(err)}
+ got,err:=d.Reserve(ctx,ReserveRequest{"first","pool-a","mac-a",2});if err!=nil{t.Fatal(err)}
+ if _,err:=d.AdvanceLifecycle(ctx,LifecycleUpdate{Reservation:got.Reservation,ExpectedRevision:1,Next:Cleaning});err!=nil{t.Fatal(err)}
+ cp,err:=store.Load(ctx);if err!=nil{t.Fatal(err)}
+ raw,err:=EncodeCheckpoint(cp.Checkpoint);if err!=nil{t.Fatal(err)}
+ _,_,_,round:=reviewFixture(t)
+ ticket,err:=d.BeginLifecycleReview(ctx,round,"first");if err!=nil{t.Fatal(err)}
+ receipt,err:=d.CompleteLifecycleReview(ctx,round,IndependentReview{ticket,"reviewer",now,true})
+ if err!=nil||receipt.ReleaseAllowed||receipt.AdmissionAllowed||receipt.CleanupAllowed{t.Fatal("review",receipt,err)}
+ after,err:=store.Load(ctx);if err!=nil{t.Fatal(err)}
+ afterRaw,err:=EncodeCheckpoint(after.Checkpoint)
+ if err!=nil||after.Revision!=cp.Revision||string(afterRaw)!=string(raw){t.Fatal("review wrote to database",err)}
+ if _,err:=d.CompleteLifecycleReview(ctx,round,IndependentReview{ticket,"reviewer",now,true});!errors.Is(err,ErrReviewDenied){t.Fatal("replay accepted",err)}
+}
