@@ -87,6 +87,9 @@ func TestDurableLedgerFaults(t *testing.T){
   if mode=="read error"{failed,err=d.Reserve(opctx,r)}else{failed,err=d.Reserve(opctx,ReserveRequest{"second","pool-a","mac-a",1})}
   if !errors.Is(err,ErrDurableHalted)||failed!=(ReserveResult{}){t.Fatal("unsafe success",err)}
   if len(d.ledger.records)!=1||d.ledger.hosts["host-a"].Budget.Slots!=3||d.revision!=2{t.Fatal("failed publication changed memory")}
+  wantRevision:=int64(2)
+  if mode=="after"||mode=="wrong revision"{wantRevision=3}
+  if s.revision!=wantRevision{t.Fatal("fault injection did not exercise expected durable outcome")}
   calls:=s.calls;s.mode="";s.beforeSave=nil
   if _,err:=d.Reserve(ctx,r);!errors.Is(err,ErrDurableHalted){t.Fatal("halted replay",err)}
   if _,err:=d.AdvanceLifecycle(ctx,LifecycleUpdate{Reservation:got.Reservation,ExpectedRevision:1,Next:Cleaning});!errors.Is(err,ErrDurableHalted){t.Fatal("halted mutation",err)}
@@ -103,6 +106,8 @@ func TestDurableLedgerReleaseFailure(t *testing.T){
   s.mode=mode
   life,err=d.AdvanceLifecycle(ctx,LifecycleUpdate{got.Reservation,life.Revision,Released,terminalFixture(*now)})
   if !errors.Is(err,ErrDurableHalted)||life!=(Lifecycle{})||d.ledger.hosts["host-a"].Budget.Slots!=0||d.ledger.lifecycles["first"].State!=Cleaning{t.Fatal("ambiguous release credited",err)}
+  wantRevision:=int64(3);if mode=="after"{wantRevision=4}
+  if s.revision!=wantRevision{t.Fatal("fault injection did not exercise expected durable release outcome")}
   if _,err:=d.Reserve(ctx,ReserveRequest{"second","pool-b","mac-b",1});!errors.Is(err,ErrDurableHalted){t.Fatal("admission after ambiguous release",err)}
  })}
 }
