@@ -189,3 +189,13 @@ jobs:
           test -x target/debug/cifleet-desktop
           python3 ../scripts/verify-rust-lock.py
           git diff --exit-code -- Cargo.toml rust-toolchain.toml Cargo.lock
+
+      - name: Install disposable native WebView test tools
+        run: |
+          sudo apt-get install -y --no-install-recommends webkit2gtk-driver xvfb xauth dbus-x11
+          dpkg-query -W webkit2gtk-driver xvfb
+      - name: Native Linux WebView smoke (synthetic data only)
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" python3 scripts/linux-webview-smoke.py

@@ -113,3 +113,7 @@ CI #154 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47290505546 
 
 ## CI #158 and M06-04A3 committed Rust lock
 CI #158 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47295399155 at 77fe3c35584281d0a4b7950463214a2c5c99d749: all five PR jobs succeeded; desktop 144913723281 confirmed exact lock pre/post, Rust/Cargo 1.100.1, linked debug binary build and executable check. Reassembled 67 numbered lock chunks, Git blob cec80cc02e7a13ccc80d45eb632c02142c73981b matched CI #155 artifact identity. Atomically committed Cargo.lock and removed temporary artifact import, Base64 output and actions:read permission. CI now requires committed exact lock; no dependency re-resolution. See docs/32-M06-TAURI-COMMITTED-LOCK.md. New PR CI pending; Rust advisory review, Linux WebView smoke and other native platforms remain open. Main unchanged; P00 NO-GO.
+
+
+## CI #159 and M06-04B native Linux runtime smoke
+CI #159 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47298082301 at d3b6c1cfc824eebf3e46e6f4a10dbe1ad0b10386: all five jobs passed; desktop 144922494868 confirmed committed exact lock pre/post, pinned Rust/Cargo 1.100.1, three policy tests and linked Linux binary. Added native WebKitWebDriver + Xvfb hosted smoke, synthetic file-input import/rejection/clear, local DOM/CSS/offline status assertions, bounded cleanup; no application commands or dependency lock changes. See docs/33-M06-LINUX-WEBVIEW-SMOKE.md. Runtime CI pending, Rust advisory review and other native platforms remain open. Draft PR remains unmerged, P00 NO-GO.
