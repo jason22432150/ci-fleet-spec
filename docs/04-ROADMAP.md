@@ -177,3 +177,7 @@ CI #173 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47332653106 
 
 ## CI #174 and M06-05B disabled launchd previews
 CI #174 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47334441705 at 47dfcd27c97e87db145b85b90250ea0d76b0d868: eight jobs passed; macOS 145046096782 and Linux 145046096896 three foreground unit and three actual subprocess PASS markers each, Windows 145046096903 three unit tests; M06-05A accepted. RustSec 145046096302 strict exit 1, no waiver. Added fixed non-installable disabled controller/agent launchd preview serializer and exact policy tests, native macOS plutil lint only. See docs/48-M06-LAUNCHD-PREVIEW.md. CI pending; names/paths proposed, no account creation, actual service registration or launch. P00 NO-GO.
+
+
+## CI #175 and M06-05C1 identity separation contract
+CI #175 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47335791131 at 95108c30d5c539b3f98eaabbb6fde5982abfdb09: eight jobs passed; macOS 145050681719 and Linux 145050681614 four preview tests each, native plutil both previews OK. M06-05B accepted as design/format only. RustSec 145050681096 strict exit 1 no waiver. Added pure Go synthetic three-role identity separation review and negative tests. Conservative no-shared-group rule may reject ordinary macOS implicit memberships; refine before any actual host decision, never alter system membership automatically. See docs/49-M06-DARWIN-IDENTITY-REVIEW.md. CI pending; no actual identity verification, host changes or authorization. P00 NO-GO.
