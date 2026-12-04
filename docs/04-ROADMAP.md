@@ -193,3 +193,7 @@ CI #177 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47340540686 
 
 ## CI #178 and M06-05D1 protected path evidence
 CI #178 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47342565592 at 5bc0726e51779c29425374b589e4fa01775b8add: eight jobs passed, Linux 145073902479 five readiness tests, ten CLI denials, thirteen WebView and two direct normal close cycles; M06-04D2 accepted. RustSec 145073902151 strict exit 1/no waiver. Add pure Go complete role-bound asserted path review for proposed service-v1 layout, exact mode/owner/GID/kind/ACL/stability, single-link digest-pinned binary, private state; all authority false. See docs/52-M06-PROTECTED-PATH-REVIEW.md. New CI pending; no filesystem or host changes. P00 NO-GO.
+
+
+## CI #179 and M06-05D2 hosted Darwin filesystem observation
+CI #179 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47344275793 at adbfe7dcbec385dff9a61dd58f746b27519d3e6b: eight jobs passed; Go macOS 145079794179, Ubuntu 145079794172, Windows 145079794171 each 31 protected-path PASS markers; M06-05D1 accepted. RustSec remains blocking. Add Darwin-only unexported hosted fixture lstat/nofollow open/fstat/ACL observation and SHA256 with real filesystem rejection tests. See docs/53-M06-DARWIN-FIXTURE-OBSERVATION.md. New CI pending; no production collector, authorization, host changes or TOCTOU claim. P00 NO-GO.
