@@ -103,3 +103,47 @@ jobs:
           name: p00-hosted-${{ runner.os }}-${{ runner.arch }}
           path: p00-hosted-platform.txt
           retention-days: 7
+
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Bootstrap candidate lock (until reviewed and committed)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          npm --version
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          fi
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const lock=JSON.parse(fs.readFileSync("package-lock.json","utf8"));
+            for(const [name,p] of Object.entries(lock.packages)){
+              if(name && (p.link || !p.resolved?.startsWith("https://registry.npmjs.org/") || !p.integrity?.startsWith("sha512-"))) throw Error("unverified dependency source: "+name);
+            }
+            console.log("Registry and SHA-512 integrity metadata verified");
+          '
+      - name: Install from candidate lock without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+      - name: Typecheck, test and build
+        run: |
+          npm run check
+          npm test
+          npm run build
+          test -s dist/app.js
+          test -s dist/index.html
+          test -s dist/styles.css
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-lock-candidate
+          path: dashboard/package-lock.json
+          retention-days: 7
