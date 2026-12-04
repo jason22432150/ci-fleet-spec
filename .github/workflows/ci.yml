@@ -220,3 +220,88 @@ jobs:
         run: |
           set -euo pipefail
           dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" python3 scripts/linux-native-lifecycle.py
+
+  desktop-native-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: ARM64
+            target: aarch64-apple-darwin
+            executable: cifleet-desktop
+          - os: macos-15-intel
+            arch: X64
+            target: x86_64-apple-darwin
+            executable: cifleet-desktop
+          - os: windows-latest
+            arch: X64
+            target: x86_64-pc-windows-msvc
+            executable: cifleet-desktop.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: dashboard
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Verify native runner and desktop policy
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+          ACTUAL_ARCH: ${{ runner.arch }}
+        run: |
+          set -euo pipefail
+          test "$ACTUAL_ARCH" = "$EXPECTED_ARCH"
+          node --version
+          python --version
+          node --test tests/desktop-policy.test.mjs
+      - name: Build locked frontend and generate compile-only icons
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = v24.22.3
+          test "$(npm --version)" = 11.19.1
+          node scripts/verify-lock.mjs
+          npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          npm run build
+          node scripts/prepare-desktop.mjs
+          test -s src-tauri/icons/icon.png
+          test -s src-tauri/icons/icon.ico
+          git diff --exit-code -- package.json package-lock.json
+      - name: Log Apple SDK evidence
+        if: runner.os == 'macOS'
+        run: |
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          sw_vers
+      - name: Verify exact committed Rust lock and build native executable
+        working-directory: dashboard/src-tauri
+        env:
+          TARGET: ${{ matrix.target }}
+          EXECUTABLE: ${{ matrix.executable }}
+          CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+          CARGO_TERM_COLOR: never
+          CARGO_TARGET_DIR: target
+        run: |
+          set -euo pipefail
+          git ls-files --error-unmatch Cargo.lock
+          python ../scripts/verify-rust-lock.py
+          rustup toolchain install 1.100.1 --profile minimal --target "$TARGET"
+          rustc +1.100.1 -vV
+          cargo +1.100.1 --version
+          host="$(rustc +1.100.1 -vV | awk '/^host:/ {print $2}')"
+          test "$host" = "$TARGET"
+          cargo +1.100.1 build --locked --target "$TARGET"
+          python ../scripts/verify-native-binary.py "$TARGET" "target/$TARGET/debug/$EXECUTABLE"
+          python ../scripts/verify-rust-lock.py
+          git diff --exit-code -- Cargo.toml Cargo.lock rust-toolchain.toml tauri.conf.json

@@ -7,6 +7,7 @@ const source = read("src/main.rs");
 test("only local bundled assets, no dev server or sidecar", () => {
   assert.deepEqual(config.build, { frontendDist: "../dist" });
   assert.equal(config.bundle.active, false);
+  assert.deepEqual(config.bundle.icon, ["icons/icon.png", "icons/icon.ico"]);
   assert.deepEqual(Object.keys(config.bundle).sort(), ["active", "icon"]);
   assert.deepEqual(config.app.windows, []);
 });

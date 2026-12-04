@@ -1,5 +1,5 @@
-// Deterministically generate a temporary RGBA icon for the Unix compile
-// probe. This is not a distribution icon or a Windows ICO resource.
+// Deterministic temporary compile-probe icon resources (PNG and ICO).
+// Neither is a distribution asset.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 function chunk(name, data) {
@@ -26,7 +26,19 @@ for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
   pixels.set(mark ? [225, 239, 255, 255] : [24, 54, 90, 255], i);
 }
 mkdirSync("src-tauri/icons", { recursive: true });
-writeFileSync("src-tauri/icons/icon.png", Buffer.concat([
+const png = Buffer.concat([
   Buffer.from([137,80,78,71,13,10,26,10]), chunk("IHDR", header),
   chunk("IDAT", deflateSync(pixels)), chunk("IEND", Buffer.alloc(0)),
-]));
+]);
+writeFileSync("src-tauri/icons/icon.png", png);
+// ICO directory with one 32x32 RGBA PNG payload (Vista+ icon format).
+const directory = Buffer.alloc(22);
+directory.writeUInt16LE(1, 2);
+directory.writeUInt16LE(1, 4);
+directory[6] = size;
+directory[7] = size;
+directory.writeUInt16LE(1, 10);
+directory.writeUInt16LE(32, 12);
+directory.writeUInt32LE(png.length, 14);
+directory.writeUInt32LE(directory.length, 18);
+writeFileSync("src-tauri/icons/icon.ico", Buffer.concat([directory, png]));

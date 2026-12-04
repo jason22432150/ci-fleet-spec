@@ -141,3 +141,7 @@ CI #164 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47319722308 
 
 ## CI #165 and M06-04D desktop lifecycle
 CI #165 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47321648078 at 833f7ff064dba3359aa1b8f4a0f4ed2586652446 passed all five jobs; dashboard 145002368738 29/29 tests, npm audit zero, desktop 145002368787 five policy tests and ten runtime PASS markers including scoped native bridge. M06-04C3 Linux accepted. Added same-profile WebDriver restart with loaded historical state and independent direct native launch/normal WM close/exit-zero two-cycle test using private Xvfb/Openbox. Retain default Tauri last-window exit, no background service coupling or extra commands. See docs/39-M06-DESKTOP-LIFECYCLE.md. CI pending; other platforms, full process cleanup/crash recovery, Rust advisory review remain open. P00 NO-GO.
+
+
+## CI #166 and M06-04E1 native macOS/Windows build matrix
+CI #166 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47322843838 at 2f925c3193b52febe2ecee0d90c2e50f40af2672 passed all five jobs; desktop 145006441839 five policy checks, eleven WebView PASS markers and two direct normal close exit-zero cycles. M06-04D Linux accepted. Add native hosted macos-15 ARM64, macos-15-intel X64 and windows-latest X64 locked desktop builds, verify host/target and Mach-O/PE architecture, deterministic ICO and lock LF checkout. See docs/40-M06-NATIVE-DESKTOP-BUILDS.md. New PR CI pending; no native GUI acceptance on macOS/Windows, signing, release or user host changes. P00 NO-GO.
