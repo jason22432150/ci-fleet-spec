@@ -189,3 +189,7 @@ CI #176 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47337733151 
 
 ## CI #177 and M06-04D2 native readiness regression
 CI #177 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47340540686 at 34256d7015ceb5a5bcc8eb6847e9989677f0bfa8: seven jobs passed; Go identity 42 PASS markers per platform and actual macOS everyone/localaccounts mapping PASS, M06-05C2 offline accepted. Linux 145066925314 direct lifecycle failed at initial wmctrl -l exit 1; root cause not fully established. RustSec 145066925708 strict exit 1, no waiver. Require both successful manager and empty client-list readiness within bounded polling, retain stderr evidence and add five mocked tests without relaxing actual close acceptance. See docs/51-M06-NATIVE-READINESS.md. CI pending; M06-05D deferred until regression recovered. No host or app/lock changes, P00 NO-GO.
+
+
+## CI #178 and M06-05D1 protected path evidence
+CI #178 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47342565592 at 5bc0726e51779c29425374b589e4fa01775b8add: eight jobs passed, Linux 145073902479 five readiness tests, ten CLI denials, thirteen WebView and two direct normal close cycles; M06-04D2 accepted. RustSec 145073902151 strict exit 1/no waiver. Add pure Go complete role-bound asserted path review for proposed service-v1 layout, exact mode/owner/GID/kind/ACL/stability, single-link digest-pinned binary, private state; all authority false. See docs/52-M06-PROTECTED-PATH-REVIEW.md. New CI pending; no filesystem or host changes. P00 NO-GO.
