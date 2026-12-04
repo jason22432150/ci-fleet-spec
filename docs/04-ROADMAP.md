@@ -229,3 +229,7 @@ CI #186 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47385116213 
 
 ## CI #187 and M06-05F2 hosted process integration
 CI #187 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47387036731 at 9bd34b0d5209a426e196667d6ccd7f428f9723b0: eight jobs passed, macOS 145230015857 Ubuntu 145230015940 Windows 145230015624 each 22 lifecycle PASS markers, F1 accepted offline. RustSec remains blocking. Add distinct inert hosted probe builds and Go integration of actual owned child waiting, Agent SIGKILL hold and independent Controller SIGTERM exit zero on macOS/Linux. See docs/61-M06-HOSTED-SERVICE-PROCESS-INTEGRATION.md. CI pending; no native service manager or host changes; P00 NO-GO.
+
+
+## CI #188 and M06-05F2A workflow insertion repair
+CI #188 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47390653516 at 2c28c1969baa508a6a14c6d745b6899b3c9535b3: recorded push failure, zero jobs, malformed workflow from replacement-string interpolation (truncated test regex and duplicated suffix). Reconstruct from CI #187 baseline with literal single-step insertion and exact inverse comparison. See docs/62-M06-HOSTED-WORKFLOW-INSERTION-REPAIR.md. Native tests not yet executed; no waived security checks. New CI pending; P00 NO-GO.
