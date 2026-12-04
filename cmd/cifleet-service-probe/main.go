@@ -11,8 +11,16 @@ import (
 	"github.com/jason22432150/ci-fleet-spec/internal/service"
 )
 
+// Build-time marker for the two hosted integration binaries only.
+// The default build preserves the original foreground smoke contract.
+var fixtureRole = ""
+
 func main() {
 	if os.Getenv("CI")!="true" || os.Getenv("GITHUB_ACTIONS")!="true" || len(os.Args)!=1 {
+		fmt.Fprintln(os.Stderr,"hosted offline lifecycle probe only")
+		os.Exit(2)
+	}
+	if fixtureRole!=""&&fixtureRole!="controller"&&fixtureRole!="agent" {
 		fmt.Fprintln(os.Stderr,"hosted offline lifecycle probe only")
 		os.Exit(2)
 	}

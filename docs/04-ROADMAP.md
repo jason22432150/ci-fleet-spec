@@ -225,3 +225,7 @@ CI #185 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47382050011 
 
 ## CI #186 and M06-05F1 offline lifecycle model
 CI #186 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47385116213 at d0ee6b332959c4b4d4bff1af34b41ca269616674: eight jobs passed; macOS 145223287070, Windows 145223287135, Ubuntu 145223287343 each 23 disabled-registration PASS markers; native candidate plutil both PASS, E3 offline accepted. RustSec remains blocking. Add independent role lifecycle observation state, revision/identity/pin binding, terminal hold and normal exit assertions, deny PID/instance reuse and all actual authority, race tests. See docs/60-M06-OFFLINE-SERVICE-LIFECYCLE.md. New CI pending; no real background service or host change. P00 NO-GO.
+
+
+## CI #187 and M06-05F2 hosted process integration
+CI #187 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47387036731 at 9bd34b0d5209a426e196667d6ccd7f428f9723b0: eight jobs passed, macOS 145230015857 Ubuntu 145230015940 Windows 145230015624 each 22 lifecycle PASS markers, F1 accepted offline. RustSec remains blocking. Add distinct inert hosted probe builds and Go integration of actual owned child waiting, Agent SIGKILL hold and independent Controller SIGTERM exit zero on macOS/Linux. See docs/61-M06-HOSTED-SERVICE-PROCESS-INTEGRATION.md. CI pending; no native service manager or host changes; P00 NO-GO.
