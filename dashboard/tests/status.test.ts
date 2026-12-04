@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseHistoricalStatus, maxStatusBytes } from "../src/status.ts";
 function fixture() {
-  return {schema_version:1,source:"offline_checkpoint",checkpoint_revision:5,
+  return {schema_version:1,source:"offline_checkpoint",checkpoint_revision:8,
     checkpoint_at:"2026-12-04T00:00:00.000000001Z",inspected_at:"2026-12-04T00:00:00.000000002Z",
     recovery_relation:"unanchored",historical_hosts:1,historical_agents:2,historical_pools:2,reservation_records:2,
     lifecycle_records:{reserved:0,provisioning:0,ready:0,busy:1,cleaning:0,quarantined:0,released:1},
@@ -35,7 +35,7 @@ for(const [name,change] of [
  ["lifecycle sum",r=>r.lifecycle_records.busy=0],["lifecycle extra",r=>r.lifecycle_records.unknown=0],
  ["lifecycle missing",r=>delete r.lifecycle_records.cleaning],["invalid date",r=>r.checkpoint_at="2026-02-30T00:00:00Z"],
  ["nanosecond rollback",r=>r.inspected_at="2026-12-04T00:00:00Z"],
- ["zero revision",r=>r.checkpoint_revision=0],["revision gap",r=>r.checkpoint_revision=16],
+ ["zero revision",r=>r.checkpoint_revision=0],["revision gap",r=>r.checkpoint_revision=16],["revision too low",r=>r.checkpoint_revision=5],
  ["missing host",r=>r.historical_hosts=0],["freshness type",r=>r.snapshot_within_max_age="true"]
 ] as const){
  test("reject "+name,()=>{const raw=fixture();change(raw as never);assert.throws(()=>parseHistoricalStatus(JSON.stringify(raw)),/無法讀取歷史狀態資料/);});
