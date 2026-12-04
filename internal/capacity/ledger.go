@@ -67,6 +67,7 @@ type Ledger struct {
 	maxAge time.Duration
 	now func()time.Time
 	lastNow time.Time
+	baseline LedgerConfig
 }
 
 func copySDKs(m map[string]string) map[string]string {
@@ -118,6 +119,7 @@ func newLedger(c LedgerConfig,clock func()time.Time)(*Ledger,error){
 		p.Profile.SDKs=copySDKs(p.Profile.SDKs)
 		l.pools[p.ID]=p
 	}
+	l.baseline=l.configLocked()
 	return l,nil
 }
 

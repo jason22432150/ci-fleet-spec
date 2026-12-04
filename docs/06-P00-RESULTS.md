@@ -657,3 +657,7 @@ Run https://github.com/jason22432150/ci-fleet-spec/actions/runs/47246720364 at 9
 
 ## CI #139 and M05-03 reservation lifecycle
 Run https://github.com/jason22432150/ci-fleet-spec/actions/runs/47247833806 at b141b876262b4c550fa4a21e281e2fbb49f22587: macOS 144755546173, Windows 144755546476, Ubuntu 144755546510 success; raw logs confirm all 30 TestLedger PASS lines on each platform, modules verified, no Go FAIL/SKIP. Added exact revision-CAS lifecycle under existing Ledger mutex; explicit full-batch terminal evidence credit, quarantine hold, released tombstones and replay current state. See docs/15-M05-RESERVATION-LIFECYCLE.md. Evidence provenance remains future work; accounting only, no actual Runner/process/release/cleanup, no durable storage. CI pending, P00 NO-GO, not milestone acceptance.
+
+
+## CI #140 and M05-04A checkpoint foundation
+Run https://github.com/jason22432150/ci-fleet-spec/actions/runs/47248721775 at f55c389c57ab9fc9880b38b874dfa0ba8bda9b19: macOS 144758579592, Ubuntu 144758579982, Windows 144758580047 success; raw logs confirm 22 TestLifecycle PASS lines on each, no Go FAIL/SKIP, modules verified. Added offline validated checkpoint and database/sql SQLite CAS contract; actual driver, atomic integration and restart recovery not implemented. See docs/16-M05-CHECKPOINT.md. CI pending. P00 NO-GO.
