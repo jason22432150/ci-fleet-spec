@@ -146,7 +146,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      actions: read
     defaults:
       run:
         working-directory: dashboard
@@ -165,28 +164,12 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
           npm run build
           node scripts/prepare-desktop.mjs
-      - name: Retrieve exact reviewed CI 155 lock if not yet committed
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if [ ! -f src-tauri/Cargo.lock ]; then
-            gh run download 47291191143 --repo jason22432150/ci-fleet-spec --name desktop-rust-lock-candidate --dir src-tauri
-          fi
-      - name: Verify and transfer reviewed lock metadata
+      - name: Verify committed Rust lock
         working-directory: dashboard/src-tauri
         run: |
           set -euo pipefail
+          git ls-files --error-unmatch Cargo.lock
           python3 ../scripts/verify-rust-lock.py
-          # Only public package metadata from the verified lock, never credentials.
-          # Temporary byte-preserving transfer for the reviewed Git commit.
-          python3 - <<'PY'
-          import base64
-          from pathlib import Path
-          raw = base64.b64encode(Path("Cargo.lock").read_bytes()).decode("ascii")
-          for i in range(0, len(raw), 2048):
-              print(f"CIFLEET_LOCK_B64:{i // 2048:04d}:{raw[i:i+2048]}")
-          PY
       - name: Install hosted Linux WebView build dependencies
         run: |
           sudo apt-get update

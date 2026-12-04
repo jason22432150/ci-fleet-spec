@@ -1,6 +1,6 @@
 """Verify exact reviewed CI #155 Cargo.lock bytes before compiling.
 
-Temporary transfer gate; does not attest package authors or security.
+Committed dependency identity gate; does not attest package authors or security.
 """
 import hashlib
 import pathlib
