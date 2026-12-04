@@ -365,9 +365,32 @@ def main():
                 wait_for(lambda: snapshot()["notice"] == "尚未匯入診斷資料", "clear")
                 require(snapshot()["values"] == ["—"] * 4, "Clear failed")
                 print("PASS: reimport and clear", flush=True)
+                # Leave an imported snapshot in memory before closing. The
+                # next session reuses the same isolated HOME/XDG directories.
+                select_file(valid)
+                wait_for(lambda: snapshot()["values"] == ["1", "2", "2", "2"], "pre-close import")
                 request("DELETE", prefix)
                 session = None
                 print("PASS: WebDriver session shutdown", flush=True)
+                created = request("POST", "/session", {
+                    "capabilities": {"alwaysMatch": {
+                        "webkitgtk:browserOptions": {"binary": str(APP)},
+                        "timeouts": {"script": 10000, "pageLoad": 15000, "implicit": 0},
+                    }}
+                }, timeout=45)
+                session = created["sessionId"]
+                require(isinstance(session, str) and bool(session), "Missing restarted session")
+                prefix = "/session/" + session
+                wait_for(lambda: snapshot()["ready"], "restarted React root")
+                restarted = snapshot()
+                require(restarted["values"] == ["—"] * 4 and
+                        restarted["notice"] == "尚未匯入診斷資料" and
+                        "即時狀態未知" in restarted["safety"], "Restart retained imported state")
+                wait_for(lambda: execute("return document.getElementById('offline-bridge-state')?.textContent") ==
+                         "桌面唯讀橋接 v1（非 Controller）", "restarted bridge")
+                request("DELETE", prefix)
+                session = None
+                print("PASS: fresh WebView session with same profile retains no imported snapshot", flush=True)
             except Exception:
                 # Only the isolated synthetic test driver's last 8 KiB.
                 # The driver environment contains no application credentials.

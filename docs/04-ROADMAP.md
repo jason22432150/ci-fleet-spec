@@ -137,3 +137,7 @@ CI #163 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47318156519 
 
 ## CI #164 and M06-04C3 scoped native handshake
 CI #164 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47319722308 at cfdf9ba59736e73aca8475fed8e9de9667f3f1c8 passed all five jobs; desktop 144995781223 five static and nine runtime PASS markers including enforced CSP, navigation and popup denial. M06-04C2 accepted on Linux. Added only offline_bridge_info constant read-only command with AppManifest and one local main-webview grant, no core default, frontend timeout/strict constant check and independent offline label, positive runtime/negative regression tests. See docs/38-M06-OFFLINE-NATIVE-BRIDGE.md. CI pending, no Go IPC/live authority/credentials, lock changes or host changes. P00 NO-GO.
+
+
+## CI #165 and M06-04D desktop lifecycle
+CI #165 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47321648078 at 833f7ff064dba3359aa1b8f4a0f4ed2586652446 passed all five jobs; dashboard 145002368738 29/29 tests, npm audit zero, desktop 145002368787 five policy tests and ten runtime PASS markers including scoped native bridge. M06-04C3 Linux accepted. Added same-profile WebDriver restart with loaded historical state and independent direct native launch/normal WM close/exit-zero two-cycle test using private Xvfb/Openbox. Retain default Tauri last-window exit, no background service coupling or extra commands. See docs/39-M06-DESKTOP-LIFECYCLE.md. CI pending; other platforms, full process cleanup/crash recovery, Rust advisory review remain open. P00 NO-GO.

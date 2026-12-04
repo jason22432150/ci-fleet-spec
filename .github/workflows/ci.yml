@@ -185,10 +185,10 @@ jobs:
           sudo apt-get update
           # Install driver and development libraries together, so apt can
           # resolve matching WebKitGTK versions in the signed distro archive.
-          packages=(libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev build-essential "$driver_package" xvfb xauth dbus-x11)
+          packages=(libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev build-essential "$driver_package" xvfb xauth dbus-x11 openbox wmctrl)
           sudo apt-get install --simulate --no-install-recommends "${packages[@]}"
           sudo apt-get install -y --no-install-recommends "${packages[@]}"
-          dpkg-query -W "$driver_package" libwebkit2gtk-4.1-dev xvfb xauth dbus-x11
+          dpkg-query -W "$driver_package" libwebkit2gtk-4.1-dev xvfb xauth dbus-x11 openbox wmctrl
           test -x /usr/bin/WebKitWebDriver
           /usr/bin/WebKitWebDriver --help
           command -v xvfb-run
@@ -214,3 +214,9 @@ jobs:
         run: |
           set -euo pipefail
           dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" python3 scripts/linux-webview-smoke.py
+
+      - name: Direct native lifecycle smoke (normal WM close)
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" python3 scripts/linux-native-lifecycle.py
