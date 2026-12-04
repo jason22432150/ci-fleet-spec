@@ -197,3 +197,7 @@ CI #178 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47342565592 
 
 ## CI #179 and M06-05D2 hosted Darwin filesystem observation
 CI #179 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47344275793 at adbfe7dcbec385dff9a61dd58f746b27519d3e6b: eight jobs passed; Go macOS 145079794179, Ubuntu 145079794172, Windows 145079794171 each 31 protected-path PASS markers; M06-05D1 accepted. RustSec remains blocking. Add Darwin-only unexported hosted fixture lstat/nofollow open/fstat/ACL observation and SHA256 with real filesystem rejection tests. See docs/53-M06-DARWIN-FIXTURE-OBSERVATION.md. New CI pending; no production collector, authorization, host changes or TOCTOU claim. P00 NO-GO.
+
+
+## CI #180 and M06-05D3A descriptor-relative integrity experiment
+CI #180 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47346434769 at 5492b5e364de914ef594a2d186d660071b7d0256: eight jobs passed; macOS 145087255451 real fixture observation seven denial subcases and ACL presentation passed. D2 accepted; RustSec remains blocking. Add separate Darwin+cgo hosted descriptor-relative openat experiment, native FD ACL absence candidate corroborated by path checks, root/leaf metadata and digest rechecks, deterministic after-open replacement/mutation tests and actual descriptor ACL controls. See docs/54-M06-DARWIN-DESCRIPTOR-OBSERVATION.md. CI pending; not full TOCTOU defense or production authorization. P00 NO-GO.
