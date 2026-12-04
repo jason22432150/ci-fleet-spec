@@ -41,6 +41,7 @@ type Reservation struct {
 
 type ReserveResult struct {
 	Reservation Reservation
+	Lifecycle Lifecycle
 	Replay bool
 }
 
@@ -52,8 +53,9 @@ var (
 
 // Ledger serializes admission across all pools, hosts and agents in one
 // process and one immutable inventory generation. Never copy a Ledger.
-// No release, refresh, expiry-based reclamation or recovery is enabled;
-// replacing a ledger while commitments exist is not safe. A future
+// Only explicit terminal-evidence accounting release is enabled; no
+// refresh, expiry-based reclamation or recovery. Replacing a ledger
+// while commitments exist is not safe. A future
 // controller must persist/reconcile these records before any real start.
 type Ledger struct {
 	mu sync.Mutex
@@ -61,6 +63,7 @@ type Ledger struct {
 	agents map[string]Agent
 	pools map[string]Pool
 	records map[string]Reservation
+	lifecycles map[string]Lifecycle
 	maxAge time.Duration
 	now func()time.Time
 	lastNow time.Time
@@ -90,7 +93,7 @@ func newLedger(c LedgerConfig,clock func()time.Time)(*Ledger,error){
 	if now.IsZero(){return nil,ErrLedgerInvalid}
 	l:=&Ledger{hosts:make(map[string]Host,len(c.Hosts)),agents:make(map[string]Agent,len(c.Agents)),
 		pools:make(map[string]Pool,len(c.Pools)),records:make(map[string]Reservation),
-		maxAge:c.MaxAge,now:clock,lastNow:now}
+		lifecycles:make(map[string]Lifecycle),maxAge:c.MaxAge,now:clock,lastNow:now}
 	for _,h:=range c.Hosts{
 		if !validText(h.ID){return nil,ErrLedgerInvalid}
 		if _,ok:=l.hosts[h.ID];ok{return nil,ErrLedgerInvalid}
@@ -128,10 +131,12 @@ func(l *Ledger)Reserve(r ReserveRequest)(ReserveResult,error){
 		return ReserveResult{},ErrLedgerInvalid
 	}
 	l.mu.Lock();defer l.mu.Unlock()
-	if l.now==nil||l.records==nil{return ReserveResult{},ErrLedgerInvalid}
+	if l.now==nil||l.records==nil||l.lifecycles==nil{return ReserveResult{},ErrLedgerInvalid}
 	if prior,ok:=l.records[r.ID];ok{
 		if prior.Request!=r{return ReserveResult{},ErrReservationConflict}
-		return ReserveResult{Reservation:prior,Replay:true},nil
+		life,ok:=l.lifecycles[r.ID]
+		if !ok{return ReserveResult{},ErrLedgerInvalid}
+		return ReserveResult{Reservation:prior,Lifecycle:life,Replay:true},nil
 	}
 	if len(l.records)>=65536{return ReserveResult{},ErrReservationUnavailable}
 	now:=l.now()
@@ -156,5 +161,7 @@ func(l *Ledger)Reserve(r ReserveRequest)(ReserveResult,error){
 	record:=Reservation{Request:r,HostID:h.ID,RepositoryID:p.Profile.RepositoryID,
 		PerRunner:p.Profile.PerRunner,CreatedAt:now}
 	l.hosts[h.ID]=h;l.agents[a.ID]=a;l.pools[p.ID]=p;l.records[r.ID]=record
-	return ReserveResult{Reservation:record},nil
+	life:=Lifecycle{State:Reserved,Revision:1,UpdatedAt:now}
+	l.lifecycles[r.ID]=life
+	return ReserveResult{Reservation:record,Lifecycle:life},nil
 }
