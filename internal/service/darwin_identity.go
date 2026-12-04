@@ -41,6 +41,31 @@ type IdentityReview struct {
 // ReviewDarwinIdentities checks a complete three-role snapshot against a
 // conservative proposed policy. No directory-service or process access.
 func ReviewDarwinIdentities(records []IdentityEvidence) (IdentityReview,error) {
+	return reviewDarwinIdentities(records,nil)
+}
+
+// SharedSystemGroupEvidence is an asserted mapping, not verified OS identity.
+type SharedSystemGroupEvidence struct {
+	Name string
+	GID uint32
+}
+
+// ReviewDarwinIdentitiesWithSystemGroups is a separate diagnostic policy.
+// Explicitly mapped system supplementary groups may overlap; private
+// resource access, host identity and installation remain unverified.
+func ReviewDarwinIdentitiesWithSystemGroups(records []IdentityEvidence, evidence []SharedSystemGroupEvidence) (IdentityReview,error) {
+	if len(evidence)>2 {return IdentityReview{},ErrIdentityReview}
+	shared:=make(map[uint32]bool,len(evidence))
+	for _,e:=range evidence {
+		if !((e.Name=="everyone"&&e.GID==12)||(e.Name=="localaccounts"&&e.GID==61))||shared[e.GID] {
+			return IdentityReview{},ErrIdentityReview
+		}
+		shared[e.GID]=true
+	}
+	return reviewDarwinIdentities(records,shared)
+}
+
+func reviewDarwinIdentities(records []IdentityEvidence, shared map[uint32]bool) (IdentityReview,error) {
 	denied := func()(IdentityReview,error){return IdentityReview{},ErrIdentityReview}
 	if len(records)!=3 {return denied()}
 	names := map[Role]string{ControllerRole:"_cifleetctl",AgentRole:"_cifleetagent",RunnerRole:"cifleet"}
@@ -73,12 +98,13 @@ func ReviewDarwinIdentities(records []IdentityEvidence) (IdentityReview,error) {
 		if !member[r.GID] {return denied()}
 		groups[r.Role]=member
 	}
-	// Conservative initial design: no shared group between managed roles.
-	// Ordinary macOS shared groups can cause this review to reject;
-	// do not remove memberships automatically to satisfy this contract.
+	// Neither proposed universal group may be a managed primary group.
+	for gid:=range gids {
+		if gid==12||gid==61 {return denied()}
+	}
 	for _,pair:=range [][2]Role{{ControllerRole,AgentRole},{ControllerRole,RunnerRole},{AgentRole,RunnerRole}} {
 		for gid:=range groups[pair[0]] {
-			if groups[pair[1]][gid] {return denied()}
+			if groups[pair[1]][gid]&&!shared[gid] {return denied()}
 		}
 	}
 	return IdentityReview{SeparationConsistent:true},nil

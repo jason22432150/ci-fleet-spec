@@ -116,6 +116,9 @@ jobs:
             done
             echo "PASS: both disabled LaunchDaemon previews pass native plutil lint; not installed"
           fi
+      - name: Read-only hosted Darwin system group mapping
+        if: runner.os == 'macOS'
+        run: python3 scripts/darwin-system-group-observation.py
       - name: Pinned SDK compile and offline contract tests
         working-directory: poc/sdk
         shell: bash

@@ -57,3 +57,45 @@ func TestDarwinIdentityReviewDenials(t *testing.T) {
 		})
 	}
 }
+
+func TestDarwinIdentitySystemGroupReview(t *testing.T) {
+	records:=syntheticIdentities()
+	for i:=0;i<2;i++ {records[i].Groups=append(records[i].Groups,12,61)}
+	evidence:=[]SharedSystemGroupEvidence{{Name:"everyone",GID:12},{Name:"localaccounts",GID:61}}
+	if got,err:=ReviewDarwinIdentities(records);err!=ErrIdentityReview||got!=(IdentityReview{}){
+		t.Fatal("strict policy weakened")
+	}
+	if got,err:=ReviewDarwinIdentitiesWithSystemGroups(records,evidence);err!=nil||got!=(IdentityReview{SeparationConsistent:true}){
+		t.Fatal("asserted system group overlap not classified",got,err)
+	}
+	for _,tc:=range []struct{name string; evidence []SharedSystemGroupEvidence}{
+		{"missing evidence",nil},
+		{"partial evidence",evidence[:1]},
+		{"wrong name",[]SharedSystemGroupEvidence{{Name:"staff",GID:12},evidence[1]}},
+		{"wrong gid",[]SharedSystemGroupEvidence{{Name:"everyone",GID:20},evidence[1]}},
+		{"duplicate mapping",[]SharedSystemGroupEvidence{evidence[0],evidence[0]}},
+		{"arbitrary group",[]SharedSystemGroupEvidence{{Name:"private",GID:410}}},
+		{"excess mappings",append(append([]SharedSystemGroupEvidence(nil),evidence...),evidence[0])},
+	}{
+		t.Run(tc.name,func(t *testing.T){
+			got,err:=ReviewDarwinIdentitiesWithSystemGroups(records,tc.evidence)
+			if err!=ErrIdentityReview||got!=(IdentityReview{}){t.Fatal("unsafe shared mapping",got,err)}
+		})
+	}
+	for _,tc:=range []struct{name string; change func([]IdentityEvidence)}{
+		{"private overlap",func(r []IdentityEvidence){r[2].Groups=append(r[2].Groups,410)}},
+		{"staff overlap",func(r []IdentityEvidence){r[0].Groups=append(r[0].Groups,20)}},
+		{"admin membership",func(r []IdentityEvidence){r[0].Groups=append(r[0].Groups,80)}},
+		{"universal primary",func(r []IdentityEvidence){r[0].GID=12}},
+		{"localaccounts primary",func(r []IdentityEvidence){r[1].GID=61}},
+		{"incomplete membership",func(r []IdentityEvidence){r[1].MembershipComplete=false}},
+	}{
+		t.Run(tc.name,func(t *testing.T){
+			r:=syntheticIdentities()
+			for i:=0;i<2;i++ {r[i].Groups=append(r[i].Groups,12,61)}
+			tc.change(r)
+			got,err:=ReviewDarwinIdentitiesWithSystemGroups(r,evidence)
+			if err!=ErrIdentityReview||got!=(IdentityReview{}){t.Fatal("unsafe role overlap",got,err)}
+		})
+	}
+}
