@@ -1,9 +1,11 @@
 package capacity
 
 import (
+ "bytes"
  "context"
  "database/sql"
  "errors"
+ "encoding/json"
  "math"
 )
 
@@ -18,6 +20,7 @@ const SQLiteCheckpointSchema = `CREATE TABLE IF NOT EXISTS capacity_checkpoint_v
 
 var ErrCheckpointStore=errors.New("capacity checkpoint storage unverified")
 var ErrCheckpointCAS=errors.New("capacity checkpoint revision conflict")
+var ErrCheckpointSuccessor=errors.New("capacity checkpoint successor denied")
 
 type StoredCheckpoint struct{
  Revision int64
@@ -36,8 +39,51 @@ func OpenSQLiteCheckpointStore(ctx context.Context,db *sql.DB)(*SQLiteCheckpoint
  return &SQLiteCheckpointStore{db:db},nil
 }
 
+// validateCheckpointSuccessor assumes both snapshots passed independent
+// validation. One durable revision permits at most one accounting mutation.
+// Identical accounting (including a monotonic clock advance) is harmless.
+// This is structural validation, not authentication of terminal evidence.
+func validateCheckpointSuccessor(prior, next Checkpoint) error {
+ if prior.Generation!=next.Generation || prior.Version!=next.Version || next.LastNow.Before(prior.LastNow) {
+  return ErrCheckpointSuccessor
+ }
+ a,err:=json.Marshal(prior.Baseline);if err!=nil{return ErrCheckpointSuccessor}
+ b,err:=json.Marshal(next.Baseline);if err!=nil||!bytes.Equal(a,b){return ErrCheckpointSuccessor}
+ previous:=make(map[string]CheckpointEntry,len(prior.Entries))
+ for _,entry:=range prior.Entries{previous[entry.Reservation.Request.ID]=entry}
+ changes:=0
+ for _,entry:=range next.Entries{
+  id:=entry.Reservation.Request.ID
+  old,ok:=previous[id]
+  if !ok{
+   if entry.Lifecycle.State!=Reserved || entry.Lifecycle.Revision!=1 ||
+    entry.Reservation.CreatedAt.Before(prior.LastNow) ||
+    !entry.Lifecycle.UpdatedAt.Equal(entry.Reservation.CreatedAt){return ErrCheckpointSuccessor}
+   changes++
+  }else{
+   delete(previous,id)
+   oldR,newR:=old.Reservation,entry.Reservation
+   if !oldR.CreatedAt.Equal(newR.CreatedAt){return ErrCheckpointSuccessor}
+   oldR.CreatedAt=newR.CreatedAt
+   if oldR!=newR{return ErrCheckpointSuccessor}
+   from,to:=old.Lifecycle,entry.Lifecycle
+   if from.State!=to.State||from.Revision!=to.Revision||!from.UpdatedAt.Equal(to.UpdatedAt){
+    if from.Revision==math.MaxUint64 || to.Revision!=from.Revision+1 ||
+     !allowedLifecycleTransition(from.State,to.State) ||
+     to.UpdatedAt.Before(prior.LastNow) || to.UpdatedAt.Before(from.UpdatedAt){return ErrCheckpointSuccessor}
+    changes++
+   }
+  }
+  if changes>1{return ErrCheckpointSuccessor}
+ }
+ if len(previous)!=0{return ErrCheckpointSuccessor}
+ return nil
+}
+
 // Save uses one SQLite statement for compare-and-swap. Expected=0
-// inserts only; later writes must match the same generation and revision.
+// inserts only; later writes validate the predecessor and bind the UPDATE
+// to its exact canonical payload, generation and revision. A concurrent
+// change between read and UPDATE cannot bypass successor validation.
 // A failed/ambiguous write is not permission to retry or start a runner.
 func(s *SQLiteCheckpointStore)Save(ctx context.Context,expected int64,c Checkpoint)(int64,error){
  if s==nil||s.db==nil||ctx.Err()!=nil||expected<0||expected==math.MaxInt64{return 0,ErrCheckpointStore}
@@ -47,7 +93,15 @@ func(s *SQLiteCheckpointStore)Save(ctx context.Context,expected int64,c Checkpoi
  if expected==0{
   res,err=s.db.ExecContext(ctx,`INSERT INTO capacity_checkpoint_v1(singleton,generation,revision,payload) VALUES(1,?,?,?) ON CONFLICT(singleton) DO NOTHING`,c.Generation,next,raw)
  }else{
-  res,err=s.db.ExecContext(ctx,`UPDATE capacity_checkpoint_v1 SET revision=?,payload=? WHERE singleton=1 AND generation=? AND revision=?`,next,raw,c.Generation,expected)
+  prior,loadErr:=s.Load(ctx)
+  if loadErr!=nil{return 0,loadErr}
+  if prior.Revision!=expected||prior.Checkpoint.Generation!=c.Generation{return 0,ErrCheckpointCAS}
+  // Decode the bytes we will actually write, eliminating time monotonic
+  // components and binding checks to the persisted representation.
+  candidate,decodeErr:=DecodeCheckpoint(raw);if decodeErr!=nil{return 0,decodeErr}
+  if err:=validateCheckpointSuccessor(prior.Checkpoint,candidate);err!=nil{return 0,err}
+  predecessor,encodeErr:=EncodeCheckpoint(prior.Checkpoint);if encodeErr!=nil{return 0,ErrCheckpointStore}
+  res,err=s.db.ExecContext(ctx,`UPDATE capacity_checkpoint_v1 SET revision=?,payload=? WHERE singleton=1 AND generation=? AND revision=? AND payload=?`,next,raw,c.Generation,expected,predecessor)
  }
  if err!=nil{return 0,ErrCheckpointStore}
  n,err:=res.RowsAffected()
