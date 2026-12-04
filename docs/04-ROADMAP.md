@@ -165,3 +165,7 @@ CI #170 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47328109890 
 
 ## CI #171 and M06-04F3A real CLI-to-WebView contract
 CI #171 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47329878825 at b420defcef848490400d72aa0e2cdaaf8bec2979: eight jobs succeeded; advisory 145030509251 seven review tests passed, actual JSON matched candidate NOT APPROVED, DB 5cbfe494a310f0527586e8caed26224659dc12c5, strict exit 1, unchanged lock. M06-04F2C diagnostic accepted, no exception. Add hosted canonical synthetic checkpoint generator and actual Go CLI binary output import into real Linux WebView, verify aggregate reservation counts, stale historical label, denied authority, no identity leak. See docs/45-M06-CLI-DESKTOP-INTEGRATION.md. New CI pending; strict audit and merge/release blocker retained. P00 NO-GO.
+
+
+## CI #172 and M06-04F3B CLI failure contract
+CI #172 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47331099107 at 0e190f89d26e96453d7afb170ab98db52b10860c: eight jobs passed; Linux desktop 145034626550 actual Go CLI output imported, existing native regressions passed; advisory 145034626100 candidate NOT APPROVED, strict exit 1, unchanged lock. M06-04F3A accepted. Add ten actual CLI rejection cases and import actual empty rejected output to require clearing prior UI history and valid recovery. See docs/46-M06-CLI-REJECTION-INTEGRATION.md. New CI pending; no app/lock/security waiver or host changes. P00 NO-GO.

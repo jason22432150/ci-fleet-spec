@@ -377,6 +377,21 @@ def main():
                         "CLI data misrepresented in WebView")
                 print("PASS: real Go CLI aggregate imported into native WebView without live authority", flush=True)
 
+                # Empty stdout is the real output of a rejected CLI invocation.
+                rejected_output = pathlib.Path(os.environ["CIFLEET_REJECTED_STATUS"]).resolve(strict=True)
+                require(rejected_output.is_file() and rejected_output.stat().st_size == 0,
+                        "Rejected CLI emitted status bytes")
+                rejected_file = root / "rejected-cli.json"
+                rejected_file.write_bytes(rejected_output.read_bytes())
+                select_file(rejected_file)
+                wait_for(lambda: "未載入任何紀錄" in snapshot()["notice"], "rejected CLI output")
+                require(snapshot()["values"] == ["—"] * 4,
+                        "Rejected CLI output retained prior historical data")
+                print("PASS: rejected Go CLI empty output clears native WebView history", flush=True)
+                select_file(cli_file)
+                wait_for(lambda: snapshot()["values"] == ["1", "1", "1", "1"],
+                         "recover from rejected CLI output")
+
                 invalid = root / "invalid.json"
                 invalid.write_text(json.dumps(dict(fixture, admission_allowed=True)), encoding="utf-8")
                 select_file(invalid)

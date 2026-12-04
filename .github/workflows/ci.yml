@@ -227,6 +227,8 @@ jobs:
           )
           "$fixture_dir/cifleet-inspect" checkpoint-status --generation synthetic-private-generation --revision 5 < "$fixture_dir/checkpoint.json" > "$fixture_dir/status.json"
           test -s "$fixture_dir/status.json"
+          python3 scripts/test-inspect-cli-rejection.py "$fixture_dir/cifleet-inspect" "$fixture_dir/checkpoint.json" "$fixture_dir/rejected.json"
+          export CIFLEET_REJECTED_STATUS="$fixture_dir/rejected.json"
           export CIFLEET_SYNTHETIC_STATUS="$fixture_dir/status.json"
           dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" python3 scripts/linux-webview-smoke.py
 
