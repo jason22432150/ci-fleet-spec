@@ -209,3 +209,7 @@ CI #181 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47352710675 
 
 ## CI #182 retry and M06-05D3B independent pin/late mutation
 CI #182 retry https://github.com/jason22432150/ci-fleet-spec/actions/runs/47356650786 at 0802a57e9dfa98d8c123b078b810d6069f4b2d75: seven jobs passed, ARM64 desktop cancelled, RustSec strict exit 1; macOS Go 145177028431 nine descriptor subcases and direct FD ACL control PASS, D3A/A1 accepted. Add separate independently pinned hosted binary observation and deterministic after-hash mutation tests; preserve all early tests, deny authority, document residual path/ancestor/post-return races. See docs/56-M06-PINNED-DESCRIPTOR-OBSERVATION.md. CI pending; no host changes or waiver. P00 NO-GO.
+
+
+## CI #183 and M06-05E1 fresh-install preview
+CI #183 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47373836309 at 44ecf127fde333b0760bf049de67cd6383524d4d: eight jobs passed; macOS 145183563063 nine late-mutation subcases and prior descriptor/ACL tests PASS; ARM64 desktop restored; D3B hosted accepted, RustSec remains blocking. Add pure Go fresh install precondition preview for exact protected ancestors, absent namespace/plists/labels/overrides, separated identities and distinct pins; conceptual steps only, all authority false. See docs/57-M06-DARWIN-INSTALL-PREVIEW.md. New CI pending; no host changes, real reservation, installation or registration. P00 NO-GO.
