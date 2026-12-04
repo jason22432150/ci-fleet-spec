@@ -127,3 +127,22 @@ func TestReconciliationMultipleHosts(t *testing.T){
  b.Observations=append(b.Observations,b.Observations[0])
  if _,err:=InspectReconciliation(cp,"generation",now,&cp,b);!errors.Is(err,ErrReconciliationUnverified){t.Fatal("duplicate accepted",err)}
 }
+
+
+func TestReconciliationStalenessAndAnchor(t *testing.T){
+ cp,now,b:=reconcileFixture(t,Cleaning)
+ // Both checkpoint and observations are historically valid, but too old
+ // for a new review round. Snapshot age must not refresh evidence.
+ report,err:=InspectReconciliation(cp,"generation",now.Add(cp.Checkpoint.Baseline.MaxAge+time.Second),&cp,b)
+ if err!=nil||report.Entries[0].Reason!=ReasonStale||report.ReleaseAllowed{t.Fatal("stale observations accepted",err)}
+ prior:=cp
+ prior.Revision--
+ prior.Checkpoint.Entries=append([]CheckpointEntry(nil),cp.Checkpoint.Entries...)
+ prior.Checkpoint.Entries[0].Lifecycle.State=Reserved
+ prior.Checkpoint.Entries[0].Lifecycle.Revision=1
+ report,err=InspectReconciliation(cp,"generation",now,&prior,b)
+ if err!=nil||report.Relation!=RecoveryOneAhead||report.Entries[0].Reason!=ReasonAnchor||report.ReleaseAllowed{t.Fatal("one-ahead review accepted",err)}
+ b.Observations=nil
+ report,err=InspectReconciliation(cp,"generation",now,&cp,b)
+ if err!=nil||report.Entries[0].Reason!=ReasonMissing||report.ReleaseAllowed{t.Fatal("missing evidence accepted",err)}
+}
