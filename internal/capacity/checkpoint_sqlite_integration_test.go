@@ -168,3 +168,38 @@ func TestSQLiteDriverDurableLedgerBoundPayload(t *testing.T){
  if result!=(ReserveResult{})||!errors.Is(err,ErrDurableHalted)||!errors.Is(err,ErrCheckpointCAS){t.Fatal("same revision replacement accepted",err)}
  if len(d.ledger.records)!=1||d.revision!=2{t.Fatal("unacknowledged state published")}
 }
+
+
+func TestSQLiteDriverRecoveryReadOnly(t *testing.T){
+ ctx,cancel:=context.WithTimeout(context.Background(),45*time.Second);defer cancel()
+ path:=filepath.Join(t.TempDir(),"recovery.db")
+ db:=openSQLiteIntegrationFixture(t,path)
+ config,now:=ledgerFixture()
+ // Inspection must not implicitly initialize a missing schema.
+ if report,err:=InspectSQLiteRecovery(ctx,db,"generation-recovery",now,nil);err==nil||report.AdmissionAllowed{t.Fatal("missing schema accepted",err)}
+ var tables int
+ if err:=db.QueryRowContext(ctx,"SELECT count(*) FROM sqlite_master WHERE type='table' AND name='capacity_checkpoint_v1'").Scan(&tables);err!=nil||tables!=0{t.Fatal("inspection created schema",err)}
+ store,err:=OpenSQLiteCheckpointStore(ctx,db);if err!=nil{t.Fatal(err)}
+ if _,err:=InspectSQLiteRecovery(ctx,db,"generation-recovery",now,nil);err==nil{t.Fatal("empty row accepted")}
+ d,err:=newDurableLedger(ctx,store,config,"generation-recovery",func()time.Time{return now});if err!=nil{t.Fatal(err)}
+ anchor,err:=d.CommittedCheckpoint(ctx);if err!=nil{t.Fatal(err)}
+ if _,err:=d.Reserve(ctx,ReserveRequest{"first","pool-a","mac-a",1});err!=nil{t.Fatal(err)}
+ persisted,err:=store.Load(ctx);if err!=nil{t.Fatal(err)}
+ original,err:=EncodeCheckpoint(persisted.Checkpoint);if err!=nil{t.Fatal(err)}
+ if err:=db.Close();err!=nil{t.Fatal(err)}
+ p:=filepath.ToSlash(path)
+ if runtime.GOOS=="windows"{p="/"+p}
+ u:=url.URL{Scheme:"file",Path:p,RawQuery:"mode=ro&_busy_timeout=5000"}
+ ro,err:=sql.Open("sqlite3",u.String());if err!=nil{t.Fatal(err)}
+ defer ro.Close()
+ report,err:=InspectSQLiteRecovery(ctx,ro,"generation-recovery",now,&anchor)
+ if err!=nil||report.Relation!=RecoveryOneAhead||report.AdmissionAllowed||report.Revision!=2||
+  len(report.Entries)!=1||report.Entries[0].Action!=RecoveryHold{t.Fatal("read-only recovery",report,err)}
+ if _,err:=InspectSQLiteRecovery(ctx,ro,"other",now,nil);!errors.Is(err,ErrRecoveryUnverified){t.Fatal("generation mismatch",err)}
+ stopped,stop:=context.WithCancel(ctx);stop()
+ if _,err:=InspectSQLiteRecovery(stopped,ro,"generation-recovery",now,nil);err==nil{t.Fatal("cancelled recovery")}
+ var raw []byte;var revision int64
+ if err:=ro.QueryRowContext(ctx,"SELECT revision,payload FROM capacity_checkpoint_v1 WHERE singleton=1").Scan(&revision,&raw);err!=nil||
+  revision!=2||string(raw)!=string(original){t.Fatal("inspection changed persisted row",err)}
+ if _,err:=ro.ExecContext(ctx,"UPDATE capacity_checkpoint_v1 SET revision=revision+1");err==nil{t.Fatal("read-only fixture permits writes")}
+}
