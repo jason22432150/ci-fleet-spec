@@ -121,3 +121,7 @@ CI #159 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47298082301 
 
 ## CI #160 and M06-04B1 Ubuntu WebDriver compatibility
 CI #160 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47299477160 at b47ceb96fecadb3a7c447faaed19149ac82e4f6a: all four non-desktop jobs succeeded; desktop 144927121082 linked Linux binary and verified locked dependencies but failed apt step 9 (exit 100, webkit2gtk-driver replaced by webkitgtk-webdriver). Runtime never ran. Select actual apt candidate (new then legacy), verify installed driver/tools, add bounded synthetic driver diagnostic tail. See docs/34-M06-WEBVIEW-DRIVER-COMPAT.md. New PR CI pending; no app permission or lock changes. P00 NO-GO.
+
+
+## CI #161 and M06-04B2 early native prerequisite gate
+CI #161 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47306650341 at bbb9f6d4f944701dd35bec27f5e03f4f8e38b015: four non-desktop jobs succeeded; desktop 144951264476 linked Linux binary and verified lock but exited 100 in step 9 immediately after Ubuntu 26.04.1 OS identification, before package selection output. Exact apt-cache failure cause not established. Replace candidate parsing with explicit Ubuntu 26.04/24.04 package mapping, log selection, simulate and install matched native dependencies together before Rust build, verify driver executable. See docs/35-M06-WEBVIEW-EARLY-PREREQUISITES.md. New PR CI pending; no runtime acceptance, no app permissions/lock changes. P00 NO-GO.
