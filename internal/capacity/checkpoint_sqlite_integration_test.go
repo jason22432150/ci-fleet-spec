@@ -52,23 +52,30 @@ func TestSQLiteDriverCheckpointIntegration(t *testing.T){
  other:=c;other.Generation="other"
  if _,err:=store.Save(ctx,1,other);!errors.Is(err,ErrCheckpointCAS){t.Fatal("generation overwritten")}
  life:=advanceFixture(t,l,res.Reservation,res.Lifecycle,Cleaning)
+ cleaning,err:=l.Checkpoint("generation-a");if err!=nil{t.Fatal(err)}
  if _,err:=l.AdvanceLifecycle(LifecycleUpdate{res.Reservation,life.Revision,Released,terminalFixture(*now)});err!=nil{t.Fatal(err)}
  c,err=l.Checkpoint("generation-a");if err!=nil{t.Fatal(err)}
- if n,err:=store.Save(ctx,1,c);err!=nil||n!=2{t.Fatal("revision update",err)}
- if _,err:=store.Save(ctx,1,c);!errors.Is(err,ErrCheckpointCAS){t.Fatal("stale revision")}
+ if _,err:=store.Save(ctx,1,c);!errors.Is(err,ErrCheckpointSuccessor){t.Fatal("skipped cleaning accepted",err)}
+ deleted:=cleaning;deleted.Entries=nil
+ if _,err:=store.Save(ctx,1,deleted);!errors.Is(err,ErrCheckpointSuccessor){t.Fatal("deleted reservation accepted",err)}
+ if got,err:=store.Load(ctx);err!=nil||got.Revision!=1||got.Checkpoint.Entries[0].Lifecycle.State!=Reserved{t.Fatal("denial changed row",err)}
+ if n,err:=store.Save(ctx,1,cleaning);err!=nil||n!=2{t.Fatal("cleaning revision update",err)}
+ if n,err:=store.Save(ctx,2,c);err!=nil||n!=3{t.Fatal("release revision update",err)}
+ if _,err:=store.Save(ctx,2,c);!errors.Is(err,ErrCheckpointCAS){t.Fatal("stale revision",err)}
+ if _,err:=store.Save(ctx,3,cleaning);!errors.Is(err,ErrCheckpointSuccessor){t.Fatal("released tombstone resurrected",err)}
  if err:=db.Close();err!=nil{t.Fatal(err)}
  db=openSQLiteIntegrationFixture(t,path)
  store,err=OpenSQLiteCheckpointStore(ctx,db);if err!=nil{t.Fatal(err)}
  got,err:=store.Load(ctx)
- if err!=nil||got.Revision!=2||got.Checkpoint.Generation!="generation-a"||
+ if err!=nil||got.Revision!=3||got.Checkpoint.Generation!="generation-a"||
   len(got.Checkpoint.Entries)!=1||got.Checkpoint.Entries[0].Lifecycle.State!=Released{
   t.Fatal("reopen lost checkpoint",err)
  }
  budget,err:=InspectCheckpoint(got.Checkpoint)
  if err!=nil||budget.Hosts[0].Budget.Slots!=4||budget.Pools[0].Remaining!=4{t.Fatal("reopen accounting",err)}
  cancelled,stop:=context.WithCancel(ctx);stop()
- if _,err:=store.Save(cancelled,2,c);!errors.Is(err,ErrCheckpointStore){t.Fatal("cancelled write")}
- if got,err:=store.Load(ctx);err!=nil||got.Revision!=2{t.Fatal("cancelled write altered DB",err)}
+ if _,err:=store.Save(cancelled,3,c);!errors.Is(err,ErrCheckpointStore){t.Fatal("cancelled write")}
+ if got,err:=store.Load(ctx);err!=nil||got.Revision!=3{t.Fatal("cancelled write altered DB",err)}
 }
 
 func TestSQLiteDriverConcurrentCAS(t *testing.T){
