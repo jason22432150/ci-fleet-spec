@@ -221,3 +221,7 @@ CI #184 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47376128764 
 
 ## CI #185 and M06-05E3 disabled registration review
 CI #185 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47382050011 at 86489bbb49c1866d350dee23cc0a2bd99adc310c: eight jobs passed; Go macOS 145212506234, Ubuntu 145212506263, Windows 145212506219 each 17 install transaction PASS markers; E2 offline accepted. RustSec remains blocking. Add revision-bound exact retained staged claim and disabled candidate XML/absence/override review, terminal hold on unsafe current input, native plutil syntax-only fixture tests. See docs/59-M06-DISABLED-REGISTRATION-REVIEW.md. New CI pending; all authority false; no launchctl or host mutation. P00 NO-GO.
+
+
+## CI #186 and M06-05F1 offline lifecycle model
+CI #186 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47385116213 at d0ee6b332959c4b4d4bff1af34b41ca269616674: eight jobs passed; macOS 145223287070, Windows 145223287135, Ubuntu 145223287343 each 23 disabled-registration PASS markers; native candidate plutil both PASS, E3 offline accepted. RustSec remains blocking. Add independent role lifecycle observation state, revision/identity/pin binding, terminal hold and normal exit assertions, deny PID/instance reuse and all actual authority, race tests. See docs/60-M06-OFFLINE-SERVICE-LIFECYCLE.md. New CI pending; no real background service or host change. P00 NO-GO.
