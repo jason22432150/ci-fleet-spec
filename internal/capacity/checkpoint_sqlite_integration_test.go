@@ -120,3 +120,51 @@ func TestSQLiteDriverRejectsInvalidRows(t *testing.T){
   if _,err:=s.Load(ctx);!errors.Is(err,ErrCheckpointStore){t.Fatal("invalid row accepted")}
  })}
 }
+
+
+func TestSQLiteDriverDurableLedger(t *testing.T){
+ ctx,cancel:=context.WithTimeout(context.Background(),45*time.Second);defer cancel()
+ path:=filepath.Join(t.TempDir(),"durable.db")
+ db:=openSQLiteIntegrationFixture(t,path)
+ store,err:=OpenSQLiteCheckpointStore(ctx,db);if err!=nil{t.Fatal(err)}
+ config,now:=ledgerFixture()
+ d,err:=newDurableLedger(ctx,store,config,"generation-durable",func()time.Time{return now})
+ if err!=nil{t.Fatal(err)}
+ r:=ReserveRequest{"first","pool-a","mac-a",4}
+ got,err:=d.Reserve(ctx,r);if err!=nil||got.Replay{t.Fatal("durable reserve",err)}
+ life,err:=d.AdvanceLifecycle(ctx,LifecycleUpdate{Reservation:got.Reservation,ExpectedRevision:1,Next:Cleaning})
+ if err!=nil{t.Fatal(err)}
+ life,err=d.AdvanceLifecycle(ctx,LifecycleUpdate{got.Reservation,life.Revision,Released,terminalFixture(now)})
+ if err!=nil||life.State!=Released{t.Fatal("durable release",err)}
+ if _,err:=d.Reserve(ctx,ReserveRequest{"second","pool-b","mac-b",1});err!=nil{t.Fatal(err)}
+ cp,err:=d.CommittedCheckpoint(ctx)
+ if err!=nil||cp.Revision!=5||len(cp.Checkpoint.Entries)!=2{t.Fatal("committed inspection",err)}
+ if err:=db.Close();err!=nil{t.Fatal(err)}
+ reopened:=openSQLiteIntegrationFixture(t,path)
+ reopenedStore,err:=OpenSQLiteCheckpointStore(ctx,reopened);if err!=nil{t.Fatal(err)}
+ persisted,err:=reopenedStore.Load(ctx)
+ if err!=nil||persisted.Revision!=5||len(persisted.Checkpoint.Entries)!=2||
+  persisted.Checkpoint.Entries[0].Lifecycle.State!=Released{t.Fatal("persistent checkpoint",err)}
+ remaining,err:=InspectCheckpoint(persisted.Checkpoint)
+ if err!=nil||remaining.Hosts[0].Budget.Slots!=3{t.Fatal("persistent accounting",err)}
+ if other,err:=newDurableLedger(ctx,reopenedStore,config,"generation-durable",func()time.Time{return now});other!=nil||!errors.Is(err,ErrCheckpointCAS){t.Fatal("unsafe restart",err)}
+ if result,err:=d.Reserve(ctx,r);result!=(ReserveResult{})||!errors.Is(err,ErrDurableHalted){t.Fatal("closed DB replay accepted",err)}
+}
+
+func TestSQLiteDriverDurableLedgerBoundPayload(t *testing.T){
+ ctx,cancel:=context.WithTimeout(context.Background(),45*time.Second);defer cancel()
+ db:=openSQLiteIntegrationFixture(t,filepath.Join(t.TempDir(),"bound.db"))
+ store,err:=OpenSQLiteCheckpointStore(ctx,db);if err!=nil{t.Fatal(err)}
+ config,now:=ledgerFixture()
+ d,err:=newDurableLedger(ctx,store,config,"generation-bound",func()time.Time{return now});if err!=nil{t.Fatal(err)}
+ if _,err:=d.Reserve(ctx,ReserveRequest{"first","pool-a","mac-a",1});err!=nil{t.Fatal(err)}
+ cp,err:=store.Load(ctx);if err!=nil{t.Fatal(err)}
+ // Alter an individually valid baseline at the same revision. Save
+ // must bind to the acknowledged bytes, not merely accept the revision.
+ cp.Checkpoint.Baseline.Hosts[0].Budget.Slots++
+ raw,err:=EncodeCheckpoint(cp.Checkpoint);if err!=nil{t.Fatal(err)}
+ if _,err:=db.ExecContext(ctx,"UPDATE capacity_checkpoint_v1 SET payload=? WHERE singleton=1",raw);err!=nil{t.Fatal(err)}
+ result,err:=d.Reserve(ctx,ReserveRequest{"second","pool-a","mac-a",1})
+ if result!=(ReserveResult{})||!errors.Is(err,ErrDurableHalted)||!errors.Is(err,ErrCheckpointCAS){t.Fatal("same revision replacement accepted",err)}
+ if len(d.ledger.records)!=1||d.revision!=2{t.Fatal("unacknowledged state published")}
+}
