@@ -67,6 +67,28 @@ jobs:
           trap 'rm -rf -- "$build_dir"' EXIT
           go test -c -o "$build_dir/probe.test" ./internal/poc
           sudo -n /usr/bin/env -i PATH=/usr/bin:/bin P00_HOSTED_PRIVATE_RUNTIME_FIXTURE=1 "$build_dir/probe.test" -test.v -test.run '^TestHostedPrivateRuntimeDistinctUID$' -test.timeout=60s
+      - name: Pinned SQLite driver integration (disposable)
+        shell: bash
+        env:
+          CGO_ENABLED: '1'
+          GOPROXY: https://proxy.golang.org
+          GOSUMDB: sum.golang.org
+          GOPRIVATE: ''
+          GONOSUMDB: ''
+          GONOPROXY: ''
+          GOFLAGS: ''
+          GOWORK: 'off'
+        run: |
+          set -euo pipefail
+          modfile="$(mktemp -d)/sqlite-integration.mod"
+          cp go.mod "$modfile"
+          go mod edit -modfile="$modfile" -require=github.com/mattn/go-sqlite3@v1.14.53
+          go mod download -modfile="$modfile" github.com/mattn/go-sqlite3
+          go mod verify -modfile="$modfile"
+          test "$(go list -mod=readonly -modfile="$modfile" -m github.com/mattn/go-sqlite3)" = 'github.com/mattn/go-sqlite3 v1.14.53'
+          cat "${modfile%.mod}.sum"
+          go test -mod=readonly -modfile="$modfile" -tags=sqliteintegration -race -v ./internal/capacity -run '^TestSQLiteDriver' -count=1 -timeout=3m
+          git diff --exit-code -- go.mod go.sum
       - name: Static checks
         run: go vet ./...
       - name: Pinned SDK compile and offline contract tests

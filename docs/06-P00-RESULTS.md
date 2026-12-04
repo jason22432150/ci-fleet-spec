@@ -661,3 +661,7 @@ Run https://github.com/jason22432150/ci-fleet-spec/actions/runs/47247833806 at b
 
 ## CI #140 and M05-04A checkpoint foundation
 Run https://github.com/jason22432150/ci-fleet-spec/actions/runs/47248721775 at f55c389c57ab9fc9880b38b874dfa0ba8bda9b19: macOS 144758579592, Ubuntu 144758579982, Windows 144758580047 success; raw logs confirm 22 TestLifecycle PASS lines on each, no Go FAIL/SKIP, modules verified. Added offline validated checkpoint and database/sql SQLite CAS contract; actual driver, atomic integration and restart recovery not implemented. See docs/16-M05-CHECKPOINT.md. CI pending. P00 NO-GO.
+
+
+## CI #141 and M05-04B driver verification
+Run https://github.com/jason22432150/ci-fleet-spec/actions/runs/47253060085 at 4920d1a5c9e5659332f145b3b7d43076b396493d: Ubuntu 144773408547, Windows 144773408783, macOS 144773409073 success; raw logs 21 checkpoint PASS lines each, modules verified, no Go FAIL/SKIP. Local proxy DNS failed. Pinned test-only CGO SQLite driver v1.14.53, disposable alternate module with official sumdb, actual SQLite WAL/FULL CAS/reopen/concurrent/invalid-row tests in existing hosted CI; pending. See docs/17-M05-SQLITE-DRIVER.md. Production dependency/sums and atomic accounting persistence remain open. P00 NO-GO.

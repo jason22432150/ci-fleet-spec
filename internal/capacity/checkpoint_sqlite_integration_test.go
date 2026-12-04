@@ -1,0 +1,115 @@
+//go:build sqliteintegration && cgo
+
+package capacity
+
+import (
+ "context"
+ "database/sql"
+ "errors"
+ "net/url"
+ "path/filepath"
+ "runtime"
+ "sync"
+ "testing"
+ "time"
+
+ _ "github.com/mattn/go-sqlite3"
+)
+
+// Disposable fixture only. No production DB opener, runtime restore, or
+// external credentials. Explicit DSN flags apply to every connection.
+func openSQLiteIntegrationFixture(t *testing.T,path string)*sql.DB{
+ t.Helper()
+ p:=filepath.ToSlash(path)
+ if runtime.GOOS=="windows"{p="/"+p}
+ u:=url.URL{Scheme:"file",Path:p,RawQuery:"mode=rwc&_journal_mode=WAL&_synchronous=FULL&_busy_timeout=5000"}
+ db,err:=sql.Open("sqlite3",u.String());if err!=nil{t.Fatal(err)}
+ t.Cleanup(func(){_ = db.Close()})
+ db.SetMaxOpenConns(1)
+ ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second);defer cancel()
+ if err:=db.PingContext(ctx);err!=nil{t.Fatal(err)}
+ var journal string;var syncMode int;var timeout int;var version string
+ if db.QueryRowContext(ctx,"PRAGMA journal_mode").Scan(&journal)!=nil||journal!="wal"||
+  db.QueryRowContext(ctx,"PRAGMA synchronous").Scan(&syncMode)!=nil||syncMode!=2||
+  db.QueryRowContext(ctx,"PRAGMA busy_timeout").Scan(&timeout)!=nil||timeout!=5000||
+  db.QueryRowContext(ctx,"SELECT sqlite_version()").Scan(&version)!=nil||version==""{
+  t.Fatal("SQLite fixture policy not verified")
+ }
+ t.Logf("SQLite engine %s; WAL/FULL; busy timeout %d ms",version,timeout)
+ return db
+}
+
+func TestSQLiteDriverCheckpointIntegration(t *testing.T){
+ ctx,cancel:=context.WithTimeout(context.Background(),45*time.Second);defer cancel()
+ path:=filepath.Join(t.TempDir(),"checkpoint.db")
+ db:=openSQLiteIntegrationFixture(t,path)
+ store,err:=OpenSQLiteCheckpointStore(ctx,db);if err!=nil{t.Fatal(err)}
+ l,now,res:=lifecycleFixture(t)
+ c,err:=l.Checkpoint("generation-a");if err!=nil{t.Fatal(err)}
+ if _,err:=store.Load(ctx);!errors.Is(err,ErrCheckpointStore){t.Fatal("empty DB accepted")}
+ if n,err:=store.Save(ctx,0,c);err!=nil||n!=1{t.Fatal("initial CAS",err)}
+ if _,err:=store.Save(ctx,0,c);!errors.Is(err,ErrCheckpointCAS){t.Fatal("duplicate initialization")}
+ other:=c;other.Generation="other"
+ if _,err:=store.Save(ctx,1,other);!errors.Is(err,ErrCheckpointCAS){t.Fatal("generation overwritten")}
+ life:=advanceFixture(t,l,res.Reservation,res.Lifecycle,Cleaning)
+ if _,err:=l.AdvanceLifecycle(LifecycleUpdate{res.Reservation,life.Revision,Released,terminalFixture(*now)});err!=nil{t.Fatal(err)}
+ c,err=l.Checkpoint("generation-a");if err!=nil{t.Fatal(err)}
+ if n,err:=store.Save(ctx,1,c);err!=nil||n!=2{t.Fatal("revision update",err)}
+ if _,err:=store.Save(ctx,1,c);!errors.Is(err,ErrCheckpointCAS){t.Fatal("stale revision")}
+ if err:=db.Close();err!=nil{t.Fatal(err)}
+ db=openSQLiteIntegrationFixture(t,path)
+ store,err=OpenSQLiteCheckpointStore(ctx,db);if err!=nil{t.Fatal(err)}
+ got,err:=store.Load(ctx)
+ if err!=nil||got.Revision!=2||got.Checkpoint.Generation!="generation-a"||
+  len(got.Checkpoint.Entries)!=1||got.Checkpoint.Entries[0].Lifecycle.State!=Released{
+  t.Fatal("reopen lost checkpoint",err)
+ }
+ budget,err:=InspectCheckpoint(got.Checkpoint)
+ if err!=nil||budget.Hosts[0].Budget.Slots!=4||budget.Pools[0].Remaining!=4{t.Fatal("reopen accounting",err)}
+ cancelled,stop:=context.WithCancel(ctx);stop()
+ if _,err:=store.Save(cancelled,2,c);!errors.Is(err,ErrCheckpointStore){t.Fatal("cancelled write")}
+ if got,err:=store.Load(ctx);err!=nil||got.Revision!=2{t.Fatal("cancelled write altered DB",err)}
+}
+
+func TestSQLiteDriverConcurrentCAS(t *testing.T){
+ ctx,cancel:=context.WithTimeout(context.Background(),45*time.Second);defer cancel()
+ path:=filepath.Join(t.TempDir(),"concurrent.db")
+ l,_,_:=lifecycleFixture(t)
+ c,err:=l.Checkpoint("generation");if err!=nil{t.Fatal(err)}
+ stores:=make([]*SQLiteCheckpointStore,4)
+ for i:=range stores{
+  stores[i],err=OpenSQLiteCheckpointStore(ctx,openSQLiteIntegrationFixture(t,path))
+  if err!=nil{t.Fatal(err)}
+ }
+ if _,err:=stores[0].Save(ctx,0,c);err!=nil{t.Fatal(err)}
+ var wg sync.WaitGroup
+ outcomes:=make(chan error,len(stores))
+ for _,s:=range stores{wg.Add(1);go func(s *SQLiteCheckpointStore){defer wg.Done();_,err:=s.Save(ctx,1,c);outcomes<-err}(s)}
+ wg.Wait();close(outcomes)
+ wins:=0
+ for err:=range outcomes{if err==nil{wins++}else if !errors.Is(err,ErrCheckpointCAS){t.Fatal(err)}}
+ if wins!=1{t.Fatal("not exactly one CAS winner")}
+ if got,err:=stores[0].Load(ctx);err!=nil||got.Revision!=2{t.Fatal("wrong committed revision",err)}
+}
+
+func TestSQLiteDriverRejectsInvalidRows(t *testing.T){
+ ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
+ for _,name:=range []string{"schema constraint","bad JSON","generation mismatch"}{t.Run(name,func(t *testing.T){
+  db:=openSQLiteIntegrationFixture(t,filepath.Join(t.TempDir(),"invalid.db"))
+  s,err:=OpenSQLiteCheckpointStore(ctx,db);if err!=nil{t.Fatal(err)}
+  l,_,_:=lifecycleFixture(t)
+  c,err:=l.Checkpoint("generation");if err!=nil{t.Fatal(err)}
+  if _,err:=s.Save(ctx,0,c);err!=nil{t.Fatal(err)}
+  switch name{
+  case "schema constraint":
+   if _,err:=db.ExecContext(ctx,"UPDATE capacity_checkpoint_v1 SET revision=0 WHERE singleton=1");err==nil{t.Fatal("invalid revision accepted")}
+   if got,err:=s.Load(ctx);err!=nil||got.Revision!=1{t.Fatal("valid row lost")}
+   return
+  case "bad JSON":
+   if _,err:=db.ExecContext(ctx,"UPDATE capacity_checkpoint_v1 SET payload=? WHERE singleton=1",[]byte("{}"));err!=nil{t.Fatal(err)}
+  case "generation mismatch":
+   if _,err:=db.ExecContext(ctx,"UPDATE capacity_checkpoint_v1 SET generation='other' WHERE singleton=1");err!=nil{t.Fatal(err)}
+  }
+  if _,err:=s.Load(ctx);!errors.Is(err,ErrCheckpointStore){t.Fatal("invalid row accepted")}
+ })}
+}
