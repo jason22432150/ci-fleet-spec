@@ -101,6 +101,21 @@ jobs:
           trap 'rm -rf -- "$probe_dir"' EXIT
           go build -o "$probe_dir/cifleet-service-probe" ./cmd/cifleet-service-probe
           python3 scripts/service-probe-smoke.py "$probe_dir/cifleet-service-probe"
+      - name: Offline LaunchDaemon preview policy and native plist lint
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/test-launchd-preview.py
+          if [ "${RUNNER_OS}" = macOS ]; then
+            preview_dir="$(mktemp -d "$RUNNER_TEMP/cifleet-launchd-preview.XXXXXXXX")"
+            trap 'rm -rf -- "$preview_dir"' EXIT
+            for role in controller agent; do
+              python3 scripts/launchd-preview.py "$role" > "$preview_dir/$role.plist.preview"
+              /usr/bin/plutil -lint "$preview_dir/$role.plist.preview"
+            done
+            echo "PASS: both disabled LaunchDaemon previews pass native plutil lint; not installed"
+          fi
       - name: Pinned SDK compile and offline contract tests
         working-directory: poc/sdk
         shell: bash

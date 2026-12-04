@@ -173,3 +173,7 @@ CI #172 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47331099107 
 
 ## CI #173 and M06-05A independent offline service foundation
 CI #173 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47332653106 at 2ec5577851402710896a7253814b1ebfcc5b36d0: eight jobs passed, Linux 145039957767 ten actual CLI rejection cases, thirteen native WebView markers and two normal close cycles; M06-04F3B accepted. RustSec 145039957116 strict exit 1, candidate NOT APPROVED, no waiver; M06-04 merge/release blocked. Parallel offline service lifecycle foundation internal/service and hosted-only foreground probe, context cancellation, exact denied-authority records, actual macOS/Linux signal smoke. See docs/47-M06-SERVICE-FOREGROUND.md. No service installation, controller readiness or user host changes. New CI pending. P00 NO-GO.
+
+
+## CI #174 and M06-05B disabled launchd previews
+CI #174 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47334441705 at 47dfcd27c97e87db145b85b90250ea0d76b0d868: eight jobs passed; macOS 145046096782 and Linux 145046096896 three foreground unit and three actual subprocess PASS markers each, Windows 145046096903 three unit tests; M06-05A accepted. RustSec 145046096302 strict exit 1, no waiver. Added fixed non-installable disabled controller/agent launchd preview serializer and exact policy tests, native macOS plutil lint only. See docs/48-M06-LAUNCHD-PREVIEW.md. CI pending; names/paths proposed, no account creation, actual service registration or launch. P00 NO-GO.
