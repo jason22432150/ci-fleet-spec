@@ -264,6 +264,7 @@ jobs:
         timeout-minutes: 3
         run: |
           set -euo pipefail
+          python3 scripts/test-linux-native-readiness.py
           dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" python3 scripts/linux-native-lifecycle.py
 
   desktop-native-build:

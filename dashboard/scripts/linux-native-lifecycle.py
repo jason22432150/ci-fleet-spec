@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import time
 
-APP = pathlib.Path("src-tauri/target/debug/cifleet-desktop").resolve(strict=True)
+APP = pathlib.Path("src-tauri/target/debug/cifleet-desktop")
 TITLE = "CI Fleet — 離線診斷"
 
 def require(ok, message):
@@ -47,12 +47,38 @@ def wait_for(fn, label, seconds=15):
         time.sleep(0.2)
     raise RuntimeError("Timeout: " + label)
 
+def wait_for_empty_desktop(wm, env, seconds=15):
+    # EWMH manager metadata may exist before _NET_CLIENT_LIST is readable.
+    # Require successful queries for both. A failing list is not an empty list.
+    last_failure = None
+
+    def ready():
+        nonlocal last_failure
+        require(wm.poll() is None, "Window manager exited")
+        try:
+            if not run(["/usr/bin/wmctrl", "-m"], env).strip():
+                return False
+            windows = run(["/usr/bin/wmctrl", "-l"], env)
+        except subprocess.CalledProcessError as exc:
+            last_failure = (exc.returncode, str(exc.stderr or "")[-512:])
+            return False
+        require(not windows.strip(), "Virtual desktop is not empty")
+        return True
+
+    try:
+        wait_for(ready, "EWMH manager and empty client list", seconds=seconds)
+    except RuntimeError:
+        if last_failure is not None:
+            print(f"Last wmctrl failure: {last_failure!r}", flush=True)
+        raise
+
 def main():
     require(os.getuid() != 0 and os.environ.get("CI") == "true" and
             os.environ.get("GITHUB_ACTIONS") == "true", "Hosted unprivileged CI only")
     require(bool(os.environ.get("DISPLAY")), "Private virtual display required")
     with tempfile.TemporaryDirectory(prefix="cifleet-native-lifecycle-") as directory:
         root = pathlib.Path(directory)
+        app = APP.resolve(strict=True)
         env = {
             "PATH": "/usr/bin:/bin", "HOME": str(root),
             "XDG_CONFIG_HOME": str(root / "config"),
@@ -73,17 +99,10 @@ def main():
                 wm = subprocess.Popen(["/usr/bin/openbox", "--sm-disable"], env=env,
                                       stdout=log, stderr=subprocess.STDOUT,
                                       start_new_session=True)
-                def wm_ready():
-                    require(wm.poll() is None, "Window manager exited")
-                    try:
-                        return bool(run(["/usr/bin/wmctrl", "-m"], env).strip())
-                    except subprocess.CalledProcessError:
-                        return False
-                wait_for(wm_ready, "EWMH window manager")
-                require(not run(["/usr/bin/wmctrl", "-l"], env).strip(),
-                        "Virtual desktop is not empty")
+                wait_for_empty_desktop(wm, env)
+                print("PASS: EWMH manager and empty client list ready", flush=True)
                 for attempt in (1, 2):
-                    child = subprocess.Popen([str(APP)], env=env, stdout=log,
+                    child = subprocess.Popen([str(app)], env=env, stdout=log,
                                              stderr=subprocess.STDOUT,
                                              start_new_session=True)
                     def find_window():
