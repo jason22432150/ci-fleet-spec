@@ -169,3 +169,7 @@ CI #171 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47329878825 
 
 ## CI #172 and M06-04F3B CLI failure contract
 CI #172 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47331099107 at 0e190f89d26e96453d7afb170ab98db52b10860c: eight jobs passed; Linux desktop 145034626550 actual Go CLI output imported, existing native regressions passed; advisory 145034626100 candidate NOT APPROVED, strict exit 1, unchanged lock. M06-04F3A accepted. Add ten actual CLI rejection cases and import actual empty rejected output to require clearing prior UI history and valid recovery. See docs/46-M06-CLI-REJECTION-INTEGRATION.md. New CI pending; no app/lock/security waiver or host changes. P00 NO-GO.
+
+
+## CI #173 and M06-05A independent offline service foundation
+CI #173 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47332653106 at 2ec5577851402710896a7253814b1ebfcc5b36d0: eight jobs passed, Linux 145039957767 ten actual CLI rejection cases, thirteen native WebView markers and two normal close cycles; M06-04F3B accepted. RustSec 145039957116 strict exit 1, candidate NOT APPROVED, no waiver; M06-04 merge/release blocked. Parallel offline service lifecycle foundation internal/service and hosted-only foreground probe, context cancellation, exact denied-authority records, actual macOS/Linux signal smoke. See docs/47-M06-SERVICE-FOREGROUND.md. No service installation, controller readiness or user host changes. New CI pending. P00 NO-GO.

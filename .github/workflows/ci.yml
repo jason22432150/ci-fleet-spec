@@ -91,6 +91,16 @@ jobs:
           git diff --exit-code -- go.mod go.sum
       - name: Static checks
         run: go vet ./...
+      - name: Offline foreground service signal smoke
+        if: runner.os != 'Windows'
+        shell: bash
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          probe_dir="$(mktemp -d "$RUNNER_TEMP/cifleet-service-probe.XXXXXXXX")"
+          trap 'rm -rf -- "$probe_dir"' EXIT
+          go build -o "$probe_dir/cifleet-service-probe" ./cmd/cifleet-service-probe
+          python3 scripts/service-probe-smoke.py "$probe_dir/cifleet-service-probe"
       - name: Pinned SDK compile and offline contract tests
         working-directory: poc/sdk
         shell: bash
