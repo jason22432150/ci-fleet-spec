@@ -29,3 +29,7 @@
 
 ## 初期工作順序
 先 P00 的無憑證單元測試與文件驗證，建立最小 private repo smoke test，再建 monorepo。若需要 GitHub App 私鑰、私人測試 repo 授權或硬體操作，請使用者在本地設定，不要求在對話貼入秘密。
+
+
+## CI #136 and parallel offline routing foundation (M04-01)
+Run https://github.com/jason22432150/ci-fleet-spec/actions/runs/47159634911 at ba14344f5b2b268139617797d6cba2f23670f395: Windows 144443194527, macOS 144443194929, Ubuntu 144443195313 all success; raw logs confirm credential and integrated bootstrap review, no Go FAIL/SKIP, modules verified. OAuth fallback fix accepted in hosted CI only. P00 remains NO-GO; operator has not approved live Native trust/secret-at-rest or isolated alternative. To avoid further redundant synthetic P00 work, advance independent pure routing policy M04-01 in parallel (not milestone acceptance); see docs/12-M04-OFFLINE-ROUTING.md. No live calls, workflow editing, actual routing, host changes or credentials. CI pending.
