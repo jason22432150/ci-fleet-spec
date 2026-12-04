@@ -9,3 +9,6 @@
 /config.local.toml
 /dist/
 /node_modules/
+
+/dashboard/node_modules/
+/dashboard/dist/
