@@ -201,3 +201,7 @@ CI #179 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47344275793 
 
 ## CI #180 and M06-05D3A descriptor-relative integrity experiment
 CI #180 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47346434769 at 5492b5e364de914ef594a2d186d660071b7d0256: eight jobs passed; macOS 145087255451 real fixture observation seven denial subcases and ACL presentation passed. D2 accepted; RustSec remains blocking. Add separate Darwin+cgo hosted descriptor-relative openat experiment, native FD ACL absence candidate corroborated by path checks, root/leaf metadata and digest rechecks, deterministic after-open replacement/mutation tests and actual descriptor ACL controls. See docs/54-M06-DARWIN-DESCRIPTOR-OBSERVATION.md. CI pending; not full TOCTOU defense or production authorization. P00 NO-GO.
+
+
+## CI #181 and M06-05D3A1 Darwin ACL capability compatibility
+CI #181 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47352710675 at d481c3f7d8e5a7b02448cfcbca6572985d307fe0: seven jobs passed; macOS Go 145109073723 failed native C compilation (undeclared _PC_ACL_EXTENDED); D3A native tests not run. RustSec remains blocking. Replace unavailable selector with fgetattrlist fixed-size ATTR_VOL_INFO|ATTR_VOL_CAPABILITIES, require exact response length plus valid/supported VOL_CAP_INT_EXTENDED_SECURITY on descriptor. Retain all ACL controls and mutation tests; no security waiver. See docs/55-M06-DARWIN-ACL-CAPABILITY.md. New CI pending; P00 NO-GO.

@@ -7,6 +7,8 @@ package service
 #include <unistd.h>
 #include <errno.h>
 #include <sys/acl.h>
+#include <sys/attr.h>
+#include <stdint.h>
 
 static int fixture_open_leaf(int dir, int directory) {
     const char *name = directory ? "state" : "binary";
@@ -15,11 +17,28 @@ static int fixture_open_leaf(int dir, int directory) {
     return openat(dir, name, flags);
 }
 
+// Darwin's public volume capability API, not FreeBSD's pathconf selector.
+// Request only fixed-size volume capabilities from the same descriptor.
+// Both valid and supported bits must be set; never accept unknown support.
+static int fixture_fd_supports_acl(int fd) {
+    struct attrlist attrs = {0};
+    struct {
+        uint32_t length;
+        vol_capabilities_attr_t caps;
+    } __attribute__((packed, aligned(4))) result = {0};
+    attrs.bitmapcount = ATTR_BIT_MAP_COUNT;
+    attrs.volattr = ATTR_VOL_INFO | ATTR_VOL_CAPABILITIES;
+    if (fgetattrlist(fd, &attrs, &result, sizeof(result), 0) != 0 ||
+        result.length != sizeof(result)) return 0;
+    return (result.caps.valid[VOL_CAPABILITIES_INTERFACES] & VOL_CAP_INT_EXTENDED_SECURITY) != 0 &&
+           (result.caps.capabilities[VOL_CAPABILITIES_INTERFACES] & VOL_CAP_INT_EXTENDED_SECURITY) != 0;
+}
+
 // On the hosted fixture, ENOENT is an absence candidate only. The Go
 // caller also requires a valid stable descriptor and independent ls evidence.
 // Reject any returned ACL, unsupported capability or unexpected error.
 static int fixture_fd_acl_absence_candidate(int fd) {
-    if (fpathconf(fd, _PC_ACL_EXTENDED) <= 0) return 0;
+    if (!fixture_fd_supports_acl(fd)) return 0;
     errno = 0;
     acl_t acl = acl_get_fd_np(fd, ACL_TYPE_EXTENDED);
     int saved = errno;
