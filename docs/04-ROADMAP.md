@@ -157,3 +157,7 @@ CI #168 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47325375718 
 
 ## CI #169 and M06-04F2B exposure regression
 CI #169 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47326891648 at 85b3c73455c2573b16245c6fb85cdcd85ea4c8e2: seven jobs succeeded; Windows 145020234082 linked native PE and reported chrono_entries=0 but failed printing Unicode tree (CP1252); RustSec 145020234377 retained one denied chrono maintenance warning. Linux 145020233878, macOS ARM64 145020234061 and Intel 145020233628 reported chrono_entries=0 and passed. Use ASCII Cargo tree and strict UTF-8 stdout; turn inactive chrono and absent integration feature into a mandatory regression gate. See docs/43-M06-CHRONO-REGRESSION.md. CI pending; no exception or app/lock changes, strict audit remains. P00 NO-GO.
+
+
+## CI #170 and M06-04F2C structured review
+CI #170 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47328109890 at 0960448512aa2249d5a67f7acc9cb7508d5a2d72: eight jobs passed; all four native selected graphs and feature gates confirmed chrono absent, Windows encoding fixed; RustSec 145024424092 still denied single maintenance warning. Added strict JSON review classification and synthetic tests, exact lock/advisory/category/version and proposed UTC expiry 2027-01-03; scanner exit retained, no exception approved. See docs/44-M06-CHRONO-STRUCTURED-REVIEW.md. New CI pending. Explicit operator approval required before any exception; P00 NO-GO.
