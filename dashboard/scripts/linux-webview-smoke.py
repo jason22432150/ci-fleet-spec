@@ -3,6 +3,8 @@
 The native driver controls only the disposable, bundled offline app.
 No remote URL, production checkpoint, credentials or network service.
 """
+import contextlib
+import http.server
 import json
 import os
 import pathlib
@@ -10,6 +12,7 @@ import signal
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -29,6 +32,50 @@ def wait_for(check, label, seconds=15):
             return
         time.sleep(0.2)
     raise RuntimeError("Timeout: " + label)
+
+@contextlib.contextmanager
+def loopback_canary():
+    """Record real requests to a synthetic local-only HTTP endpoint."""
+    hits = []
+    lock = threading.Lock()
+
+    class Canary(http.server.BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(2)
+
+        def do_GET(self):
+            with lock:
+                hits.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Content-Length", "6")
+            self.end_headers()
+            self.wfile.write(b"canary")
+
+        def log_message(self, *_args):
+            pass
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Canary) as server:
+        worker = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1},
+                                  daemon=True)
+        worker.start()
+        try:
+            origin = f"http://127.0.0.1:{server.server_port}"
+            # Positive control: the sink is actually reachable and counts requests.
+            with opener.open(origin + "/control", timeout=2) as response:
+                require(response.read(16) == b"canary", "Canary positive control failed")
+            with lock:
+                require(hits == ["/control"], "Unexpected positive control")
+            def observed():
+                with lock:
+                    return list(hits)
+            yield origin, observed
+        finally:
+            server.shutdown()
+            worker.join(timeout=3)
+            require(not worker.is_alive(), "Canary did not stop")
 
 def main():
     require(os.getuid() != 0, "WebView smoke must be unprivileged")
@@ -160,6 +207,105 @@ def main():
                 require(request("GET", prefix + "/window/handles") == windows_before,
                         "Native window set changed")
                 print("PASS: real Tauri IPC denies app metadata and native window mutation", flush=True)
+
+                with loopback_canary() as (canary, observed):
+                    # Require actual browser CSP violation events, not merely
+                    # a failed fetch (which could be caused by CORS or networking).
+                    csp = request("POST", prefix + "/execute/async", {
+                        "script": """
+                            const origin = arguments[0];
+                            const done = arguments[arguments.length - 1];
+                            const expected = ['connect-src', 'img-src', 'frame-src'];
+                            const denied = new Set();
+                            const nodes = [];
+                            let fetchRejected = false;
+                            let finished = false;
+                            const finish = () => {
+                              if (finished) return;
+                              finished = true;
+                              clearTimeout(timer);
+                              document.removeEventListener('securitypolicyviolation', observe);
+                              for (const node of nodes) node.remove();
+                              done({denied: [...denied].sort(), fetchRejected});
+                            };
+                            const complete = () => {
+                              if (fetchRejected && expected.every(d => denied.has(d))) finish();
+                            };
+                            const observe = event => {
+                              if (event.disposition === 'enforce' &&
+                                  (event.blockedURI === origin ||
+                                   event.blockedURI.startsWith(origin + '/')) &&
+                                  expected.includes(event.effectiveDirective)) {
+                                denied.add(event.effectiveDirective);
+                                complete();
+                              }
+                            };
+                            const timer = setTimeout(finish, 4000);
+                            document.addEventListener('securitypolicyviolation', observe);
+                            fetch(origin + '/fetch').then(() => finish(), () => {
+                              fetchRejected = true; complete();
+                            });
+                            const img = document.createElement('img');
+                            nodes.push(img); img.src = origin + '/image';
+                            document.body.appendChild(img);
+                            const frame = document.createElement('iframe');
+                            nodes.push(frame); frame.src = origin + '/frame';
+                            document.body.appendChild(frame);
+                        """,
+                        "args": [canary],
+                    })
+                    require(csp == {"denied": ["connect-src", "frame-src", "img-src"],
+                                    "fetchRejected": True},
+                            "Missing enforced CSP resource-denial events")
+                    require(observed() == ["/control"], "CSP allowed a real HTTP request")
+                    print("PASS: enforced CSP blocks fetch, image and frame requests", flush=True)
+
+                    original_url = request("GET", prefix + "/url")
+                    original_handles = request("GET", prefix + "/window/handles")
+                    # Use ordinary DOM navigation, not WebDriver's navigate
+                    # command which may override app browsing restrictions.
+                    for destination in [canary + "/navigation",
+                                        original_url.split("?", 1)[0] + "?synthetic=1",
+                                        initial["origin"] + "/unexpected-page"]:
+                        request("POST", prefix + "/execute/sync", {
+                            "script": """
+                                const link = document.createElement('a');
+                                link.href = arguments[0];
+                                document.body.appendChild(link);
+                                link.click();
+                                link.remove();
+                                return true;
+                            """,
+                            "args": [destination],
+                        })
+                        # Give asynchronous navigation policy decisions time
+                        # to settle, then verify the original document remains.
+                        time.sleep(0.5)
+                        require(request("GET", prefix + "/url") == original_url and
+                                snapshot()["ready"], "Forbidden navigation changed the document")
+                    require(observed() == ["/control"], "Navigation reached the HTTP sink")
+                    print("PASS: external origin, query and unknown path navigation denied", flush=True)
+
+                    # Real user-like WebDriver click for target=_blank.
+                    execute("""
+                        const link = document.createElement('a');
+                        link.id = 'cifleet-popup-probe';
+                        link.textContent = 'Synthetic popup probe';
+                        link.href = 'tauri://localhost/index.html';
+                        link.target = '_blank';
+                        document.body.prepend(link);
+                    """)
+                    popup = request("POST", prefix + "/element", {
+                        "using": "css selector", "value": "#cifleet-popup-probe",
+                    })[ELEMENT]
+                    request("POST", prefix + "/element/" + popup + "/click", {})
+                    time.sleep(0.5)
+                    require(request("GET", prefix + "/window/handles") == original_handles and
+                            request("GET", prefix + "/url") == original_url and
+                            snapshot()["ready"], "Popup opened or replaced the app window")
+                    execute("document.getElementById('cifleet-popup-probe')?.remove()")
+                    require(observed() == ["/control"], "Unexpected HTTP canary request")
+                    print("PASS: new-window request leaves only the original app window", flush=True)
 
                 fixture = {
                     "schema_version": 1, "source": "offline_checkpoint",
