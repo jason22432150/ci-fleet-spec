@@ -2,7 +2,6 @@ package agentidentity
 
 import (
  "crypto/tls"
- "time"
 
  "github.com/jason22432150/ci-fleet-spec/internal/capacity"
  "github.com/jason22432150/ci-fleet-spec/internal/routing"
