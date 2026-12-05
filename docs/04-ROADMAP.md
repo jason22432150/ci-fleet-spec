@@ -261,3 +261,7 @@ CI #194 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47470937547 
 
 ## CI #195 and M06-06C3 systemd vacancy review
 CI #195 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47471950548 at 689d111b4b00eae91cc99dbb5d64975824cf3741: eight jobs passed; Linux 145522367858 18 native fixture PASS markers, all 15 denials and xattr/ACL controls pass. C2/C2A accepted. RustSec remains blocking. Add exact asserted systemd lookup vacancy contract for both roles, 13 roots x 9 slots, manager/alias/incoming activation assertions and 25 denial subcases. See docs/69-M06-SYSTEMD-VACANCY-REVIEW.md. No live manager or filesystem mutation; CI pending; P00 NO-GO.
+
+
+## CI #196 and M06-06D Linux install/lifecycle integration
+CI #196 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47472593848 at 9caa3018a1767b7adf60b99a054c18c083f0b380: eight jobs passed; macOS 145524472480 Linux 145524472856 Windows 145524473105 each 28 systemd vacancy PASS markers; C3 accepted. RustSec remains blocking. Add two-namespace offline Linux install transaction, repeated vacancy and both role layout/pin review, exact staged recheck, private lifecycle and outer revision fence including error holds, terminal transaction hold, 20 denial subcases and concurrency tests. See docs/70-M06-LINUX-INSTALL-LIFECYCLE.md. New CI pending; actual install/activation unverified, no host changes, P00 NO-GO.
