@@ -90,6 +90,17 @@ jobs:
           go build -mod=readonly -tags=sqliteintegration -o "$fixture" ./cmd/cifleet-controller-fixture
           python3 scripts/controller-fixture-smoke.py "$fixture"
           git diff --exit-code -- go.mod go.sum
+      - name: Hosted standalone Agent heartbeat executable
+        shell: bash
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          fixture_dir="$(mktemp -d "$RUNNER_TEMP/cifleet-agent-heartbeat.XXXXXXXX")"
+          trap 'rm -rf -- "$fixture_dir"' EXIT
+          fixture="$fixture_dir/heartbeat-fixture"
+          if [ "$RUNNER_OS" = Windows ]; then fixture="$fixture.exe"; fi
+          go build -mod=readonly -o "$fixture" ./cmd/cifleet-heartbeat-fixture
+          python3 scripts/agent-heartbeat-executable-smoke.py "$fixture"
       - name: Static checks
         run: go vet ./...
       - name: Offline foreground service signal smoke
