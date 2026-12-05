@@ -88,6 +88,8 @@ jobs:
           test "$(go list -mod=readonly -modfile="$modfile" -m github.com/mattn/go-sqlite3)" = 'github.com/mattn/go-sqlite3 v1.14.53'
           cat "${modfile%.mod}.sum"
           go test -mod=readonly -modfile="$modfile" -tags=sqliteintegration -race -v ./internal/capacity -run '^TestSQLiteDriver' -count=1 -timeout=3m
+          go test -mod=readonly -modfile="$modfile" -tags=sqliteintegration -race -v ./internal/controller -run '^TestControllerFixture' -count=1 -timeout=2m
+          go build -mod=readonly -modfile="$modfile" -tags=sqliteintegration -o "${modfile%.mod}-controller-fixture" ./cmd/cifleet-controller-fixture
           git diff --exit-code -- go.mod go.sum
       - name: Static checks
         run: go vet ./...
