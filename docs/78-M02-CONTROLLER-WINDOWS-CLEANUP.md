@@ -1,0 +1,7 @@
+# M02-R1B1 — Windows SQLite inspection handle cleanup
+
+CI #205 at 436a26e35de82671ce4b1e05a533fbc180bb8fca: https://github.com/jason22432150/ci-fleet-spec/actions/runs/47491908810 . Seven of nine jobs succeeded. macOS 145586330456 and Ubuntu 145586330542 passed actual controller subprocess smoke. Windows 145586330571 passed both Go fixture tests and printed the subprocess behavioral PASS marker, then failed TemporaryDirectory cleanup with WinError 32 on controller-fixture.db. RustSec remains independently blocking. R1B is not accepted yet on all platforms.
+
+The Python sqlite3 connection context manager manages transactions, not connection closure. The read-only inspection helper previously relied on that context manager alone. Explicit contextlib.closing now closes the handle on both successful and exceptional inspection. Move the success marker after TemporaryDirectory exits, so cleanup failures cannot be mistaken for full smoke success. Do not retry or suppress deletion errors, alter Windows ACLs, or kill unrelated processes. Existing test conditions and driver pin unchanged. This addresses the identified handle-lifetime defect; only new Windows hosted CI can establish whether it resolves WinError 32.
+
+No production dependency, workflow, Controller behavior or security-policy changes. Next R1C only after successful three-platform fixture smoke. P00 NO-GO; draft PR #1 unmerged.

@@ -1,4 +1,5 @@
 """Owned disposable subprocess smoke; no production DB or host service."""
+from contextlib import closing
 import json
 import os
 import pathlib
@@ -36,8 +37,8 @@ def run(executable):
             require(json.loads(q.get(timeout=10)) ==
                     record("fixture_waiting_uncommitted", count), "waiting record")
         def inspect(count):
-            with sqlite3.connect(db.resolve().as_uri()+"?mode=ro", uri=True,
-                                 timeout=2) as conn:
+            with closing(sqlite3.connect(db.resolve().as_uri()+"?mode=ro", uri=True,
+                                         timeout=2)) as conn:
                 require(conn.execute("SELECT sessions FROM controller_fixture_v1").fetchall()
                         == [(count,)], "committed session count")
         try:
@@ -72,12 +73,12 @@ def run(executable):
                     json.loads(out) == record("fixture_stopped_committed", 3),
                     "restart after forced exit")
             inspect(3)
-            print("PASS: controller subprocess guard, contention, stop/reopen, forced-exit rollback and recovery")
         finally:
             for p in children:
                 if p.poll() is None:
                     p.kill()
                 p.communicate(timeout=10)
+    print("PASS: controller subprocess guard, contention, stop/reopen, forced-exit rollback, recovery and temporary directory cleanup")
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
