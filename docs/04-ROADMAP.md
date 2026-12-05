@@ -245,3 +245,7 @@ CI #190 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47461223646 
 
 ## CI #191 and M06-06B Linux identity policy
 CI #191 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47462226035 at 222ba60aa63f04bac5180fca94de9fb6ac9f74ef: eight jobs passed; Go macOS 145490295734 Linux 145490295797 Windows 145490295813 each 38 systemd preview PASS markers, native Linux controller/agent syntax-only PASS; A accepted offline. RustSec remains blocking. Add Linux-specific asserted two-role private-group/no-supplementary-membership identity review, explicit login/password/privilege assertions and 29 denial cases; no native account reads or changes, no authority. See docs/65-M06-LINUX-IDENTITY-REVIEW.md. CI pending; P00 NO-GO.
+
+
+## CI #192 and M06-06C1 Linux protected paths
+CI #192 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47466870493 at d4940bccf28ee3edb2fec5b4b073d4e170b854fe: eight jobs passed; Go Windows 145505736057 Linux 145505736081 macOS 145505736148 each 31 Linux identity PASS markers; B accepted. RustSec remains blocking. Split C into asserted protected paths/native fixture/unit override review. Add exact Linux executable/state layout, ACL/xattr/capability/mount assertions, original pin and role identity review with 30 mutation subcases. See docs/66-M06-LINUX-PROTECTED-PATHS.md. CI pending; no native host verification or installation; P00 NO-GO.
