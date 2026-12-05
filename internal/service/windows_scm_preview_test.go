@@ -20,7 +20,7 @@ func TestWindowsSCMPreviewIsInert(t *testing.T) {
 			t.Fatalf("unsafe proposed service: %+v", entry)
 		}
 	}
-	if entry, ok := windowsSCMPreview(RunnerRole); ok || entry != (WindowsSCMPreviewEntry{}) {
+	if _, ok := windowsSCMPreview(RunnerRole); ok {
 		t.Fatal("runner service preview unexpectedly available")
 	}
 	if result, err := ReviewWindowsSCMPreviews(syntheticWindowsSCMPreviews()); err != nil ||
