@@ -14,6 +14,7 @@ const (
 	InstallPhaseReserved InstallPhase = "reservation_observed"
 	InstallPhaseReviewed InstallPhase = "staged_layout_reviewed"
 	InstallPhaseRegistrationReviewed InstallPhase = "disabled_registration_reviewed"
+	InstallPhaseLifecycleReview InstallPhase = "offline_lifecycle_review"
 	InstallPhaseHeld InstallPhase = "held_for_manual_review"
 )
 
@@ -58,6 +59,7 @@ type DarwinInstallTransaction struct {
 	pins map[Role]string
 	ancestors []ProtectedPathEvidence
 	staged map[string]ProtectedPathEvidence
+	lifecycle *OfflineServiceLifecycle
 }
 
 func NewDarwinInstallTransaction(id string,in DarwinInstallPreviewInput)(*DarwinInstallTransaction,error){

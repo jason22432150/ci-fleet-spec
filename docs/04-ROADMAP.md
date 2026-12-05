@@ -233,3 +233,7 @@ CI #187 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47387036731 
 
 ## CI #188 and M06-05F2A workflow insertion repair
 CI #188 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47390653516 at 2c28c1969baa508a6a14c6d745b6899b3c9535b3: recorded push failure, zero jobs, malformed workflow from replacement-string interpolation (truncated test regex and duplicated suffix). Reconstruct from CI #187 baseline with literal single-step insertion and exact inverse comparison. See docs/62-M06-HOSTED-WORKFLOW-INSERTION-REPAIR.md. Native tests not yet executed; no waived security checks. New CI pending; P00 NO-GO.
+
+
+## CI #189 retry and M06-05G offline integration
+CI #189 retry https://github.com/jason22432150/ci-fleet-spec/actions/runs/47392209410 at f401b05425f33e25a866c2fd4498a13a9cd2ce85: seven jobs passed, ARM64 desktop cancelled, strict RustSec failed. macOS 145484068370 and Ubuntu 145484108329 raw logs actual owned child SIGKILL hold and SIGTERM exit zero PASS; F2/F2A hosted POSIX accepted. Add private lifecycle attached after disabled registration review, original pin binding, unified revision fence on all mutations including role holds, atomic aggregate snapshot, transaction hold invalidation and concurrent regression. See docs/63-M06-INSTALL-SERVICE-INTEGRATION.md. CI pending; no host operations, real service readiness or admission. P00 NO-GO; draft PR #1 unmerged.
