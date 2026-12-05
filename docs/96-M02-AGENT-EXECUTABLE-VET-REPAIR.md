@@ -1,0 +1,5 @@
+# M02-R2D2A — Standalone fixture static check repair
+
+CI #223 at 12faf99e6dcaa15854a3e4b13b212b6009c1a428: https://github.com/jason22432150/ci-fleet-spec/actions/runs/47528590075 . Five of nine jobs passed. Linux 145700536389, macOS 145700536331 and Windows 145700536404 each printed the independent Controller executable / two Agent subprocesses / loopback mTLS / revocation isolation PASS marker before failing go vet at fixture_executable.go:94:12: append with no values. RustSec remains independently blocking.
+
+Replace the redundant append(os.Environ()) with os.Environ(). This preserves the previous environment inheritance semantics, with no new environment entries or credentials. os.Environ already returns a copy of the environment. No change to protocol, test conditions, dependencies or workflow. Keep go vet enabled; rerun full existing hosted CI. Pending validation. R2D2 acceptance requires full Go jobs including static checks; proceed to R2E only after verification. Existing synthetic-only key custody and production limitations remain. P00 NO-GO, draft PR unmerged, strict audit retained.

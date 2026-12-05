@@ -91,7 +91,7 @@ func runHostedHeartbeatController(out io.Writer)error{
    raw,err:=json.Marshal(v)
    if err!=nil{listener.Close();cancel();wg.Wait();return errHeartbeat}
    cmd:=exec.CommandContext(ctx,exe,"--agent")
-   cmd.Env=append(os.Environ())
+   cmd.Env=os.Environ()
    cmd.Stdin=bytes.NewReader(raw)
    cmd.Stdout=io.Discard;cmd.Stderr=io.Discard
    want:=j==1||wantA
