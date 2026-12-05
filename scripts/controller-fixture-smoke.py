@@ -81,10 +81,14 @@ def run(executable):
     print("PASS: controller subprocess guard, contention, stop/reopen, forced-exit rollback, recovery and temporary directory cleanup")
 
 
-def run_fresh_short(executable):
+def run_fresh_short(executable, with_capacity=False):
+    mode = "--fresh-capacity" if with_capacity else "--fresh-short"
     def expected(phase, revision):
-        return {"phase": phase, "revision": revision, "live_ready": False,
-                "admission_allowed": False}
+        result = {"phase": phase, "revision": revision, "live_ready": False,
+                  "admission_allowed": False}
+        if with_capacity:
+            result.update(checkpoint_revision=3, reservation_records=2)
+        return result
     for forced in (False, True):
         with tempfile.TemporaryDirectory(prefix="cifleet-short-smoke-") as tmp:
             os.chmod(tmp, 0o700)
@@ -93,8 +97,10 @@ def run_fresh_short(executable):
             marker = root / "controller.owner"
             env = {**os.environ, "CI": "true", "GITHUB_ACTIONS": "true",
                    "CIFLEET_CONTROLLER_FIXTURE_DIR": tmp}
-            argv = [executable, "--fresh-short"]
+            argv = [executable, mode]
+            checkpoint = None
             def inspect(revision, phase):
+                nonlocal checkpoint
                 # Independent real write-lock acquisition without modifying
                 # any row. This proves no writer transaction is held.
                 with closing(sqlite3.connect(db.resolve().as_uri()+"?mode=rw",
@@ -104,6 +110,30 @@ def run_fresh_short(executable):
                         require(conn.execute(
                             "SELECT revision,phase FROM controller_state_v1"
                             ).fetchall() == [(revision, phase)], "persisted phase")
+                        if with_capacity:
+                            rows = conn.execute("SELECT generation,revision,payload FROM capacity_checkpoint_v1").fetchall()
+                            require(len(rows) == 1, "checkpoint singleton")
+                            generation, rev, payload = rows[0]
+                            require(generation == "controller-capacity-fixture-v1" and rev == 3,
+                                    "checkpoint revision")
+                            cp = json.loads(payload)
+                            require(cp["Generation"] == generation and cp["Version"] == 1,
+                                    "checkpoint identity")
+                            baseline = cp["Baseline"]
+                            require(len(baseline["Hosts"]) == 1 and len(baseline["Agents"]) == 2
+                                    and len(baseline["Pools"]) == 2, "synthetic inventory")
+                            entries = cp["Entries"]
+                            require(len(entries) == 2, "reservation count")
+                            requests = [(e["Reservation"]["Request"]["ID"],
+                                         e["Reservation"]["Request"]["Count"],
+                                         e["Reservation"]["HostID"], e["Lifecycle"]["Revision"])
+                                        for e in entries]
+                            require(requests == [("fixture-request-a", 3, "fixture-host", 1),
+                                                 ("fixture-request-b", 1, "fixture-host", 1)],
+                                    "shared host reservation accounting")
+                            if checkpoint is None:
+                                checkpoint = payload
+                            require(payload == checkpoint, "checkpoint bytes changed")
                     finally:
                         conn.rollback()
             def denied():
@@ -144,7 +174,10 @@ def run_fresh_short(executable):
                 if p.poll() is None:
                     p.kill()
                 p.communicate(timeout=10)
-    print("PASS: fresh-short subprocess committed waiting, free writer lock, contention, stop/forced exit, retained reservation and cleanup")
+    if with_capacity:
+        print("PASS: fresh-capacity subprocess checkpoint revision 3, shared host accounting, normal/forced exit, unchanged checkpoint and cleanup")
+    else:
+        print("PASS: fresh-short subprocess committed waiting, free writer lock, contention, stop/forced exit, retained reservation and cleanup")
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
@@ -152,3 +185,4 @@ if __name__ == "__main__":
     executable = str(pathlib.Path(sys.argv[1]).resolve())
     run(executable)
     run_fresh_short(executable)
+    run_fresh_short(executable, with_capacity=True)
