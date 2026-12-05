@@ -47,6 +47,24 @@ func linuxFixtureACL()[]byte{
 	return raw
 }
 
+// The user.* namespace requires write permission. Temporarily make only
+// the owned fixture writable, set the attribute, restore its original
+// mode, then confirm the attribute exists without relaxing the observer.
+func setLinuxFixtureUserXattr(t *testing.T,path string){
+	t.Helper()
+	before,err:=os.Lstat(path)
+	if err!=nil||!before.Mode().IsRegular()||before.Mode().Perm()!=0555{t.Fatal("unexpected fixture mode",err)}
+	if err:=os.Chmod(path,0755);err!=nil{t.Fatal(err)}
+	setErr:=syscall.Setxattr(path,"user.cifleet",[]byte("fixture"),0)
+	if err:=os.Chmod(path,0555);err!=nil{t.Fatal(err)}
+	if setErr!=nil{t.Fatal(setErr)}
+	buf:=make([]byte,32)
+	n,err:=syscall.Getxattr(path,"user.cifleet",buf)
+	if err!=nil||n!=len("fixture")||string(buf[:n])!="fixture"{t.Fatal("user xattr positive control missing",err)}
+	after,err:=os.Lstat(path)
+	if err!=nil||after.Mode().Perm()!=0555{t.Fatal("fixture mode not restored",err)}
+}
+
 func TestHostedLinuxPinnedFixture(t *testing.T){
 	root,_,pin:=linuxHostedFixture(t)
 	ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second)
@@ -80,7 +98,7 @@ func TestHostedLinuxPinnedFixtureDenials(t *testing.T){
 			case "fifo":must(os.Remove(path));must(syscall.Mkfifo(path,0600))
 			case "missing":must(os.Remove(path))
 			case "wrong scope":observedRoot=root+"/state"
-			case "user xattr":must(syscall.Setxattr(path,"user.cifleet",[]byte("fixture"),0))
+			case "user xattr":setLinuxFixtureUserXattr(t,path)
 			case "access ACL":
 				must(syscall.Setxattr(path,"system.posix_acl_access",linuxFixtureACL(),0))
 				n,err:=syscall.Getxattr(path,"system.posix_acl_access",nil)
@@ -99,7 +117,7 @@ func TestHostedLinuxPinnedFixtureDenials(t *testing.T){
 				case "replace after hash":must(os.Rename(path,path+".saved"));must(os.WriteFile(path,payload,0555))
 				case "rewrite after hash":must(os.Chmod(path,0755));must(os.WriteFile(path,bytes.Repeat([]byte("z"),len(payload)),0755));must(os.Chmod(path,0555))
 				case "root replacement after hash":must(os.Rename(root,root+".saved"));must(os.Mkdir(root,0700));must(os.WriteFile(path,payload,0555))
-				case "xattr after hash":must(syscall.Setxattr(path,"user.cifleet",[]byte("late"),0))
+				case "xattr after hash":setLinuxFixtureUserXattr(t,path)
 				case "cancel after hash":cancel()
 				}
 			}
@@ -121,4 +139,12 @@ func TestHostedLinuxDescriptorXattrControl(t *testing.T){
 	if linuxFixtureNoVisibleXattrs(f){t.Fatal("descriptor ACL not detected")}
 	if err:=syscall.Removexattr(path,"system.posix_acl_access");err!=nil{t.Fatal(err)}
 	if !linuxFixtureNoVisibleXattrs(f){t.Fatal("clean descriptor not restored")}
+	setLinuxFixtureUserXattr(t,path)
+	if linuxFixtureNoVisibleXattrs(f){t.Fatal("descriptor user xattr not detected")}
+	if err:=os.Chmod(path,0755);err!=nil{t.Fatal(err)}
+	removeErr:=syscall.Removexattr(path,"user.cifleet")
+	if err:=os.Chmod(path,0555);err!=nil{t.Fatal(err)}
+	if removeErr!=nil{t.Fatal(removeErr)}
+	if !linuxFixtureNoVisibleXattrs(f){t.Fatal("descriptor clean state not restored after user xattr removal")}
+
 }

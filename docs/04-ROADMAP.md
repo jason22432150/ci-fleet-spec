@@ -253,3 +253,7 @@ CI #192 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47466870493 
 
 ## CI #193 and M06-06C2 Linux descriptor fixture
 CI #193 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47469874408 at ff820472950d1814b8626c97981e0f46766a3fed: eight jobs passed; Go macOS 145515586472 Windows 145515586473 Linux 145515586496 each 35 Linux path PASS markers; C1 accepted. RustSec remains blocking. Add hosted-only Linux openat/descriptor flistxattr/pinned bounded hash and final metadata checks, actual access/default ACL controls and 15 denial subcases; limited evidence distinct from production mount/ACL claims. See docs/67-M06-LINUX-DESCRIPTOR-FIXTURE.md. CI pending; P00 NO-GO.
+
+
+## CI #194 and M06-06C2A fixture repair
+CI #194 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47470937547 at 64e234d3ffae7ce5219ee8a4052d3ae2f1e26eda: seven jobs passed, Linux 145519052435 failed user_xattr/xattr_after_hash setup (permission denied), 13 other denial subcases and native stable/ACL controls passed. RustSec remains blocking. Repair test-only xattr writes by temporary owner write permission and exact mode restoration, verify value, add same-descriptor xattr detection/removal control; no observer or workflow changes. See docs/68-M06-LINUX-XATTR-FIXTURE-REPAIR.md. C2 not accepted until new CI; P00 NO-GO.
