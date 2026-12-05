@@ -5,6 +5,7 @@ package main
 
 import (
  "context"
+ "io"
  "database/sql"
  "fmt"
  "net/url"
@@ -42,5 +43,13 @@ func run()error{
  ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM);defer stop()
  // Bound abandoned fixture lifetime; deadline aborts rather than commits.
  ctx,deadline:=context.WithTimeout(ctx,30*time.Second);defer deadline()
+ // A fixed one-byte stop frame followed by EOF is a portable test-only
+ // control channel. EOF alone or malformed input must not commit.
+ // Signal cancellation remains available for the existing POSIX fixture.
+ go func(){
+  var frame [2]byte
+  n,err:=io.ReadFull(os.Stdin,frame[:])
+  if n==1&&err==io.ErrUnexpectedEOF&&frame[0]=='S'{stop()}
+ }()
  return controller.RunFixture(ctx,db,os.Stdout)
 }

@@ -89,7 +89,10 @@ jobs:
           cat "${modfile%.mod}.sum"
           go test -mod=readonly -modfile="$modfile" -tags=sqliteintegration -race -v ./internal/capacity -run '^TestSQLiteDriver' -count=1 -timeout=3m
           go test -mod=readonly -modfile="$modfile" -tags=sqliteintegration -race -v ./internal/controller -run '^TestControllerFixture' -count=1 -timeout=2m
-          go build -mod=readonly -modfile="$modfile" -tags=sqliteintegration -o "${modfile%.mod}-controller-fixture" ./cmd/cifleet-controller-fixture
+          fixture="${modfile%.mod}-controller-fixture"
+          if [ "$RUNNER_OS" = Windows ]; then fixture="$fixture.exe"; fi
+          go build -mod=readonly -modfile="$modfile" -tags=sqliteintegration -o "$fixture" ./cmd/cifleet-controller-fixture
+          python3 scripts/controller-fixture-smoke.py "$fixture"
           git diff --exit-code -- go.mod go.sum
       - name: Static checks
         run: go vet ./...
