@@ -80,18 +80,14 @@ jobs:
           GOWORK: 'off'
         run: |
           set -euo pipefail
-          modfile="$(mktemp -d)/sqlite-integration.mod"
-          cp go.mod "$modfile"
-          go mod edit -modfile="$modfile" -require=github.com/mattn/go-sqlite3@v1.14.53
-          go mod download -modfile="$modfile" github.com/mattn/go-sqlite3
-          go mod verify -modfile="$modfile"
-          test "$(go list -mod=readonly -modfile="$modfile" -m github.com/mattn/go-sqlite3)" = 'github.com/mattn/go-sqlite3 v1.14.53'
-          cat "${modfile%.mod}.sum"
-          go test -mod=readonly -modfile="$modfile" -tags=sqliteintegration -race -v ./internal/capacity -run '^TestSQLiteDriver' -count=1 -timeout=3m
-          go test -mod=readonly -modfile="$modfile" -tags=sqliteintegration -race -v ./internal/controller -run '^TestControllerFixture' -count=1 -timeout=2m
-          fixture="${modfile%.mod}-controller-fixture"
+          go mod download -json github.com/mattn/go-sqlite3
+          go mod verify
+          test "$(go list -mod=readonly -m github.com/mattn/go-sqlite3)" = 'github.com/mattn/go-sqlite3 v1.14.53'
+          go test -mod=readonly -tags=sqliteintegration -race -v ./internal/capacity -run '^TestSQLiteDriver' -count=1 -timeout=3m
+          go test -mod=readonly -tags=sqliteintegration -race -v ./internal/controller -run '^TestControllerFixture' -count=1 -timeout=2m
+          fixture="$(mktemp -d)/controller-fixture"
           if [ "$RUNNER_OS" = Windows ]; then fixture="$fixture.exe"; fi
-          go build -mod=readonly -modfile="$modfile" -tags=sqliteintegration -o "$fixture" ./cmd/cifleet-controller-fixture
+          go build -mod=readonly -tags=sqliteintegration -o "$fixture" ./cmd/cifleet-controller-fixture
           python3 scripts/controller-fixture-smoke.py "$fixture"
           git diff --exit-code -- go.mod go.sum
       - name: Static checks
