@@ -241,3 +241,7 @@ CI #189 retry https://github.com/jason22432150/ci-fleet-spec/actions/runs/473922
 
 ## CI #190 and M06-06A Linux systemd preview
 CI #190 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47461223646 at c2dc5fb0412e1d26e9a7bf53163e1bdaa0d7e1ad: eight jobs passed, ARM64 desktop restored, Go macOS 145486965492 Linux 145486965538 Windows 145486965761 each four InstallServiceReview PASS markers, POSIX pair PASS. M06-05 14/14 offline substeps accepted; actual deployment not verified. RustSec remains blocking. Start M06-06 with exact inert systemd unit fixtures and hosted Linux syntax-only verifier, cross-platform denial tests. See docs/64-M06-SYSTEMD-PREVIEW.md. CI pending; no install/start/host changes; P00 NO-GO.
+
+
+## CI #191 and M06-06B Linux identity policy
+CI #191 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47462226035 at 222ba60aa63f04bac5180fca94de9fb6ac9f74ef: eight jobs passed; Go macOS 145490295734 Linux 145490295797 Windows 145490295813 each 38 systemd preview PASS markers, native Linux controller/agent syntax-only PASS; A accepted offline. RustSec remains blocking. Add Linux-specific asserted two-role private-group/no-supplementary-membership identity review, explicit login/password/privilege assertions and 29 denial cases; no native account reads or changes, no authority. See docs/65-M06-LINUX-IDENTITY-REVIEW.md. CI pending; P00 NO-GO.
