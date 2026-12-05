@@ -26,10 +26,11 @@ func main(){
 func run()error{
  // No user-selected database path. Only a harness-provided disposable
  // directory. CI flags are accidental-use guards, not authentication.
- if os.Getenv("CI")!="true"||os.Getenv("GITHUB_ACTIONS")!="true"||len(os.Args)!=1{return controller.ErrFixture}
+ if os.Getenv("CI")!="true"||os.Getenv("GITHUB_ACTIONS")!="true"||(len(os.Args)!=1&&(len(os.Args)!=2||os.Args[1]!="--fresh-short")){return controller.ErrFixture}
  dir:=os.Getenv("CIFLEET_CONTROLLER_FIXTURE_DIR")
  if !filepath.IsAbs(dir)||filepath.Base(dir)== "."||filepath.Clean(dir)!=dir{return controller.ErrFixture}
  info,err:=os.Lstat(dir);if err!=nil||!info.IsDir()||info.Mode()&os.ModeSymlink!=0{return controller.ErrFixture}
+ if len(os.Args)==2{return runFreshShort(dir)}
  // This is a trusted hosted fixture path, not a secure production opener.
  path:=filepath.Join(dir,"controller-fixture.db")
  if i,e:=os.Lstat(path);e==nil{if !i.Mode().IsRegular(){return controller.ErrFixture}}else if !os.IsNotExist(e){return controller.ErrFixture}
@@ -52,4 +53,15 @@ func run()error{
   if n==1&&err==io.ErrUnexpectedEOF&&frame[0]=='S'{stop()}
  }()
  return controller.RunFixture(ctx,db,os.Stdout)
+}
+
+func runFreshShort(dir string)error{
+ ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM);defer stop()
+ ctx,deadline:=context.WithTimeout(ctx,30*time.Second);defer deadline()
+ go func(){
+  var frame [2]byte
+  n,err:=io.ReadFull(os.Stdin,frame[:])
+  if n==1&&err==io.ErrUnexpectedEOF&&frame[0]=='S'{stop()}
+ }()
+ return controller.RunFreshShortFixture(ctx,dir,os.Stdout)
 }
