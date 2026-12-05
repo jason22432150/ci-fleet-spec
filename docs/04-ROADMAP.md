@@ -237,3 +237,7 @@ CI #188 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47390653516 
 
 ## CI #189 retry and M06-05G offline integration
 CI #189 retry https://github.com/jason22432150/ci-fleet-spec/actions/runs/47392209410 at f401b05425f33e25a866c2fd4498a13a9cd2ce85: seven jobs passed, ARM64 desktop cancelled, strict RustSec failed. macOS 145484068370 and Ubuntu 145484108329 raw logs actual owned child SIGKILL hold and SIGTERM exit zero PASS; F2/F2A hosted POSIX accepted. Add private lifecycle attached after disabled registration review, original pin binding, unified revision fence on all mutations including role holds, atomic aggregate snapshot, transaction hold invalidation and concurrent regression. See docs/63-M06-INSTALL-SERVICE-INTEGRATION.md. CI pending; no host operations, real service readiness or admission. P00 NO-GO; draft PR #1 unmerged.
+
+
+## CI #190 and M06-06A Linux systemd preview
+CI #190 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47461223646 at c2dc5fb0412e1d26e9a7bf53163e1bdaa0d7e1ad: eight jobs passed, ARM64 desktop restored, Go macOS 145486965492 Linux 145486965538 Windows 145486965761 each four InstallServiceReview PASS markers, POSIX pair PASS. M06-05 14/14 offline substeps accepted; actual deployment not verified. RustSec remains blocking. Start M06-06 with exact inert systemd unit fixtures and hosted Linux syntax-only verifier, cross-platform denial tests. See docs/64-M06-SYSTEMD-PREVIEW.md. CI pending; no install/start/host changes; P00 NO-GO.
