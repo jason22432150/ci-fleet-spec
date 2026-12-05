@@ -6,6 +6,7 @@ import (
  "context"
  "database/sql"
  "net/url"
+ "os"
  "path/filepath"
  "runtime"
  "testing"
@@ -17,6 +18,10 @@ import (
 // No production database or existing arbitrary schema is opened.
 func TestControllerFixtureFreshWorkspaceSQLite(t *testing.T){
  dir:=t.TempDir()
+ // Normalize only our disposable directory; never relax the opener policy.
+ if err:=os.Chmod(dir,0700);err!=nil{t.Fatal(err)}
+ info,err:=os.Lstat(dir);if err!=nil{t.Fatal(err)}
+ if !fixturePrivateDirectory(info){t.Fatal("fixture directory permission setup failed")}
  w,err:=ReserveFreshFixtureWorkspace(dir);if err!=nil{t.Fatal(err)}
  defer func(){if err:=w.Close();err!=nil{t.Error(err)}}()
  p:=filepath.ToSlash(w.DatabasePath());if runtime.GOOS=="windows"{p="/"+p}
