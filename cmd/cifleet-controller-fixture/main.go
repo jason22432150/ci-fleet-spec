@@ -26,7 +26,7 @@ func main(){
 func run()error{
  // No user-selected database path. Only a harness-provided disposable
  // directory. CI flags are accidental-use guards, not authentication.
- if os.Getenv("CI")!="true"||os.Getenv("GITHUB_ACTIONS")!="true"||(len(os.Args)!=1&&(len(os.Args)!=2||os.Args[1]!="--fresh-short")){return controller.ErrFixture}
+ if os.Getenv("CI")!="true"||os.Getenv("GITHUB_ACTIONS")!="true"||(len(os.Args)!=1&&(len(os.Args)!=2||(os.Args[1]!="--fresh-short"&&os.Args[1]!="--fresh-capacity"))){return controller.ErrFixture}
  dir:=os.Getenv("CIFLEET_CONTROLLER_FIXTURE_DIR")
  if !filepath.IsAbs(dir)||filepath.Base(dir)== "."||filepath.Clean(dir)!=dir{return controller.ErrFixture}
  info,err:=os.Lstat(dir);if err!=nil||!info.IsDir()||info.Mode()&os.ModeSymlink!=0{return controller.ErrFixture}
@@ -63,5 +63,6 @@ func runFreshShort(dir string)error{
   n,err:=io.ReadFull(os.Stdin,frame[:])
   if n==1&&err==io.ErrUnexpectedEOF&&frame[0]=='S'{stop()}
  }()
+ if os.Args[1]=="--fresh-capacity"{return controller.RunFreshCapacityFixture(ctx,dir,os.Stdout)}
  return controller.RunFreshShortFixture(ctx,dir,os.Stdout)
 }
