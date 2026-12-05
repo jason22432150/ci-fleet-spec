@@ -1,6 +1,6 @@
 # CI-Fleet — 開發規格套件 v1.0
 
-狀態：P00 技術驗證進行中；已完成 GitHub API 與 macOS x64 真實 Idle JIT 自動回收驗收，尚未完成真實 Job、其餘 Native 平台及 MVP。更新：2026-12-01。
+狀態：P00 真實 Job NO-GO；macOS x64 Idle JIT 與部分實機診斷已驗證。M05/M06 離線模型已建立並有 hosted 測試證據，正式 Controller/Agent、三平台服務安裝及 Alpha 未驗收。CI #202 為 8/9 工作成功，RustSec 阻擋仍保留。更新：2026-12-05。
 
 CI-Fleet 是自架、跨平台、模組化的 GitHub Actions 本地／雲端混合 Runner 管理工具。先支援一台 Mac 即可運作，再擴充至多主機。GitHub 仍掌管 Workflow、Job、Secrets、Artifacts 與結果。
 
@@ -15,3 +15,5 @@ CI-Fleet 是自架、跨平台、模組化的 GitHub Actions 本地／雲端混�
 所有版本號、Issue ID、設定及範例均為規劃，不代表 GitHub 上已存在的資源。
 
 P00 實際證據：docs/06-P00-RESULTS.md；Native 前置驗證：poc/native/README.md。
+
+最新整合差距與下一步：[M06-08 離線驗收及 MVP 關鍵路徑](docs/75-M06-OFFLINE-ACCEPTANCE.md)。

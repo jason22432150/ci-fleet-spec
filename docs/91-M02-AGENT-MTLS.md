@@ -1,0 +1,7 @@
+# M02-R2B4 — Disposable mutual TLS and live registry recheck
+
+CI #218 at c45a0a4116a859ac99296deeceb186a5b9879b1a: https://github.com/jason22432150/ci-fleet-spec/actions/runs/47520182374 . Eight of nine jobs passed; Linux 145674572712, Windows 145674572782 and macOS 145674572785 each confirmed all three Agent client certificate tests. RustSec remains blocking.
+
+Add TLS 1.3 server requiring verified client certificates, the fixture CA only, exact client EKU and URI SAN/Agent ID/Host ID match to live registered Ed25519 key. Preserve server pinning and standard X.509 verification on client. Disable resumption. Resolve verified server connection again per operation, including leaf/root time bounds and revocation; deny incomplete handshakes. Actual net.Pipe handshakes cover valid peer, missing certificate, unregistered/revoked key, wrong host/CA, expired client, wrong server pin, server certificate as client and established session revocation. No listener, gRPC, enrollment channel, real host or job. No new dependencies. CI pending.
+
+This is disposable TLS foundation, not production session fencing: revocation denies subsequent checks, does not cancel an in-flight operation or automatically close sockets. Persistent identities, real channel-bound enrollment, bounded request transport, heartbeat and session lifecycle remain open. Next R2C heartbeat state machine with verified connection identity. P00 NO-GO; draft PR #1 unmerged; audit retained.
