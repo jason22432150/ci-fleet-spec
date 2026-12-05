@@ -249,3 +249,7 @@ CI #191 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47462226035 
 
 ## CI #192 and M06-06C1 Linux protected paths
 CI #192 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47466870493 at d4940bccf28ee3edb2fec5b4b073d4e170b854fe: eight jobs passed; Go Windows 145505736057 Linux 145505736081 macOS 145505736148 each 31 Linux identity PASS markers; B accepted. RustSec remains blocking. Split C into asserted protected paths/native fixture/unit override review. Add exact Linux executable/state layout, ACL/xattr/capability/mount assertions, original pin and role identity review with 30 mutation subcases. See docs/66-M06-LINUX-PROTECTED-PATHS.md. CI pending; no native host verification or installation; P00 NO-GO.
+
+
+## CI #193 and M06-06C2 Linux descriptor fixture
+CI #193 https://github.com/jason22432150/ci-fleet-spec/actions/runs/47469874408 at ff820472950d1814b8626c97981e0f46766a3fed: eight jobs passed; Go macOS 145515586472 Windows 145515586473 Linux 145515586496 each 35 Linux path PASS markers; C1 accepted. RustSec remains blocking. Add hosted-only Linux openat/descriptor flistxattr/pinned bounded hash and final metadata checks, actual access/default ACL controls and 15 denial subcases; limited evidence distinct from production mount/ACL claims. See docs/67-M06-LINUX-DESCRIPTOR-FIXTURE.md. CI pending; P00 NO-GO.
