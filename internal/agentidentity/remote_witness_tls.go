@@ -200,7 +200,9 @@ func (s *SQLiteRemoteWitnessStore) authorizeControllerTx(
 		!validWitnessControllerURI(uri, principal.deploymentID, principal.controllerID) ||
 		!bytes.Equal(certificate, principal.certificateSHA256[:]) ||
 		len(signing) != ed25519.PublicKeySize ||
-		(principal.hasEd25519CertificateKey && bytes.Equal(principal.certificateEd25519Key[:], signing)) ||
+		(principal.hasEd25519CertificateKey &&
+			(bytes.Equal(principal.certificateEd25519Key[:], signing) ||
+				bytes.Equal(principal.certificateEd25519Key[:], s.controllerKey))) ||
 		permissions <= 0 ||
 		permissions > int64(witnessControllerPermissionAll) ||
 		uint32(permissions)&permission != permission ||

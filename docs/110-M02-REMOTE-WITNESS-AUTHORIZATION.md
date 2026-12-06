@@ -64,8 +64,14 @@ spiffe://<trust-domain>/deployments/<64-lowercase-hex-deployment-id>/controllers
 
 The exact URI string is included in the operator-signed ACL v2 request and persisted in schema v4. The server-side peer must present exactly one URI SAN and no DNS, IP or email SANs. Its leaf certificate must be non-CA, explicitly clientAuth-only, permit digital signatures, and appear as the leaf of a TLS-verified chain. The certificate validity window is checked on every operation. Only a full TLS 1.3 handshake is accepted; resumed sessions are rejected. The TLS server must verify client certificates against its configured ClientCAs.
 
-For each Prepare or Finalize, the Witness derives deployment/controller identity only from the server-side TLS connection, hashes the exact leaf DER, and matches URI SAN + fingerprint + ACTIVE ACL row. If the TLS leaf uses Ed25519, its public key is compared with the stored transaction key and key reuse is rejected. The stored per-deployment Ed25519 key verifies the transition request, manifest and Finalize proof. Prepare and Finalize permission bits are checked independently.
+For each Prepare or Finalize, the Witness derives deployment/controller identity only from the server-side TLS connection, hashes the exact leaf DER, and matches URI SAN + fingerprint + ACTIVE ACL row. If the TLS leaf uses Ed25519, its public key must differ from the operator, per-deployment transaction and Witness signing keys; reuse of any of those roles is rejected. The stored per-deployment Ed25519 key verifies the transition request, manifest and Finalize proof. Prepare and Finalize permission bits are checked independently.
 
 Authorization and anchor mutation share one SQLite transaction. Both Stage/Finalize and REGISTER/REVOKE take the ACL row's SQLite writer reservation before reading authorization state. This gives revocation and transition a serial order: an operation either commits before revocation, or observes the revoked tombstone and fails. The signed readback snapshot is read from the same transaction after the CAS and is released only after commit.
 
 The TLS connection is an in-process server boundary only. Standalone authenticated Read, production listener, certificate enrollment service, Pi deployment and physical power-loss validation are not implemented.
+
+## R03 revision — CI syntax repair and complete Ed25519 role separation
+
+CI #248 (R02) exposed a truncated readWitnessRecordQuery helper in remote_witness_store.go. The parser body is restored in R03. R03 also rejects an Ed25519 TLS certificate key that is reused as the operator key, per-deployment Controller transaction key or Witness receipt key. Dedicated integration tests cover the operator-key and Witness-key reuse cases in addition to the existing Controller-key reuse case.
+
+The R02 CI failure was a Go syntax/build failure, not a passing or skipped test result. R03 requires a new CI run against its exact commit SHA.

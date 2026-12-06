@@ -497,6 +497,73 @@ func TestSQLiteIdentityRemoteWitnessTLSAndTransactionKeysMustBeDistinct(t *testi
 	}
 }
 
+func TestSQLiteIdentityRemoteWitnessTLSCertificateKeyMustNotReuseOperatorOrWitnessKey(t *testing.T) {
+	for _, role := range []string{"operator", "witness"} {
+		t.Run(role, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			db := openSQLiteIdentityIntegrationFixture(t, filepath.Join(t.TempDir(), "role-key-witness.db"))
+			adminPublic, adminPrivate := pairingKeys(t)
+			controllerPublic, controllerPrivate := pairingKeys(t)
+			witnessPublic, witnessPrivate := pairingKeys(t)
+			witnessID := sha256.Sum256([]byte("role-key-witness-" + role))
+			deployment := sha256.Sum256([]byte("role-key-deployment-" + role))
+			controllerID := sha256.Sum256([]byte("role-key-controller-" + role))
+			store, err := InitSQLiteRemoteWitnessStore(ctx, db, witnessID, adminPublic)
+			if err != nil {
+				t.Fatal(err)
+			}
+			first := identityBackupAnchor{deployment: deployment, revision: 1, commitment: sha256.Sum256([]byte("role-key-initial-" + role))}
+			if err = store.Provision(ctx, first); err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now().UTC().Truncate(time.Second)
+			authority, err := newFixtureAuthority(now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			uri, err := witnessControllerURI("witness.fixture.invalid", deployment, controllerID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tlsPrivate := adminPrivate
+			if role == "witness" {
+				tlsPrivate = witnessPrivate
+			}
+			serverConn, _, certificateHash := newWitnessTLSFixtureWithPrivateKey(t, authority, uri, now, tlsPrivate)
+			register := makeWitnessACLRequest(t, witnessID, deployment, controllerID, certificateHash,
+				controllerPublic, witnessControllerRegister, 0, sha256.Sum256([]byte("role-key-register-"+role)),
+				witnessControllerPermissionPrepare, adminPrivate)
+			if err = store.ApplyControllerAuthorization(ctx, register); err != nil {
+				t.Fatal(err)
+			}
+			stateDigest := sha256.Sum256([]byte("role-key-state-" + role))
+			manifest, err := signIdentityBackup(deployment, 2, first.commitment, stateDigest, []byte("role-key-snapshot-"+role), controllerPrivate)
+			if err != nil {
+				t.Fatal(err)
+			}
+			commitment, err := manifest.commitment()
+			if err != nil {
+				t.Fatal(err)
+			}
+			pending := identityAnchorRecord{current: first, pending: identityBackupAnchor{
+				deployment: deployment, revision: 2, commitment: commitment,
+			}}
+			attempt, err := newWitnessTransitionAttempt(ctx, witnessPrepare, witnessID,
+				sha256.Sum256([]byte("role-key-operation-"+role)), pending, controllerPrivate, witnessPublic)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = store.signedTransition(ctx, serverConn, attempt.request, manifest, witnessFinalizeProof{}, witnessPrivate); !errors.Is(err, ErrWitnessStore) {
+				t.Fatalf("TLS certificate key reused as %s key was accepted: %v", role, err)
+			}
+			if got, err := store.Read(ctx, deployment); err != nil || got != (identityAnchorRecord{current: first}) {
+				t.Fatalf("TLS certificate key reused as %s key changed anchor: %v %v", role, got, err)
+			}
+		})
+	}
+}
+
 func TestSQLiteIdentityRemoteWitnessRevocationSerializesWithStage(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

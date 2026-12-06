@@ -123,6 +123,8 @@ func(s *SQLiteRemoteWitnessStore) signedTransition(ctx context.Context,peer *tls
  if bytes.Equal(witnessPublic,s.controllerKey)||bytes.Equal(witnessPublic,make([]byte,ed25519.PublicKeySize)){return fail()}
  principal,err:=witnessTLSPrincipalFromConn(peer)
  if err!=nil||principal.deploymentID!=r.pending.current.deployment{return fail()}
+ if principal.hasEd25519CertificateKey &&
+  (bytes.Equal(principal.certificateEd25519Key[:],s.controllerKey)||bytes.Equal(principal.certificateEd25519Key[:],witnessPublic)){return fail()}
  raw,err:=witnessTransitionMessage(r)
  if err!=nil||!validAnchorStageTransition(identityAnchorRecord{current:r.pending.current},r.pending,m){return fail()}
  permission:=uint32(0)

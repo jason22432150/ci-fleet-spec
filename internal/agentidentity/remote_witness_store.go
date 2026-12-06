@@ -191,7 +191,19 @@ func readWitnessRecordQuery(ctx context.Context,q witnessRecordQueryer,deploymen
   return identityAnchorRecord{current:current},operation,nil
  }
  if state!="PENDING"||revision==maxIdentityStoreInt64||!pr.Valid||pr.Int64!=revision+1||len(pc)!=32||len(po)!=32{return fail()}
- pending:=identityBackupAnchor{deployment:deployment,revision:uint64(pr.Int64)};copy(pending.commitment[:],pc// stageWitnessTransitionTx applies a Prepare CAS inside the caller's transaction.
+ pending:=identityBackupAnchor{deployment:deployment,revision:uint64(pr.Int64)}
+ copy(pending.commitment[:],pc)
+ copy(operation[:],po)
+ if !pending.valid()||operation==([32]byte{}){return fail()}
+ return identityAnchorRecord{current:current,pending:pending},operation,nil
+}
+
+func(s *SQLiteRemoteWitnessStore)readWitnessRecord(ctx context.Context,deployment [32]byte)(identityAnchorRecord,[32]byte,error){
+ if s==nil||s.db==nil{return identityAnchorRecord{},[32]byte{},ErrWitnessStore}
+ return readWitnessRecordQuery(ctx,s.db,deployment)
+}
+
+// stageWitnessTransitionTx applies a Prepare CAS inside the caller's transaction.
 // The signing key must come from the transaction-bound per-deployment ACL.
 func stageWitnessTransitionTx(ctx context.Context,tx *sql.Tx,old,next identityAnchorRecord,manifest identityBackupManifest,operationID [32]byte,signingKey ed25519.PublicKey)error{
  if tx==nil||ctx==nil||ctx.Err()!=nil||len(signingKey)!=ed25519.PublicKeySize||operationID==([32]byte{})||next.pending.revision>uint64(maxIdentityStoreInt64)||!validAnchorStageTransition(old,next,manifest){return ErrWitnessStore}

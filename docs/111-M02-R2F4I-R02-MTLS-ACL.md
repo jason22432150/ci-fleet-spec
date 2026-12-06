@@ -1,6 +1,6 @@
 # M02-R2F4I-R02 — Verified mTLS principal and transaction-bound RemoteWitness ACL
 
-Status: IMPLEMENTED IN SOURCE / AWAITING EXACT CI. No production network listener or Pi deployment is claimed.
+Status: R03 SOURCE REPAIR COMMITTED / AWAITING EXACT CI. R02 CI #248 failed Go compilation because readWitnessRecordQuery was truncated; R03 restores it and extends key-role separation. No production network listener or Pi deployment is claimed.
 
 ## Objective
 
@@ -37,7 +37,7 @@ The transition boundary accepts a server-side tls.Conn, not a caller-supplied Co
 - Exactly one URI SAN, with no DNS, IP or email SANs
 - Canonical URI SAN that binds the deployment and Controller IDs
 
-The certificate fingerprint is computed from PeerCertificates[0].Raw (exact DER), never from request payload, SPKI alone, or a client-provided hash. If the TLS leaf uses Ed25519, its public key must differ from the stored transaction signing key. The production TLS listener must use a client-certificate-verifying configuration and supply its live server-side connection to this boundary.
+The certificate fingerprint is computed from PeerCertificates[0].Raw (exact DER), never from request payload, SPKI alone, or a client-provided hash. If the TLS leaf uses Ed25519, its public key must differ from the operator, Controller transaction and Witness signing keys. The production TLS listener must use a client-certificate-verifying configuration and supply its live server-side connection to this boundary.
 
 ## Authorization and transaction ordering
 
@@ -74,7 +74,7 @@ No private key or certificate bytes are stored in SQLite. ACL schema validation 
 - Successful authenticated Prepare and Finalize with independent operator, Controller, Witness and TLS certificate keys.
 - Revocation takes effect on an already-established TLS connection.
 - A different transaction key is rejected even when the TLS certificate is valid.
-- Reusing the TLS Ed25519 certificate key as the transaction signing key is rejected.
+- Reusing the TLS Ed25519 certificate key as the operator, transaction signing or Witness signing key is rejected.
 - A Controller with Prepare but without Finalize permission cannot Finalize.
 - Same URI SAN with a different leaf certificate is rejected by DER fingerprint.
 - Different URI SAN / Controller ID is rejected.
@@ -93,3 +93,10 @@ No private key or certificate bytes are stored in SQLite. ACL schema validation 
 ## CI gate
 
 The R02 commit must be validated by a new PR CI run whose head SHA exactly matches the commit. The existing RustSec finding RUSTSEC-2026-0543 for the lock-only chrono 0.4.45 advisory remains a separate strict security gate; this implementation does not suppress or waive it.
+
+
+## R03 correction record
+
+R02 CI #248 failed on all three Go platform jobs at compile time. The exact error was a truncated copy(pending.commitment[:], pc expression in remote_witness_store.go, followed by an unexpected token. R03 restores the complete readWitnessRecordQuery implementation, including the pending operation ID and return path.
+
+R03 also completes Ed25519 role separation: a TLS leaf key cannot equal the global operator key, per-deployment transaction key or Witness receipt key. Integration tests explicitly exercise operator-key and Witness-key reuse.
