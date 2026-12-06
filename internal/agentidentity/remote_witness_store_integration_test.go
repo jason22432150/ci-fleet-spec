@@ -8,7 +8,7 @@ func TestSQLiteIdentityRemoteWitnessProvisionAndCAS(t *testing.T){
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
  path:=filepath.Join(t.TempDir(),"witness.db")
  db:=openSQLiteIdentityIntegrationFixture(t,path)
- pub,priv:=pairingKeys(t);wid:=sha256.Sum256([]byte("witness"));store,err:=OpenSQLiteRemoteWitnessStore(ctx,db,wid,pub);if err!=nil{t.Fatal(err)}
+ pub,priv:=pairingKeys(t);wid:=sha256.Sum256([]byte("witness"));store,err:=InitSQLiteRemoteWitnessStore(ctx,db,wid,pub);if err!=nil{t.Fatal(err)}
  dep:=sha256.Sum256([]byte("deployment"));first:=identityBackupAnchor{deployment:dep,revision:1,commitment:sha256.Sum256([]byte("first"))}
  if err=store.Provision(ctx,first);err!=nil{t.Fatal(err)};if err=store.Provision(ctx,first);!errors.Is(err,ErrWitnessConflict){t.Fatal("duplicate provision accepted",err)}
  old,err:=store.Read(ctx,dep);if err!=nil||!old.stable(){t.Fatal("initial read",err)}
@@ -41,11 +41,46 @@ func TestSQLiteIdentityRemoteWitnessProvisionAndCAS(t *testing.T){
  reopened,err=OpenSQLiteRemoteWitnessStore(ctx,db,wid,pub);if err!=nil{t.Fatal(err)}
  if got,e:=reopened.Read(ctx,dep);e!=nil||got!=stable{t.Fatal("stable reopen readback",e)}
  if err=reopened.Finalize(ctx,pending,stable,op);!errors.Is(err,ErrWitnessConflict){t.Fatal("duplicate finalize accepted",err)}
+ // A new, correctly signed successor must not reuse a completed operation ID.
+ m3,err:=signIdentityBackup(dep,3,stable.current.commitment,state,[]byte("snapshot three"),priv);if err!=nil{t.Fatal(err)}
+ c3,err:=m3.commitment();if err!=nil{t.Fatal(err)}
+ next3:=identityAnchorRecord{current:stable.current,pending:identityBackupAnchor{deployment:dep,revision:3,commitment:c3}}
+ if err=reopened.Stage(ctx,stable,next3,m3,op);!errors.Is(err,ErrWitnessConflict){t.Fatal("reused operation ID accepted",err)}
+ if got,e:=reopened.Read(ctx,dep);e!=nil||got!=stable{t.Fatal("replay was not rolled back",e)}
+ op3:=sha256.Sum256([]byte("fresh operation three"))
+ if err=reopened.Stage(ctx,stable,next3,m3,op3);err!=nil{t.Fatal("fresh operation rejected",err)}
+ stable3:=identityAnchorRecord{current:next3.pending}
+ if err=reopened.Finalize(ctx,next3,stable3,op3);err!=nil{t.Fatal(err)}
+ m4,err:=signIdentityBackup(dep,4,stable3.current.commitment,state,[]byte("snapshot four"),priv);if err!=nil{t.Fatal(err)}
+ c4,err:=m4.commitment();if err!=nil{t.Fatal(err)}
+ next4:=identityAnchorRecord{current:stable3.current,pending:identityBackupAnchor{deployment:dep,revision:4,commitment:c4}}
+ if err=reopened.Stage(ctx,stable3,next4,m4,op);!errors.Is(err,ErrWitnessConflict){t.Fatal("older completed ID reused",err)}
+ if got,e:=reopened.Read(ctx,dep);e!=nil||got!=stable3{t.Fatal("older replay mutated anchor",e)}
 }
 
 func TestSQLiteIdentityRemoteWitnessRejectsMissingAndInvalidProvision(t *testing.T){
  ctx:=context.Background();db:=openSQLiteIdentityIntegrationFixture(t,filepath.Join(t.TempDir(),"witness.db"))
- pub,_:=pairingKeys(t);store,err:=OpenSQLiteRemoteWitnessStore(ctx,db,sha256.Sum256([]byte("witness")),pub);if err!=nil{t.Fatal(err)}
+ pub,_:=pairingKeys(t);store,err:=InitSQLiteRemoteWitnessStore(ctx,db,sha256.Sum256([]byte("witness")),pub);if err!=nil{t.Fatal(err)}
  dep:=sha256.Sum256([]byte("missing"));if _,err=store.Read(ctx,dep);!errors.Is(err,ErrWitnessStore){t.Fatal("missing anchor auto-created",err)}
  bad:=identityBackupAnchor{deployment:dep,revision:2,commitment:sha256.Sum256([]byte("bad"))};if err=store.Provision(ctx,bad);!errors.Is(err,ErrWitnessStore){t.Fatal("non-genesis provision accepted",err)}
+}
+
+func TestSQLiteIdentityRemoteWitnessExplicitInitAndPinnedKey(t *testing.T){
+ ctx:=context.Background()
+ path:=filepath.Join(t.TempDir(),"witness.db")
+ db:=openSQLiteIdentityIntegrationFixture(t,path)
+ pub,_:=pairingKeys(t);other,_:=pairingKeys(t);wid:=sha256.Sum256([]byte("witness"))
+ if _,err:=OpenSQLiteRemoteWitnessStore(ctx,db,wid,pub);!errors.Is(err,ErrWitnessStore){t.Fatal("missing schema opened",err)}
+ var count int
+ if err:=db.QueryRowContext(ctx,`SELECT count(*) FROM sqlite_master WHERE name LIKE 'remote_witness_%'`).Scan(&count);err!=nil||count!=0{t.Fatal("open created schema",err,count)}
+ if _,err:=InitSQLiteRemoteWitnessStore(ctx,db,wid,pub);err!=nil{t.Fatal(err)}
+ if _,err:=InitSQLiteRemoteWitnessStore(ctx,db,wid,pub);!errors.Is(err,ErrWitnessStore){t.Fatal("second init accepted",err)}
+ if err:=db.Close();err!=nil{t.Fatal(err)}
+ db=openSQLiteIdentityIntegrationFixture(t,path)
+ if _,err:=OpenSQLiteRemoteWitnessStore(ctx,db,wid,other);!errors.Is(err,ErrWitnessStore){t.Fatal("replacement controller key accepted",err)}
+ if _,err:=OpenSQLiteRemoteWitnessStore(ctx,db,sha256.Sum256([]byte("other witness")),pub);!errors.Is(err,ErrWitnessStore){t.Fatal("replacement witness ID accepted",err)}
+ if _,err:=OpenSQLiteRemoteWitnessStore(ctx,db,wid,pub);err!=nil{t.Fatal("pinned identity rejected",err)}
+ if _,err:=db.ExecContext(ctx,`DROP TABLE remote_witness_operation_v2`);err!=nil{t.Fatal(err)}
+ if _,err:=OpenSQLiteRemoteWitnessStore(ctx,db,wid,pub);!errors.Is(err,ErrWitnessStore){t.Fatal("missing operation table accepted",err)}
+ if _,err:=InitSQLiteRemoteWitnessStore(ctx,db,wid,pub);!errors.Is(err,ErrWitnessStore){t.Fatal("partial schema reinitialized",err)}
 }
