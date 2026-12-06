@@ -137,18 +137,32 @@ func(s *SQLiteRemoteWitnessStore)Provision(ctx context.Context,initial identityB
 }
 
 func(s *SQLiteRemoteWitnessStore)Read(ctx context.Context,deployment [32]byte)(identityAnchorRecord,error){
- if s==nil||s.db==nil||ctx==nil||ctx.Err()!=nil||deployment==([32]byte{}){return identityAnchorRecord{},ErrWitnessStore}
- var revision int64;var commitment []byte;var state string;var pr sql.NullInt64;var pc,po []byte
- err:=s.db.QueryRowContext(ctx,`SELECT revision,commitment,state,pending_revision,pending_commitment,pending_operation_id FROM remote_witness_anchor_v1 WHERE deployment_id=? AND (`+witnessAnchorConsistent+`)`,deployment[:]).Scan(&revision,&commitment,&state,&pr,&pc,&po)
- if err!=nil||revision<=0||len(commitment)!=32{return identityAnchorRecord{},ErrWitnessStore}
+ record,_,err:=s.readWitnessRecord(ctx,deployment)
+ return record,err
+}
+
+// Read the anchor and its operation ID in the same guarded SELECT snapshot.
+func(s *SQLiteRemoteWitnessStore)readWitnessRecord(ctx context.Context,deployment [32]byte)(identityAnchorRecord,[32]byte,error){
+ var operation [32]byte
+ fail:=func()(identityAnchorRecord,[32]byte,error){return identityAnchorRecord{},[32]byte{},ErrWitnessStore}
+ if s==nil||s.db==nil||ctx==nil||ctx.Err()!=nil||deployment==([32]byte{}){return fail()}
+ var revision int64;var commitment []byte;var state string;var pr sql.NullInt64;var pc,po,last []byte
+ err:=s.db.QueryRowContext(ctx,`SELECT revision,commitment,state,pending_revision,pending_commitment,pending_operation_id,last_operation_id FROM remote_witness_anchor_v1 WHERE deployment_id=? AND (`+witnessAnchorConsistent+`)`,deployment[:]).Scan(&revision,&commitment,&state,&pr,&pc,&po,&last)
+ if err!=nil||revision<=0||len(commitment)!=32{return fail()}
  current:=identityBackupAnchor{deployment:deployment,revision:uint64(revision)};copy(current.commitment[:],commitment)
- if !current.valid(){return identityAnchorRecord{},ErrWitnessStore}
- if state=="STABLE"{if pr.Valid||len(pc)!=0||len(po)!=0{return identityAnchorRecord{},ErrWitnessStore};return identityAnchorRecord{current:current},nil}
- if state!="PENDING"||revision==maxIdentityStoreInt64||!pr.Valid||pr.Int64!=revision+1||len(pc)!=32||len(po)!=32{return identityAnchorRecord{},ErrWitnessStore}
+ if !current.valid(){return fail()}
+ if state=="STABLE"{
+  if pr.Valid||len(pc)!=0||len(po)!=0{return fail()}
+  if revision==1{if len(last)!=0{return fail()}}else{
+   if len(last)!=32{return fail()};copy(operation[:],last);if operation==([32]byte{}){return fail()}
+  }
+  return identityAnchorRecord{current:current},operation,nil
+ }
+ if state!="PENDING"||revision==maxIdentityStoreInt64||!pr.Valid||pr.Int64!=revision+1||len(pc)!=32||len(po)!=32{return fail()}
  pending:=identityBackupAnchor{deployment:deployment,revision:uint64(pr.Int64)};copy(pending.commitment[:],pc)
- var operation [32]byte;copy(operation[:],po)
- if !pending.valid()||operation==([32]byte{}){return identityAnchorRecord{},ErrWitnessStore}
- return identityAnchorRecord{current:current,pending:pending},nil
+ copy(operation[:],po)
+ if !pending.valid()||operation==([32]byte{}){return fail()}
+ return identityAnchorRecord{current:current,pending:pending},operation,nil
 }
 
 // Stage commits the conditional update and a permanent operation ID record in one transaction.
