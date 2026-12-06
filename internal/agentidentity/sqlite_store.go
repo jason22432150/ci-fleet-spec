@@ -80,9 +80,10 @@ func(s *SQLiteIdentityStore)RegisterApproved(ctx context.Context,r *Registry,age
  if _,ok:=r.byAgent[agentID];ok{return Binding{},ErrIdentityStoreDenied}
  if _,ok:=r.byKey[fp];ok{return Binding{},ErrIdentityStoreDenied}
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return Binding{},ErrIdentityStore}
- var count int
+ var count,sessions int
  if err=tx.QueryRowContext(ctx,`SELECT count(*) FROM agent_identity_v1`).Scan(&count);err!=nil{_ = tx.Rollback();return Binding{},ErrIdentityStore}
- if count!=len(r.byAgent)||count>=maxIdentityStoreRecords{_ = tx.Rollback();return Binding{},ErrIdentityStoreDenied}
+ if err=tx.QueryRowContext(ctx,`SELECT count(*) FROM agent_session_v1`).Scan(&sessions);err!=nil{_ = tx.Rollback();return Binding{},ErrIdentityStore}
+ if count!=len(r.byAgent)||sessions!=count||count>=maxIdentityStoreRecords{_ = tx.Rollback();return Binding{},ErrIdentityStoreDenied}
  if _,err=tx.ExecContext(ctx,`INSERT INTO agent_identity_v1(agent_id,host_id,key_fingerprint,revoked,revision) VALUES(?,?,?,0,1)`,agentID,hostID,fp);err!=nil{_ = tx.Rollback();return Binding{},ErrIdentityStore}
  if _,err=tx.ExecContext(ctx,`INSERT INTO agent_session_v1(agent_id,generation,last_sequence) VALUES(?,0,0)`,agentID);err!=nil{_ = tx.Rollback();return Binding{},ErrIdentityStore}
  if err=tx.Commit();err!=nil{return Binding{},ErrIdentityStore}
@@ -112,7 +113,7 @@ func(s *SQLiteIdentityStore)Revoke(ctx context.Context,r *Registry,agentID strin
  res,err:=tx.ExecContext(ctx,`UPDATE agent_identity_v1 SET revoked=1,revision=revision+1 WHERE agent_id=? AND host_id=? AND key_fingerprint=? AND revoked=0 AND revision=?`,agentID,b.HostID,b.KeyFingerprint,revision)
  if err!=nil{_ = tx.Rollback();return ErrIdentityStore}
  n,err:=res.RowsAffected();if err!=nil||n!=1{_ = tx.Rollback();return ErrIdentityStoreDenied}
- res,err=tx.ExecContext(ctx,`UPDATE agent_session_v1 SET generation=CASE WHEN generation<? THEN generation+1 ELSE generation END WHERE agent_id=?`,maxIdentityStoreInt64,agentID)
+ res,err=tx.ExecContext(ctx,`UPDATE agent_session_v1 SET generation=CASE WHEN generation<? THEN generation+1 ELSE generation END WHERE agent_id=? AND generation>=0 AND last_sequence>=0`,maxIdentityStoreInt64,agentID)
  if err!=nil{_ = tx.Rollback();return ErrIdentityStore}
  n,err=res.RowsAffected();if err!=nil||n!=1{_ = tx.Rollback();return ErrIdentityStoreDenied}
  if err=tx.Commit();err!=nil{return ErrIdentityStore}
@@ -162,7 +163,7 @@ func(s *SQLiteIdentityStore)LoadRegistry(ctx context.Context,r *Registry)error{
 func(s *SQLiteIdentityStore)BeginSession(ctx context.Context,b Binding)(uint64,error){
  if s==nil||s.db==nil||ctx==nil||ctx.Err()!=nil||!validStoredBinding(b)||b.Revoked{return 0,ErrIdentityStoreDenied}
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return 0,ErrIdentityStore}
- res,err:=tx.ExecContext(ctx,`UPDATE agent_session_v1 SET generation=generation+1 WHERE agent_id=? AND generation<? AND EXISTS (SELECT 1 FROM agent_identity_v1 i WHERE i.agent_id=agent_session_v1.agent_id AND i.host_id=? AND i.key_fingerprint=? AND i.revoked=0)`,b.AgentID,maxIdentityStoreInt64,b.HostID,b.KeyFingerprint)
+ res,err:=tx.ExecContext(ctx,`UPDATE agent_session_v1 SET generation=generation+1 WHERE agent_id=? AND generation>=0 AND last_sequence>=0 AND generation<? AND EXISTS (SELECT 1 FROM agent_identity_v1 i WHERE i.agent_id=agent_session_v1.agent_id AND i.host_id=? AND i.key_fingerprint=? AND i.revoked=0)`,b.AgentID,maxIdentityStoreInt64,b.HostID,b.KeyFingerprint)
  if err!=nil{_ = tx.Rollback();return 0,ErrIdentityStore}
  n,err:=res.RowsAffected();if err!=nil||n!=1{_ = tx.Rollback();return 0,ErrIdentityStoreDenied}
  var generation int64
@@ -177,7 +178,7 @@ func(s *SQLiteIdentityStore)AcceptHeartbeat(ctx context.Context,b Binding,genera
  if s==nil||s.db==nil||ctx==nil||ctx.Err()!=nil||!validStoredBinding(b)||b.Revoked||
   generation==0||generation>uint64(maxIdentityStoreInt64)||sequence==0||sequence>uint64(maxIdentityStoreInt64){return ErrIdentityStoreDenied}
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return ErrIdentityStore}
- res,err:=tx.ExecContext(ctx,`UPDATE agent_session_v1 SET last_sequence=? WHERE agent_id=? AND generation=? AND last_sequence<? AND EXISTS (SELECT 1 FROM agent_identity_v1 i WHERE i.agent_id=agent_session_v1.agent_id AND i.host_id=? AND i.key_fingerprint=? AND i.revoked=0)`,int64(sequence),b.AgentID,int64(generation),int64(sequence),b.HostID,b.KeyFingerprint)
+ res,err:=tx.ExecContext(ctx,`UPDATE agent_session_v1 SET last_sequence=? WHERE agent_id=? AND generation=? AND last_sequence>=0 AND last_sequence<? AND EXISTS (SELECT 1 FROM agent_identity_v1 i WHERE i.agent_id=agent_session_v1.agent_id AND i.host_id=? AND i.key_fingerprint=? AND i.revoked=0)`,int64(sequence),b.AgentID,int64(generation),int64(sequence),b.HostID,b.KeyFingerprint)
  if err!=nil{_ = tx.Rollback();return ErrIdentityStore}
  n,err:=res.RowsAffected();if err!=nil||n!=1{_ = tx.Rollback();return ErrIdentityStoreDenied}
  if err=tx.Commit();err!=nil{return ErrIdentityStore}

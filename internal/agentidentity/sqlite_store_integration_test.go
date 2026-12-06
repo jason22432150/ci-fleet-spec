@@ -8,7 +8,6 @@ import (
  "database/sql"
  "errors"
  "net/url"
- "os"
  "path/filepath"
  "runtime"
  "sync"
