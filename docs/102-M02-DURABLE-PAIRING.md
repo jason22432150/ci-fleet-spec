@@ -1,0 +1,13 @@
+# M02-R2F3 — Durable pairing and certificate issuance rollback
+
+CI #230 at 93f0960d75fedbdd01c3e66147d1cc9609cf8195: https://github.com/jason22432150/ci-fleet-spec/actions/runs/47595468259 . All Go/P00, SQLite integration, dashboard and native build jobs passed on macOS, Linux and Windows. The only failed job remains the strict RustSec scanner: review candidate is not approved; yanked pin-project-lite warning remains. No waiver or dependency lock change.
+
+Add NewDurablePairing and RedeemContext. A successful proof uses SQLiteIdentityStore.RegisterApproved to commit the identity and session row before publishing the in-memory Registry binding. Pending invitation tokens and their digests remain memory-only; an unredeemed invitation is invalid after Controller restart and must be reissued. Existing NewPairing/Redeem volatile behavior remains compatible for disposable tests.
+
+Bind fixture certificate issuance to durable redemption. If client certificate issuance fails after registration, commit a durable revocation tombstone and advance the session generation. If durable revocation itself fails, locally revoke as a process-local fail-closed fallback and return failure; the caller must halt authorization and verify the database before restart. No certificate/private key/token is persisted. Existing short-lived certificate validity and per-operation registry checks remain.
+
+Integration test covers durable pairing, successful certificate validation after restart, invitation replay denial, pending invitation loss after restart, and failed issuance producing a tombstone that remains revoked after another restart. Existing sqliteintegration CI command automatically runs the new test across macOS, Linux and Windows.
+
+Backup/restore boundary: SQLite revisions and session generations cannot detect restoration of an older whole-database snapshot. Restoring an old backup could resurrect a revoked identity or roll back a session high-water mark. Therefore no automatic production restore is permitted. Before production use, add a separately protected monotonic anti-rollback anchor (outside the SQLite file and its backup domain), signed backup manifest, generation comparison before listener startup, and an operator-reviewed recovery path. If anchor is missing, stale or mismatched, remain offline. No backup format or trusted OS anchor is implemented in this task.
+
+The pairing and enrollment classes remain internal fixtures; there is no production enrollment API, credential provisioning, secure DB path opener, multi-controller lease or live Runner dispatch. Next R2F4: external anti-rollback anchor and backup verification contract. P00 NO-GO; draft PR #1 unmerged; RustSec remains blocking.

@@ -1,6 +1,7 @@
 package agentidentity
 
 import (
+ "context"
  "crypto/ed25519"
  "crypto/rand"
  "crypto/sha256"
@@ -40,10 +41,22 @@ type Pairing struct {
  clock func()time.Time
  lastNow time.Time
  pending map[[32]byte]pendingPairing
+ store *SQLiteIdentityStore
 }
 
 func NewPairing(r *Registry,pin [32]byte)(*Pairing,error){
  return newPairing(r,pin,time.Now)
+}
+
+// NewDurablePairing persists successful enrollments through the supplied
+// identity store. The caller must restore and validate the Registry first.
+// Pending invitations remain memory-only and expire on Controller restart.
+func NewDurablePairing(r *Registry,pin [32]byte,store *SQLiteIdentityStore)(*Pairing,error){
+ if store==nil{return nil,ErrPairing}
+ p,err:=newPairing(r,pin,time.Now)
+ if err!=nil{return nil,err}
+ p.store=store
+ return p,nil
 }
 
 func newPairing(r *Registry,pin [32]byte,clock func()time.Time)(*Pairing,error){
@@ -94,7 +107,14 @@ func(i Invitation)ProofMessage()([]byte,error){
 // public key is wrong. Caller must already have a protected enrollment
 // channel. This verifies key possession, not the connection's TLS state.
 func(p *Pairing)Redeem(token [32]byte,key ed25519.PublicKey,signature []byte)(Binding,error){
- if p==nil||token==([32]byte{}){return Binding{},ErrPairing}
+ ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
+ return p.RedeemContext(ctx,token,key,signature)
+}
+
+// RedeemContext consumes one attempt per known invitation. Durable mode
+// commits the identity before publishing it to the in-memory Registry.
+func(p *Pairing)RedeemContext(ctx context.Context,token [32]byte,key ed25519.PublicKey,signature []byte)(Binding,error){
+ if p==nil||ctx==nil||ctx.Err()!=nil||token==([32]byte{}){return Binding{},ErrPairing}
  p.mu.Lock();defer p.mu.Unlock()
  now,err:=p.observe();if err!=nil{return Binding{},err}
  digest:=sha256.Sum256(token[:])
@@ -107,7 +127,8 @@ func(p *Pairing)Redeem(token [32]byte,key ed25519.PublicKey,signature []byte)(Bi
  invitation:=Invitation{Token:token,ControllerPin:p.pin,AgentID:entry.agentID,HostID:entry.hostID}
  msg,err:=invitation.ProofMessage()
  if err!=nil||!ed25519.Verify(key,msg,signature){return Binding{},ErrPairing}
- b,err:=p.registry.RegisterApproved(entry.agentID,entry.hostID,key)
+ var b Binding
+ if p.store!=nil{b,err=p.store.RegisterApproved(ctx,p.registry,entry.agentID,entry.hostID,key)}else{b,err=p.registry.RegisterApproved(entry.agentID,entry.hostID,key)}
  if err!=nil{return Binding{},ErrPairing}
  return b,nil
 }

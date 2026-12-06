@@ -1,6 +1,7 @@
 package agentidentity
 
 import (
+ "context"
  "crypto/ed25519"
  "crypto/rand"
  "crypto/sha256"
@@ -40,7 +41,15 @@ func(e *fixtureEnrollment)redeemClientCertificate(token [32]byte,pub ed25519.Pub
  b,err:=e.pairing.Redeem(token,key,proof)
  if err!=nil{return nil,ErrPairing}
  der,err:=e.authority.issueAgentLeaf(b,key,time.Now().UTC().Truncate(time.Second))
- if err!=nil{_ = e.pairing.registry.Revoke(b.AgentID);return nil,ErrPairing}
+ if err!=nil{
+  if e.pairing.store!=nil{
+   ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second)
+   revokeErr:=e.pairing.store.Revoke(ctx,e.pairing.registry,b.AgentID)
+   cancel()
+   if revokeErr!=nil{_ = e.pairing.registry.Revoke(b.AgentID)}
+  }else{_ = e.pairing.registry.Revoke(b.AgentID)}
+  return nil,ErrPairing
+ }
  current,err:=e.pairing.registry.ResolveVerifiedPeerKey(key)
  if err!=nil||current!=b{return nil,ErrPairing}
  return der,nil

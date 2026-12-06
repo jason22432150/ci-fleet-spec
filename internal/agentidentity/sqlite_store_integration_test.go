@@ -135,3 +135,62 @@ func TestSQLiteIdentityRejectsCorruptState(t *testing.T){
   if len(restored.byAgent)!=0||len(restored.byKey)!=0{t.Fatal("partial registry published")}
  })
 }
+
+func TestSQLiteIdentityDurablePairingLifecycle(t *testing.T){
+ ctx,cancel:=context.WithTimeout(context.Background(),60*time.Second);defer cancel()
+ path:=filepath.Join(t.TempDir(),"pairing.db")
+ db:=openSQLiteIdentityIntegrationFixture(t,path)
+ store,err:=OpenSQLiteIdentityStore(ctx,db);if err!=nil{t.Fatal(err)}
+ registry:=NewRegistry()
+ now:=time.Now().UTC().Truncate(time.Second)
+ authority,err:=newFixtureAuthority(now);if err!=nil{t.Fatal(err)}
+ server,pin,err:=authority.serverTLS(now);if err!=nil{t.Fatal(err)}
+ pairing,err:=NewDurablePairing(registry,pin,store);if err!=nil{t.Fatal(err)}
+ enrollment,err:=newFixtureEnrollment(authority,pairing,server.Certificates[0].Certificate[0]);if err!=nil{t.Fatal(err)}
+ pubA,privA:=pairingKeys(t)
+ inviteA,err:=pairing.IssueApproved("agent-a","host-a",pubA);if err!=nil{t.Fatal(err)}
+ proofA:=pairingSign(t,inviteA,privA)
+ certA,err:=enrollment.redeemClientCertificate(inviteA.Token,pubA,proofA);if err!=nil{t.Fatal("durable pairing redemption",err)}
+ if _,err=pairing.Redeem(inviteA.Token,pubA,proofA);err!=ErrPairing{t.Fatal("redeemed invitation replayed",err)}
+
+ // An invitation not redeemed before restart is intentionally lost; raw
+ // tokens and token digests are not persisted in the identity database.
+ pubC,privC:=pairingKeys(t)
+ inviteC,err:=pairing.IssueApproved("agent-c","host-a",pubC);if err!=nil{t.Fatal(err)}
+ proofC:=pairingSign(t,inviteC,privC)
+ if err=db.Close();err!=nil{t.Fatal(err)}
+
+ db2:=openSQLiteIdentityIntegrationFixture(t,path)
+ store2,err:=OpenSQLiteIdentityStore(ctx,db2);if err!=nil{t.Fatal(err)}
+ registry2:=NewRegistry()
+ if err=store2.LoadRegistry(ctx,registry2);err!=nil{t.Fatal(err)}
+ pairing2,err:=NewDurablePairing(registry2,pin,store2);if err!=nil{t.Fatal(err)}
+ if _,err=pairing2.Redeem(inviteC.Token,pubC,proofC);err!=ErrPairing{t.Fatal("pre-restart invitation survived",err)}
+ if _,err=registry2.ResolveVerifiedPeerKey(pubC);!errors.Is(err,ErrIdentity){t.Fatal("unredeemed invitation enrolled agent")}
+
+ clientA,err:=fixtureMutualClient(authority.root.Raw,pin,certA,privA);if err!=nil{t.Fatal(err)}
+ server2,err:=fixtureMutualServer(authority,server,registry2);if err!=nil{t.Fatal(err)}
+ mutualHandshake(t,server2,clientA,true,nil)
+
+ // A certificate issuance failure after durable enrollment must leave a
+ // durable revoked tombstone, not an active identity with no certificate.
+ nowB:=time.Now().UTC().Truncate(time.Second)
+ authorityB,err:=newFixtureAuthority(nowB);if err!=nil{t.Fatal(err)}
+ serverB,pinB,err:=authorityB.serverTLS(nowB);if err!=nil{t.Fatal(err)}
+ pairingB,err:=NewDurablePairing(registry2,pinB,store2);if err!=nil{t.Fatal(err)}
+ enrollmentB,err:=newFixtureEnrollment(authorityB,pairingB,serverB.Certificates[0].Certificate[0]);if err!=nil{t.Fatal(err)}
+ pubB,privB:=pairingKeys(t)
+ inviteB,err:=pairingB.IssueApproved("agent-b","host-a",pubB);if err!=nil{t.Fatal(err)}
+ authorityB.root.NotAfter=nowB.Add(-time.Second)
+ if der,err:=enrollmentB.redeemClientCertificate(inviteB.Token,pubB,pairingSign(t,inviteB,privB));err!=ErrPairing||der!=nil{t.Fatal("failed issuance was not denied",err)}
+ if !registry2.byAgent["agent-b"].Revoked{t.Fatal("failed issuance did not revoke in memory")}
+ if err=db2.Close();err!=nil{t.Fatal(err)}
+
+ db3:=openSQLiteIdentityIntegrationFixture(t,path)
+ store3,err:=OpenSQLiteIdentityStore(ctx,db3);if err!=nil{t.Fatal(err)}
+ registry3:=NewRegistry()
+ if err=store3.LoadRegistry(ctx,registry3);err!=nil{t.Fatal(err)}
+ if b,err:=registry3.ResolveVerifiedPeerKey(pubA);err!=nil||b.AgentID!="agent-a"{t.Fatal("valid identity lost",err)}
+ if _,err:=registry3.ResolveVerifiedPeerKey(pubB);!errors.Is(err,ErrIdentity){t.Fatal("failed certificate identity resurrected",err)}
+ if !registry3.byAgent["agent-b"].Revoked{t.Fatal("durable issuance-failure tombstone missing")}
+}
