@@ -1,0 +1,36 @@
+//go:build sqliteintegration && cgo
+
+package agentidentity
+
+import("context";"crypto/sha256";"errors";"path/filepath";"sync";"testing";"time")
+
+func TestSQLiteRemoteWitnessProvisionAndCAS(t *testing.T){
+ ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
+ db:=openSQLiteIdentityIntegrationFixture(t,filepath.Join(t.TempDir(),"witness.db"))
+ pub,priv:=pairingKeys(t);wid:=sha256.Sum256([]byte("witness"));store,err:=OpenSQLiteRemoteWitnessStore(ctx,db,wid,pub);if err!=nil{t.Fatal(err)}
+ dep:=sha256.Sum256([]byte("deployment"));first:=identityBackupAnchor{deployment:dep,revision:1,commitment:sha256.Sum256([]byte("first"))}
+ if err=store.Provision(ctx,first);err!=nil{t.Fatal(err)};if err=store.Provision(ctx,first);!errors.Is(err,ErrWitnessConflict){t.Fatal("duplicate provision accepted",err)}
+ old,err:=store.Read(ctx,dep);if err!=nil||!old.stable(){t.Fatal("initial read",err)}
+ state:=sha256.Sum256([]byte("state"));manifest,err:=signIdentityBackup(dep,2,first.commitment,state,[]byte("snapshot"),priv);if err!=nil{t.Fatal(err)}
+ commitment,err:=manifest.commitment();if err!=nil{t.Fatal(err)}
+ next:=identityAnchorRecord{current:first,pending:identityBackupAnchor{deployment:dep,revision:2,commitment:commitment}}
+ const workers=12;var wg sync.WaitGroup;results:=make(chan error,workers)
+ for i:=0;i<workers;i++{wg.Add(1);go func(i int){defer wg.Done();op:=sha256.Sum256([]byte{byte(i+1)});results<-store.Stage(ctx,old,next,manifest,op)}(i)}
+ wg.Wait();close(results);wins:=0;for e:=range results{if e==nil{wins++}else if !errors.Is(e,ErrWitnessConflict){t.Fatal("unexpected CAS error",e)}}
+ if wins!=1{t.Fatal("expected one CAS winner",wins)}
+ pending,err:=store.Read(ctx,dep);if err!=nil||pending.pending!=next.pending{t.Fatal("pending readback",err)}
+ reopened,err:=OpenSQLiteRemoteWitnessStore(ctx,db,wid,pub);if err!=nil{t.Fatal(err)}
+ if got,e:=reopened.Read(ctx,dep);e!=nil||got!=pending{t.Fatal("pending restart read",e)}
+ var raw []byte;if err=db.QueryRowContext(ctx,`SELECT pending_operation_id FROM remote_witness_anchor_v1 WHERE deployment_id=?`,dep[:]).Scan(&raw);err!=nil{t.Fatal(err)}
+ var op [32]byte;copy(op[:],raw);stable:=identityAnchorRecord{current:next.pending}
+ if err=reopened.Finalize(ctx,pending,stable,op);err!=nil{t.Fatal("finalize",err)}
+ if got,e:=reopened.Read(ctx,dep);e!=nil||got!=stable{t.Fatal("stable readback",e)}
+ if err=reopened.Finalize(ctx,pending,stable,op);!errors.Is(err,ErrWitnessConflict){t.Fatal("duplicate finalize accepted",err)}
+}
+
+func TestSQLiteRemoteWitnessRejectsMissingAndInvalidProvision(t *testing.T){
+ ctx:=context.Background();db:=openSQLiteIdentityIntegrationFixture(t,filepath.Join(t.TempDir(),"witness.db"))
+ pub,_:=pairingKeys(t);store,err:=OpenSQLiteRemoteWitnessStore(ctx,db,sha256.Sum256([]byte("witness")),pub);if err!=nil{t.Fatal(err)}
+ dep:=sha256.Sum256([]byte("missing"));if _,err=store.Read(ctx,dep);!errors.Is(err,ErrWitnessStore){t.Fatal("missing anchor auto-created",err)}
+ bad:=identityBackupAnchor{deployment:dep,revision:2,commitment:sha256.Sum256([]byte("bad"))};if err=store.Provision(ctx,bad);!errors.Is(err,ErrWitnessStore){t.Fatal("non-genesis provision accepted",err)}
+}

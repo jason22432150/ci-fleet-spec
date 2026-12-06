@@ -1,0 +1,19 @@
+# M02-R2F4H — Remote Witness SQLite CAS core
+
+狀態：本機 SQLite 核心與 sqliteintegration 測試；不是正式 Pi 4B 服務或遠端 API。
+
+## 實作內容
+- versioned Witness metadata 與 per-deployment anchor table。
+- Witness ID 綁定資料庫，開啟時驗證既有 ID。
+- Provision 僅接受 revision 1，重複初始化拒絕；Read 不會自動建立遺失 anchor。
+- Stage 驗證 Controller Ed25519 簽章、predecessor、successor revision 與 commitment，使用單一條件式 UPDATE 作為 CAS 線性化點。
+- Finalize 只允許精確 Pending predecessor/candidate/operation ID，成功後讀回確認 Stable。
+- 並行 Stage 競爭只有一個 CAS 勝出。
+
+## 安全邊界
+這是 database/sql SQLite 核心，不是 mTLS server。呼叫端仍須配置獨立 OS 帳號、資料目錄權限、WAL/FULL、備份信任域及服務生命週期。SQLite CAS 無法抵抗 Pi 整機磁碟映像回復。交易提交後 ACK 遺失時，呼叫端必須 Read；不得自動重送或清除 Pending。
+
+## 測試與未完成
+sqliteintegration+cgo 測試使用 t.TempDir，涵蓋一次性 Provision、缺失 anchor 拒絕、非 genesis Provision 拒絕、12 個並行 Stage、Pending 重新開啟讀回、Finalize 與重複 Finalize 拒絕。不連接真實 Pi、不接觸正式資料。
+
+mTLS、遠端 RPC、operation receipt 簽章、systemd、Pi 4B 部署、斷電故障注入與 Controller 整合尚未完成。不得宣稱 RemoteWitness 已正式可用。
