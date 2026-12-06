@@ -62,7 +62,7 @@ Pi 本機磁碟上的 SQLite 本身不是抗整機回復的硬體單調儲存。
 
 ### 4.2 Read
 
-- 回傳 deployment ID、Witness ID、protocol version、revision、commitment、狀態與 Witness 簽章。
+- 回傳 deployment ID、Witness ID、protocol version、revision、commitment、狀態與 Witness 簽章。Read 回應必須綁定本次 Controller 產生的新鮮隨機 challenge 及請求上下文；舊收據不能取代新鮮 Read 證據。
 - Controller 驗證簽章、deployment／Witness 綁定、revision 合法性及狀態。
 - PENDING 或 RECOVERY_REQUIRED 一律拒絕授權使用，不可只讀取 predecessor 或 candidate 就自行推斷成功。
 
@@ -84,7 +84,7 @@ Witness 在單一資料庫交易內執行：
 
 ### 4.4 Commit（PENDING -> STABLE）
 
-只有相同 operation_id、相同 predecessor 與相同 candidate commitment 可完成 Commit。Witness 必須確認 Controller 已提供 candidate 備份的獨立讀回證明（包含精確 byte digest、logical state digest、大小及 Manifest 簽章驗證結果），再於單一交易中將 STABLE 指向 candidate revision／commitment、清除 pending 欄位、記錄 last_operation_id。
+只有相同 operation_id、相同 predecessor 與相同 candidate commitment 可完成 Commit。Witness 必須驗證 Controller 在本機獨立讀回後簽發的 assertion（綁定精確 byte digest、logical state digest、大小及已簽章 Manifest）。這是經驗證身分的 Controller 聲明，而非 Witness 對 Controller 磁碟的遠端證明；Witness 無法獨立觀察該磁碟。Controller 仍須自行證明實際提交及讀回，再於單一交易中將 STABLE 指向 candidate revision／commitment、清除 pending 欄位、記錄 last_operation_id。
 
 Commit 後重新讀回並比對，再回傳簽章收據。若 ACK 遺失，Controller 不可假設失敗或成功；必須重新 Read。若 Witness 為 STABLE candidate，仍需 Controller 端獨立驗證 candidate bytes/state；若仍為 PENDING，進入 Recovery Required。不得自動補送 Commit。
 
@@ -110,7 +110,7 @@ Commit 後重新讀回並比對，再回傳簽章收據。若 ACK 遺失，Contr
 
 - CAS 以 deployment_id + expected_revision + expected_commitment 為條件。
 - 每個 operation_id 只能對應唯一候選 revision／commitment。
-- 相同 operation_id、相同 payload 的重複請求只能回傳既有結果，不可重複套用；payload 不同必須拒絕。
+- 已接受的 operation_id 永久保留；重複寫入請求一律不得重新套用。現階段直接拒絕，結果不明時只允許新鮮唯讀查詢與人工 Recovery。尚未實作既有結果的簽章查詢 API。
 - 不同 operation_id 的競爭 Prepare 必須最多一個成功。
 - 所有時間戳只供稽核，不作為防重播或單調性依據。
 - Controller 端不得信任快取的 Witness 狀態作為授權依據；啟動與每次錨點轉換後都必須向 Witness 驗證。
