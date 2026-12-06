@@ -28,7 +28,7 @@ func serveFixtureHeartbeat(h *fixtureHeartbeats,c *tls.Conn)error{
  defer c.Close()
  if h==nil||c.SetDeadline(time.Now().Add(fixtureWireTimeout))!=nil{return errHeartbeat}
  if c.Handshake()!=nil{return errHeartbeat}
- if _,err:=authorizeFixtureConnection(h.registry,c);err!=nil{return errHeartbeat}
+ session,err:=h.beginSession(c);if err!=nil{return errHeartbeat}
  var challenge [17]byte
  challenge[0]=1
  if _,err:=rand.Read(challenge[1:]);err!=nil{return errHeartbeat}
@@ -37,7 +37,7 @@ func serveFixtureHeartbeat(h *fixtureHeartbeats,c *tls.Conn)error{
  if _,err:=io.ReadFull(c,frame[:]);err!=nil{return errHeartbeat}
  if frame[0]!=2||string(frame[1:17])!=string(challenge[1:]){return errHeartbeat}
  seq:=binary.BigEndian.Uint64(frame[17:])
- if err:=h.receive(c,seq);err!=nil{return err}
+ if err:=h.receiveSession(c,session,seq);err!=nil{return err}
  frame[0]=3
  return writeFixtureFrame(c,frame[:])
 }

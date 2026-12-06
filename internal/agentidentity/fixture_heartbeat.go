@@ -27,10 +27,11 @@ type fixtureHeartbeats struct{
  clock func()time.Time
  lastNow time.Time
  records map[string]heartbeatRecord
+ sessions map[string]uint64
 }
 
 func newFixtureHeartbeats(r *Registry)*fixtureHeartbeats{
- return &fixtureHeartbeats{registry:r,clock:time.Now,records:make(map[string]heartbeatRecord)}
+ return &fixtureHeartbeats{registry:r,clock:time.Now,records:make(map[string]heartbeatRecord),sessions:make(map[string]uint64)}
 }
 
 func(h *fixtureHeartbeats) observe()(time.Time,error){

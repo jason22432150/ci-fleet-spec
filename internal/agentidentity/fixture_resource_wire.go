@@ -29,8 +29,8 @@ func decodeFixtureBudget(src []byte)capacity.Budget{
 // Commit both records under the same mutex; take the registry read lock
 // for the final binding check and mutation. Revocation cannot interleave
 // with that final check. This is not a durable transaction or admission.
-func(f *fixtureResourceReports)receiveCombined(c *tls.Conn,seq uint64,host,agent capacity.Budget)error{
- if f==nil||f.heartbeats==nil||c==nil||seq==0||!fixtureResourceBound(host)||!fixtureResourceBound(agent){return errHeartbeat}
+func(f *fixtureResourceReports)receiveCombined(c *tls.Conn,session heartbeatSession,seq uint64,host,agent capacity.Budget)error{
+ if f==nil||f.heartbeats==nil||c==nil||seq==0||session.generation==0||!fixtureResourceBound(host)||!fixtureResourceBound(agent){return errHeartbeat}
  h:=f.heartbeats
  h.mu.Lock();defer h.mu.Unlock()
  now,err:=h.observe();if err!=nil{return errHeartbeat}
@@ -39,7 +39,7 @@ func(f *fixtureResourceReports)receiveCombined(c *tls.Conn,seq uint64,host,agent
  if b.HostID!="host-a"||(b.AgentID!="agent-a"&&b.AgentID!="agent-b"){return errHeartbeat}
  h.registry.mu.RLock();defer h.registry.mu.RUnlock()
  current,ok:=h.registry.byAgent[b.AgentID]
- if !ok||current!=b||current.Revoked||f.reports==nil{return errHeartbeat}
+ if !ok||current!=b||current.Revoked||f.reports==nil||session.binding!=b||h.sessions[b.AgentID]!=session.generation{return errHeartbeat}
  if previous,exists:=h.records[b.AgentID];exists{
   if previous.binding!=b||seq<=previous.sequence{return errHeartbeat}
  }else if len(h.records)>=4096{return errHeartbeat}
@@ -56,7 +56,7 @@ func serveFixtureResources(f *fixtureResourceReports,c *tls.Conn)error{
  defer c.NetConn().Close()
  if f==nil||f.heartbeats==nil||c.SetDeadline(time.Now().Add(fixtureWireTimeout))!=nil{return errHeartbeat}
  if c.Handshake()!=nil{return errHeartbeat}
- if _,err:=authorizeFixtureConnection(f.heartbeats.registry,c);err!=nil{return errHeartbeat}
+ session,err:=f.heartbeats.beginSession(c);if err!=nil{return errHeartbeat}
  var challenge [17]byte
  challenge[0]=4
  if _,err:=rand.Read(challenge[1:]);err!=nil{return errHeartbeat}
@@ -64,7 +64,7 @@ func serveFixtureResources(f *fixtureResourceReports,c *tls.Conn)error{
  var frame [resourceFrameSize]byte
  if _,err:=io.ReadFull(c,frame[:]);err!=nil{return errHeartbeat}
  if frame[0]!=5||string(frame[1:17])!=string(challenge[1:]){return errHeartbeat}
- if err:=f.receiveCombined(c,binary.BigEndian.Uint64(frame[17:25]),decodeFixtureBudget(frame[25:57]),decodeFixtureBudget(frame[57:]));err!=nil{return err}
+ if err:=f.receiveCombined(c,session,binary.BigEndian.Uint64(frame[17:25]),decodeFixtureBudget(frame[25:57]),decodeFixtureBudget(frame[57:]));err!=nil{return err}
  frame[0]=6
  return writeFixtureFrame(c,frame[:])
 }
