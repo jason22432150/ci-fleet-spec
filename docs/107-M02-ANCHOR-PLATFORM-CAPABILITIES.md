@@ -55,9 +55,13 @@ Tbsip_Submit_Command 用來提交 TPM command，但 TBS_SUCCESS 只代表 TBS �
 
 此方案可抵抗低權限帳號只回復 SQLite 的情境，但不是硬體單調計數器。能控制 root/Administrator 或系統備份的人仍可能同時回復錨點與資料庫。只能標示 Limited OS Protection。
 
-### Remote Witness（遠端見證）
+### Remote Witness（遠端見證；操作員已核准採用）
 
-獨立主機或服務提供線性化 CAS，可避免本機 SQLite 與本機錨點一起回復。但需要網路、獨立憑證、可用性與服務端備份安全；會改變目前 local-first/offline 架構。此方案不在本任務範圍，需另行核准。
+操作員已明確選擇 AB 方案：Linux／Windows 在 TPM 2.0 NV Extend 完成實機驗證後才可標示 HardwareMonotonic；沒有可用 TPM 或未完成驗證的主機，改由獨立 Raspberry Pi 4B 提供 Remote Witness。Remote Witness 是獨立能力類別，不得標示為 HardwareMonotonic。
+
+Pi 4B 必須提供獨立持久化、線性化 CAS、簽章與部署身分驗證、Pending journal、讀回驗證及 fail-closed 故障語意。網路中斷、逾時、重播、錨點不一致或結果不明時，Controller 必須停止授權相關操作並進入 Recovery Required；不得退回本機錨點或從 SQLite 自動重建。服務端備份及管理平面必須位於受保護的獨立信任域。
+
+此為已核准的架構方向，不代表 Pi 4B 服務、持久化、部署安全或故障恢復已實作／驗證。協定與驗收條件另見 `docs/108-M02-REMOTE-WITNESS-PROTOCOL.md`。
 
 ## 3. TPM NV Extend 候選交易順序
 
@@ -90,9 +94,9 @@ TPM NV Extend 本身不是 Compare-and-Swap。必須由單一受保護 helper �
 建議採能力分級，不要求所有平台假裝擁有相同硬體能力：
 - Linux／Windows：只有 TPM 2.0 NV Extend 完成實機 provisioning、權限隔離、讀回及故障測試後，才提供 HardwareMonotonic。
 - macOS：Secure Enclave 只作裝置綁定簽章；預設 RecoveryOnly。若操作員接受 root/admin 不在保護範圍，可另選 OSProtectedLimited。
-- RemoteWitness 保留為未來獨立選項，不納入目前實作。
+- RemoteWitness 使用 Raspberry Pi 4B，作為沒有已驗證 TPM 2.0 NV Extend 時的獨立錨點；不得冒稱 HardwareMonotonic。
 
-此方案會影響安裝權限、helper IPC、Manifest 簽章格式、跨平台功能差異及備份還原 UX，屬架構／安全政策決策。本文件不自行批准該方案。待操作員核准後，才建立下一個實作任務。
+AB 架構方向已由操作員核准；本文件只記錄決策，不代表實作授權可繞過一般 Git／CI 驗收。Remote Witness 的正式協定、資料模型、故障語意與測試矩陣見 `docs/108-M02-REMOTE-WITNESS-PROTOCOL.md`。TPM HardwareMonotonic 仍須各平台實機驗證。
 
 ## 6. 參考文件
 
@@ -110,6 +114,6 @@ R2F4A：簽章驗證測試已通過。
 R2F4B：SQLite 身分狀態防倒退三平台測試已通過。
 R2F4C：CAS／Pending 故障模型三平台測試已通過；尚無正式外部錨點後端。
 R2F4D：實際 SQLite VACUUM INTO 快照、位元組雜湊、邏輯狀態綁定及中斷測試三平台通過；仍為 disposable fixture，不是正式備份／還原。
-R2F4E：平台能力評估完成，等待架構政策核准。
+R2F4E：平台能力評估完成；操作員已核准 AB 方案（TPM NV Extend 經驗證才標示 HardwareMonotonic；其餘 Linux／Windows 可使用 Pi 4B Remote Witness）。Remote Witness 尚未實作或實機驗證。
 
 P00 維持 NO-GO；PR #1 維持 Draft；無實際 TPM provisioning、系統 helper 安裝、Runner 派送、資料庫還原或實體主機修改。RustSec 嚴格稽核仍阻擋整體 CI。
