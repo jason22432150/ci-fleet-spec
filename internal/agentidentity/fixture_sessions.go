@@ -1,6 +1,10 @@
 package agentidentity
 
-import "crypto/tls"
+import (
+ "context"
+ "crypto/tls"
+ "time"
+)
 
 // heartbeatSession is a controller-local fencing token. It is never sent
 // over the wire and is valid only for this Registry/Controller process.
@@ -19,9 +23,15 @@ func(h *fixtureHeartbeats)beginSession(c *tls.Conn)(heartbeatSession,error){
  state:=c.ConnectionState()
  if !state.HandshakeComplete{return heartbeatSession{},errHeartbeat}
  b,err:=resolveFixtureClient(h.registry,state,now);if err!=nil{return heartbeatSession{},errHeartbeat}
- previous:=h.sessions[b.AgentID]
- if previous==^uint64(0){return heartbeatSession{},errHeartbeat}
- next:=previous+1
+ var next uint64
+ if h.store!=nil{
+  ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
+  next,err=h.store.BeginSession(ctx,b);if err!=nil{return heartbeatSession{},errHeartbeat}
+ }else{
+  previous:=h.sessions[b.AgentID]
+  if previous==^uint64(0){return heartbeatSession{},errHeartbeat}
+  next=previous+1
+ }
  h.sessions[b.AgentID]=next
  return heartbeatSession{binding:b,generation:next},nil
 }
@@ -44,6 +54,10 @@ func(h *fixtureHeartbeats)receiveSession(c *tls.Conn,session heartbeatSession,se
  if exists{
   if previous.binding!=b||seq<=previous.sequence{return errHeartbeat}
  }else if len(h.records)>=4096{return errHeartbeat}
+ if h.store!=nil{
+  ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
+  if err=h.store.AcceptHeartbeat(ctx,b,session.generation,seq);err!=nil{return errHeartbeat}
+ }
  h.records[b.AgentID]=heartbeatRecord{binding:b,sequence:seq,received:now}
  return nil
 }

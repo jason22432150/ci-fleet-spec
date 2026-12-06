@@ -1,6 +1,7 @@
 package agentidentity
 
 import (
+ "context"
  "crypto/rand"
  "crypto/tls"
  "encoding/binary"
@@ -44,6 +45,10 @@ func(f *fixtureResourceReports)receiveCombined(c *tls.Conn,session heartbeatSess
   if previous.binding!=b||seq<=previous.sequence{return errHeartbeat}
  }else if len(h.records)>=4096{return errHeartbeat}
  if old,ok:=f.reports[b.AgentID];ok&&seq<=old.sequence{return errHeartbeat}
+ if h.store!=nil{
+  ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
+  if err=h.store.AcceptHeartbeat(ctx,b,session.generation,seq);err!=nil{return errHeartbeat}
+ }
  h.records[b.AgentID]=heartbeatRecord{b,seq,now}
  f.reports[b.AgentID]=fixtureResourceReport{host:host,agent:agent,sequence:seq}
  return nil
