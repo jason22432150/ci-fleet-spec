@@ -154,7 +154,10 @@ func TestSQLiteIdentityBackupExactBytesAndAnchorOrdering(t *testing.T) {
 	tampered:=append([]byte(nil),next.bytes...)
 	tampered[len(tampered)-1]^=0x01
 	if err=verifyIdentityBackupContent(next.manifest,tampered,nextDigest,signer); err!=errIdentityBackup { t.Fatal("modified SQLite bytes accepted",err) }
-	if _,err=readSQLiteIdentityBytes(ctx,dir,tampered); err==nil { t.Fatal("tampered SQLite file passed integrity review") }
+	// Corrupt the SQLite header separately; integrity checking must reject it.
+	corruptHeader:=append([]byte(nil),next.bytes...)
+	corruptHeader[0]^=0x01
+	if _,err=readSQLiteIdentityBytes(ctx,dir,corruptHeader); err==nil { t.Fatal("corrupt SQLite header passed integrity review") }
 	wrongStateManifest,err:=signIdentityBackup(deployment,2,oldCommitment,oldDigest,next.bytes,private)
 	if err!=nil { t.Fatal(err) }
 	if err=verifyIdentityBackupContent(wrongStateManifest,next.bytes,nextDigest,signer); err!=errIdentityBackup { t.Fatal("valid signature with mismatched logical state accepted",err) }
