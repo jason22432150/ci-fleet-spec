@@ -84,3 +84,61 @@ func TestSQLiteIdentityRemoteWitnessExplicitInitAndPinnedKey(t *testing.T){
  if _,err:=OpenSQLiteRemoteWitnessStore(ctx,db,wid,pub);!errors.Is(err,ErrWitnessStore){t.Fatal("missing operation table accepted",err)}
  if _,err:=InitSQLiteRemoteWitnessStore(ctx,db,wid,pub);!errors.Is(err,ErrWitnessStore){t.Fatal("partial schema reinitialized",err)}
 }
+
+func TestSQLiteIdentityRemoteWitnessHistoryConsistency(t *testing.T){
+ for _,tc:=range []struct{name,mutation string;pending bool}{
+  {"missing earlier revision",`DELETE FROM remote_witness_operation_v2 WHERE revision=2`,false},
+  {"wrong current commitment",`UPDATE remote_witness_operation_v2 SET commitment=randomblob(32) WHERE revision=3`,false},
+  {"wrong last operation",`UPDATE remote_witness_anchor_v1 SET last_operation_id=zeroblob(32)`,false},
+  {"missing pending history",`DELETE FROM remote_witness_operation_v2 WHERE revision=4`,true},
+  {"orphan history",`DELETE FROM remote_witness_anchor_v1`,false},
+ }{
+  t.Run(tc.name,func(t *testing.T){
+   ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
+   db:=openSQLiteIdentityIntegrationFixture(t,filepath.Join(t.TempDir(),"witness.db"))
+   pub,priv:=pairingKeys(t);wid:=sha256.Sum256([]byte("witness"))
+   store,err:=InitSQLiteRemoteWitnessStore(ctx,db,wid,pub);if err!=nil{t.Fatal(err)}
+   dep:=sha256.Sum256([]byte("deployment"));state:=sha256.Sum256([]byte("state"))
+   first:=identityBackupAnchor{deployment:dep,revision:1,commitment:sha256.Sum256([]byte("initial"))}
+   if err=store.Provision(ctx,first);err!=nil{t.Fatal(err)}
+   stable:=identityAnchorRecord{current:first}
+   var pending identityAnchorRecord
+   var manifest identityBackupManifest
+   var op [32]byte
+   for rev:=uint64(2);rev<=4;rev++{
+    manifest,err=signIdentityBackup(dep,rev,stable.current.commitment,state,[]byte{byte(rev)},priv);if err!=nil{t.Fatal(err)}
+    c,e:=manifest.commitment();if e!=nil{t.Fatal(e)}
+    pending=identityAnchorRecord{current:stable.current,pending:identityBackupAnchor{deployment:dep,revision:rev,commitment:c}}
+    op=sha256.Sum256([]byte{byte(rev)})
+    if rev==4&&!tc.pending{break}
+    if err=store.Stage(ctx,stable,pending,manifest,op);err!=nil{t.Fatal(err)}
+    if rev==4{break}
+    stable=identityAnchorRecord{current:pending.pending}
+    if err=store.Finalize(ctx,pending,stable,op);err!=nil{t.Fatal(err)}
+   }
+   if _,err=db.ExecContext(ctx,tc.mutation);err!=nil{t.Fatal(err)}
+   if _,err=OpenSQLiteRemoteWitnessStore(ctx,db,wid,pub);!errors.Is(err,ErrWitnessStore){t.Fatal("inconsistent database opened",err)}
+   if _,err=store.Read(ctx,dep);!errors.Is(err,ErrWitnessStore){t.Fatal("inconsistent anchor read",err)}
+   if tc.pending{
+    if err=store.Finalize(ctx,pending,identityAnchorRecord{current:pending.pending},op);err==nil{t.Fatal("corrupt pending finalized")}
+    var s string;if err=db.QueryRowContext(ctx,`SELECT state FROM remote_witness_anchor_v1`).Scan(&s);err!=nil||s!="PENDING"{t.Fatal("pending changed",s,err)}
+   }else if tc.name=="orphan history"{
+    if err=store.Provision(ctx,first);err==nil{t.Fatal("orphan deployment reprovisioned")}
+   }else{
+    if err=store.Stage(ctx,stable,pending,manifest,op);err==nil{t.Fatal("corrupt history advanced")}
+    var rev int64;var s string
+    if err=db.QueryRowContext(ctx,`SELECT revision,state FROM remote_witness_anchor_v1`).Scan(&rev,&s);err!=nil||rev!=3||s!="STABLE"{t.Fatal("stable state changed",rev,s,err)}
+   }
+  })
+ }
+}
+
+func TestSQLiteIdentityRemoteWitnessRejectsSchemaDrift(t *testing.T){
+ ctx:=context.Background()
+ db:=openSQLiteIdentityIntegrationFixture(t,filepath.Join(t.TempDir(),"witness.db"))
+ pub,_:=pairingKeys(t);wid:=sha256.Sum256([]byte("witness"))
+ if _,err:=InitSQLiteRemoteWitnessStore(ctx,db,wid,pub);err!=nil{t.Fatal(err)}
+ // Identical column names are not sufficient when uniqueness constraints disappear.
+ if _,err:=db.ExecContext(ctx,`DROP TABLE remote_witness_operation_v2; CREATE TABLE remote_witness_operation_v2(deployment_id BLOB,operation_id BLOB,revision INTEGER,commitment BLOB)`);err!=nil{t.Fatal(err)}
+ if _,err:=OpenSQLiteRemoteWitnessStore(ctx,db,wid,pub);!errors.Is(err,ErrWitnessStore){t.Fatal("weakened schema accepted",err)}
+}

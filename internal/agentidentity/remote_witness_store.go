@@ -27,6 +27,79 @@ func validWitnessStoreArgs(ctx context.Context,db *sql.DB,witnessID [32]byte,con
  return ctx!=nil&&ctx.Err()==nil&&db!=nil&&witnessID!=([32]byte{})&&len(controllerKey)==ed25519.PublicKeySize&&!bytes.Equal(controllerKey,make([]byte,ed25519.PublicKeySize))
 }
 
+
+// Keep initialization and restart bound to the same exact reviewed schema.
+var witnessDDL = []struct{name, sql string}{
+ { "remote_witness_meta_v1", `CREATE TABLE remote_witness_meta_v1(singleton INTEGER PRIMARY KEY CHECK(singleton=1),schema_version INTEGER NOT NULL CHECK(schema_version=2),witness_id BLOB NOT NULL CHECK(typeof(witness_id)='blob' AND length(witness_id)=32),controller_key BLOB NOT NULL CHECK(typeof(controller_key)='blob' AND length(controller_key)=32))` },
+ { "remote_witness_anchor_v1", `CREATE TABLE remote_witness_anchor_v1(deployment_id BLOB PRIMARY KEY NOT NULL CHECK(typeof(deployment_id)='blob' AND length(deployment_id)=32),revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND revision>0),commitment BLOB NOT NULL CHECK(typeof(commitment)='blob' AND length(commitment)=32),state TEXT NOT NULL CHECK(state IN ('STABLE','PENDING','RECOVERY_REQUIRED')),pending_revision INTEGER,pending_commitment BLOB,pending_operation_id BLOB,last_operation_id BLOB,CHECK((state='STABLE' AND pending_revision IS NULL AND pending_commitment IS NULL AND pending_operation_id IS NULL) OR (state IN ('PENDING','RECOVERY_REQUIRED') AND pending_revision IS NOT NULL AND typeof(pending_revision)='integer' AND pending_revision=revision+1 AND pending_commitment IS NOT NULL AND typeof(pending_commitment)='blob' AND length(pending_commitment)=32 AND pending_operation_id IS NOT NULL AND typeof(pending_operation_id)='blob' AND length(pending_operation_id)=32)))` },
+ { "remote_witness_operation_v2", `CREATE TABLE remote_witness_operation_v2(deployment_id BLOB NOT NULL CHECK(typeof(deployment_id)='blob' AND length(deployment_id)=32),operation_id BLOB NOT NULL CHECK(typeof(operation_id)='blob' AND length(operation_id)=32),revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND revision>1),commitment BLOB NOT NULL CHECK(typeof(commitment)='blob' AND length(commitment)=32),PRIMARY KEY(deployment_id,operation_id),UNIQUE(deployment_id,revision))` },
+}
+
+// The unique revision index plus a contiguous count and bounds establish
+// that every accepted revision has an operation record. Both the current
+// and pending tips must match their exact history row. This is consistency
+// checking, not authentication of a maliciously rewritten whole database.
+const witnessAnchorConsistent = `
+ typeof(remote_witness_anchor_v1.deployment_id)='blob'
+ AND length(remote_witness_anchor_v1.deployment_id)=32
+ AND remote_witness_anchor_v1.deployment_id<>zeroblob(32)
+ AND typeof(remote_witness_anchor_v1.revision)='integer'
+ AND remote_witness_anchor_v1.revision>=1
+ AND typeof(remote_witness_anchor_v1.commitment)='blob'
+ AND length(remote_witness_anchor_v1.commitment)=32
+ AND remote_witness_anchor_v1.commitment<>zeroblob(32)
+ AND (
+   (remote_witness_anchor_v1.revision=1 AND remote_witness_anchor_v1.last_operation_id IS NULL)
+   OR (remote_witness_anchor_v1.revision>1 AND EXISTS (
+      SELECT 1 FROM remote_witness_operation_v2 o
+      WHERE o.deployment_id=remote_witness_anchor_v1.deployment_id
+      AND o.revision=remote_witness_anchor_v1.revision
+      AND o.commitment=remote_witness_anchor_v1.commitment
+      AND o.operation_id=remote_witness_anchor_v1.last_operation_id))
+ )
+ AND (
+   (remote_witness_anchor_v1.state='STABLE'
+    AND remote_witness_anchor_v1.pending_revision IS NULL
+    AND remote_witness_anchor_v1.pending_commitment IS NULL
+    AND remote_witness_anchor_v1.pending_operation_id IS NULL)
+   OR (remote_witness_anchor_v1.state='PENDING'
+    AND remote_witness_anchor_v1.revision<9223372036854775807
+    AND remote_witness_anchor_v1.pending_revision=remote_witness_anchor_v1.revision+1
+    AND EXISTS (
+      SELECT 1 FROM remote_witness_operation_v2 o
+      WHERE o.deployment_id=remote_witness_anchor_v1.deployment_id
+      AND o.revision=remote_witness_anchor_v1.pending_revision
+      AND o.commitment=remote_witness_anchor_v1.pending_commitment
+      AND o.operation_id=remote_witness_anchor_v1.pending_operation_id))
+ )
+ AND (SELECT count(*) FROM remote_witness_operation_v2 o
+      WHERE o.deployment_id=remote_witness_anchor_v1.deployment_id)
+     = remote_witness_anchor_v1.revision-1
+       + CASE WHEN remote_witness_anchor_v1.state='PENDING' THEN 1 ELSE 0 END
+ AND NOT EXISTS (
+      SELECT 1 FROM remote_witness_operation_v2 o
+      WHERE o.deployment_id=remote_witness_anchor_v1.deployment_id
+      AND (typeof(o.revision)<>'integer' OR o.revision<2
+       OR o.revision>remote_witness_anchor_v1.revision
+          + CASE WHEN remote_witness_anchor_v1.state='PENDING' THEN 1 ELSE 0 END
+       OR typeof(o.operation_id)<>'blob' OR length(o.operation_id)<>32 OR o.operation_id=zeroblob(32)
+       OR typeof(o.commitment)<>'blob' OR length(o.commitment)<>32 OR o.commitment=zeroblob(32)))
+`
+
+func validateWitnessDatabase(ctx context.Context,tx *sql.Tx) error {
+ var integrity string
+ if err:=tx.QueryRowContext(ctx,`PRAGMA integrity_check`).Scan(&integrity);err!=nil||integrity!="ok"{return ErrWitnessStore}
+ var count int
+ if err:=tx.QueryRowContext(ctx,`SELECT count(*) FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'`).Scan(&count);err!=nil||count!=len(witnessDDL){return ErrWitnessStore}
+ for _,entry:=range witnessDDL{
+  var ddl string
+  if err:=tx.QueryRowContext(ctx,`SELECT sql FROM sqlite_master WHERE type='table' AND name=?`,entry.name).Scan(&ddl);err!=nil||ddl!=entry.sql{return ErrWitnessStore}
+ }
+ if err:=tx.QueryRowContext(ctx,`SELECT count(*) FROM remote_witness_operation_v2 o WHERE NOT EXISTS (SELECT 1 FROM remote_witness_anchor_v1 a WHERE a.deployment_id=o.deployment_id)`).Scan(&count);err!=nil||count!=0{return ErrWitnessStore}
+ if err:=tx.QueryRowContext(ctx,`SELECT count(*) FROM remote_witness_anchor_v1 WHERE COALESCE((`+witnessAnchorConsistent+`),0)=0`).Scan(&count);err!=nil||count!=0{return ErrWitnessStore}
+ return nil
+}
+
 // InitSQLiteRemoteWitnessStore is an explicit operator-only initialization
 // primitive for a fresh, independently protected database. Never call it
 // automatically after an Open failure.
@@ -35,12 +108,8 @@ func InitSQLiteRemoteWitnessStore(ctx context.Context,db *sql.DB,witnessID [32]b
  tx,err:=db.BeginTx(ctx,nil);if err!=nil{return nil,ErrWitnessStore}
  defer tx.Rollback()
  var count int
- if err=tx.QueryRowContext(ctx,`SELECT count(*) FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'`).Scan(&count);err!=nil||count!=0{return nil,ErrWitnessStore}
- for _,q:=range []string{
- `CREATE TABLE remote_witness_meta_v1(singleton INTEGER PRIMARY KEY CHECK(singleton=1),schema_version INTEGER NOT NULL CHECK(schema_version=2),witness_id BLOB NOT NULL CHECK(typeof(witness_id)='blob' AND length(witness_id)=32),controller_key BLOB NOT NULL CHECK(typeof(controller_key)='blob' AND length(controller_key)=32))`,
- `CREATE TABLE remote_witness_anchor_v1(deployment_id BLOB PRIMARY KEY NOT NULL CHECK(typeof(deployment_id)='blob' AND length(deployment_id)=32),revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND revision>0),commitment BLOB NOT NULL CHECK(typeof(commitment)='blob' AND length(commitment)=32),state TEXT NOT NULL CHECK(state IN ('STABLE','PENDING','RECOVERY_REQUIRED')),pending_revision INTEGER,pending_commitment BLOB,pending_operation_id BLOB,last_operation_id BLOB,CHECK((state='STABLE' AND pending_revision IS NULL AND pending_commitment IS NULL AND pending_operation_id IS NULL) OR (state IN ('PENDING','RECOVERY_REQUIRED') AND pending_revision IS NOT NULL AND typeof(pending_revision)='integer' AND pending_revision=revision+1 AND pending_commitment IS NOT NULL AND typeof(pending_commitment)='blob' AND length(pending_commitment)=32 AND pending_operation_id IS NOT NULL AND typeof(pending_operation_id)='blob' AND length(pending_operation_id)=32)))`,
- `CREATE TABLE remote_witness_operation_v2(deployment_id BLOB NOT NULL CHECK(typeof(deployment_id)='blob' AND length(deployment_id)=32),operation_id BLOB NOT NULL CHECK(typeof(operation_id)='blob' AND length(operation_id)=32),revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND revision>1),commitment BLOB NOT NULL CHECK(typeof(commitment)='blob' AND length(commitment)=32),PRIMARY KEY(deployment_id,operation_id),UNIQUE(deployment_id,revision))`,
- }{if _,err=tx.ExecContext(ctx,q);err!=nil{return nil,ErrWitnessStore}}
+ if err=tx.QueryRowContext(ctx,`SELECT count(*) FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'`).Scan(&count);err!=nil||count!=0{return nil,ErrWitnessStore}
+ for _,entry:=range witnessDDL{if _,err=tx.ExecContext(ctx,entry.sql);err!=nil{return nil,ErrWitnessStore}}
  if _,err=tx.ExecContext(ctx,`INSERT INTO remote_witness_meta_v1(singleton,schema_version,witness_id,controller_key) VALUES(1,?,?,?)`,witnessSchemaVersion,witnessID[:],[]byte(controllerKey));err!=nil{return nil,ErrWitnessStore}
  if err=tx.Commit();err!=nil{return nil,ErrWitnessStore}
  return OpenSQLiteRemoteWitnessStore(ctx,db,witnessID,controllerKey)
@@ -56,24 +125,21 @@ func OpenSQLiteRemoteWitnessStore(ctx context.Context,db *sql.DB,witnessID [32]b
  var storedID,storedKey []byte
  if err=tx.QueryRowContext(ctx,`SELECT count(*) FROM remote_witness_meta_v1`).Scan(&count);err!=nil||count!=1{return nil,ErrWitnessStore}
  if err=tx.QueryRowContext(ctx,`SELECT schema_version,witness_id,controller_key FROM remote_witness_meta_v1 WHERE singleton=1`).Scan(&version,&storedID,&storedKey);err!=nil||version!=witnessSchemaVersion||!bytes.Equal(storedID,witnessID[:])||!bytes.Equal(storedKey,controllerKey){return nil,ErrWitnessStore}
- for _,q:=range []string{
- `SELECT deployment_id,revision,commitment,state,pending_revision,pending_commitment,pending_operation_id,last_operation_id FROM remote_witness_anchor_v1 LIMIT 0`,
- `SELECT deployment_id,operation_id,revision,commitment FROM remote_witness_operation_v2 LIMIT 0`,
- }{rows,e:=tx.QueryContext(ctx,q);if e!=nil{return nil,ErrWitnessStore};if e=rows.Close();e!=nil{return nil,ErrWitnessStore}}
+ if err=validateWitnessDatabase(ctx,tx);err!=nil{return nil,err}
  if err=tx.Commit();err!=nil{return nil,ErrWitnessStore}
  return &SQLiteRemoteWitnessStore{db:db,witnessID:witnessID,controllerKey:append(ed25519.PublicKey(nil),controllerKey...)},nil
 }
 
 func(s *SQLiteRemoteWitnessStore)Provision(ctx context.Context,initial identityBackupAnchor)error{
  if s==nil||s.db==nil||ctx==nil||ctx.Err()!=nil||!initial.valid()||initial.revision!=1{return ErrWitnessStore}
- res,err:=s.db.ExecContext(ctx,`INSERT INTO remote_witness_anchor_v1(deployment_id,revision,commitment,state) VALUES(?,?,?,'STABLE') ON CONFLICT(deployment_id) DO NOTHING`,initial.deployment[:],int64(initial.revision),initial.commitment[:]);if err!=nil{return ErrWitnessStore}
+ res,err:=s.db.ExecContext(ctx,`INSERT INTO remote_witness_anchor_v1(deployment_id,revision,commitment,state) SELECT ?,?,?,'STABLE' WHERE NOT EXISTS (SELECT 1 FROM remote_witness_operation_v2 WHERE deployment_id=?) ON CONFLICT(deployment_id) DO NOTHING`,initial.deployment[:],int64(initial.revision),initial.commitment[:],initial.deployment[:]);if err!=nil{return ErrWitnessStore}
  n,err:=res.RowsAffected();if err!=nil||n!=1{return ErrWitnessConflict};return nil
 }
 
 func(s *SQLiteRemoteWitnessStore)Read(ctx context.Context,deployment [32]byte)(identityAnchorRecord,error){
  if s==nil||s.db==nil||ctx==nil||ctx.Err()!=nil||deployment==([32]byte{}){return identityAnchorRecord{},ErrWitnessStore}
  var revision int64;var commitment []byte;var state string;var pr sql.NullInt64;var pc,po []byte
- err:=s.db.QueryRowContext(ctx,`SELECT revision,commitment,state,pending_revision,pending_commitment,pending_operation_id FROM remote_witness_anchor_v1 WHERE deployment_id=?`,deployment[:]).Scan(&revision,&commitment,&state,&pr,&pc,&po)
+ err:=s.db.QueryRowContext(ctx,`SELECT revision,commitment,state,pending_revision,pending_commitment,pending_operation_id FROM remote_witness_anchor_v1 WHERE deployment_id=? AND (`+witnessAnchorConsistent+`)`,deployment[:]).Scan(&revision,&commitment,&state,&pr,&pc,&po)
  if err!=nil||revision<=0||len(commitment)!=32{return identityAnchorRecord{},ErrWitnessStore}
  current:=identityBackupAnchor{deployment:deployment,revision:uint64(revision)};copy(current.commitment[:],commitment)
  if !current.valid(){return identityAnchorRecord{},ErrWitnessStore}
@@ -91,7 +157,7 @@ func(s *SQLiteRemoteWitnessStore)Stage(ctx context.Context,old,next identityAnch
  raw,err:=manifest.message();if err!=nil||!ed25519.Verify(s.controllerKey,raw,manifest.signature[:]){return ErrWitnessStore}
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return ErrWitnessStore}
  defer tx.Rollback()
- res,err:=tx.ExecContext(ctx,`UPDATE remote_witness_anchor_v1 SET state='PENDING',pending_revision=?,pending_commitment=?,pending_operation_id=? WHERE deployment_id=? AND revision=? AND commitment=? AND state='STABLE'`,int64(next.pending.revision),next.pending.commitment[:],operationID[:],old.current.deployment[:],int64(old.current.revision),old.current.commitment[:])
+ res,err:=tx.ExecContext(ctx,`UPDATE remote_witness_anchor_v1 SET state='PENDING',pending_revision=?,pending_commitment=?,pending_operation_id=? WHERE deployment_id=? AND revision=? AND commitment=? AND state='STABLE' AND (`+witnessAnchorConsistent+`)`,int64(next.pending.revision),next.pending.commitment[:],operationID[:],old.current.deployment[:],int64(old.current.revision),old.current.commitment[:])
  if err!=nil{return ErrWitnessStore};n,err:=res.RowsAffected();if err!=nil||n!=1{return ErrWitnessConflict}
  res,err=tx.ExecContext(ctx,`INSERT INTO remote_witness_operation_v2(deployment_id,operation_id,revision,commitment) VALUES(?,?,?,?) ON CONFLICT DO NOTHING`,old.current.deployment[:],operationID[:],int64(next.pending.revision),next.pending.commitment[:])
  if err!=nil{return ErrWitnessStore};n,err=res.RowsAffected();if err!=nil{return ErrWitnessStore};if n!=1{return ErrWitnessConflict}
@@ -101,7 +167,7 @@ func(s *SQLiteRemoteWitnessStore)Stage(ctx context.Context,old,next identityAnch
 
 func(s *SQLiteRemoteWitnessStore)Finalize(ctx context.Context,pending,stable identityAnchorRecord,operationID [32]byte)error{
  if s==nil||s.db==nil||ctx==nil||ctx.Err()!=nil||operationID==([32]byte{})||stable.current.revision>uint64(maxIdentityStoreInt64)||!validAnchorFinalizeTransition(pending,stable){return ErrWitnessStore}
- res,err:=s.db.ExecContext(ctx,`UPDATE remote_witness_anchor_v1 SET revision=?,commitment=?,state='STABLE',pending_revision=NULL,pending_commitment=NULL,pending_operation_id=NULL,last_operation_id=? WHERE deployment_id=? AND revision=? AND commitment=? AND state='PENDING' AND pending_revision=? AND pending_commitment=? AND pending_operation_id=? AND EXISTS (SELECT 1 FROM remote_witness_operation_v2 o WHERE o.deployment_id=remote_witness_anchor_v1.deployment_id AND o.operation_id=remote_witness_anchor_v1.pending_operation_id AND o.revision=remote_witness_anchor_v1.pending_revision AND o.commitment=remote_witness_anchor_v1.pending_commitment)`,int64(stable.current.revision),stable.current.commitment[:],operationID[:],pending.current.deployment[:],int64(pending.current.revision),pending.current.commitment[:],int64(pending.pending.revision),pending.pending.commitment[:],operationID[:])
+ res,err:=s.db.ExecContext(ctx,`UPDATE remote_witness_anchor_v1 SET revision=?,commitment=?,state='STABLE',pending_revision=NULL,pending_commitment=NULL,pending_operation_id=NULL,last_operation_id=? WHERE deployment_id=? AND revision=? AND commitment=? AND state='PENDING' AND pending_revision=? AND pending_commitment=? AND pending_operation_id=? AND (`+witnessAnchorConsistent+`)`,int64(stable.current.revision),stable.current.commitment[:],operationID[:],pending.current.deployment[:],int64(pending.current.revision),pending.current.commitment[:],int64(pending.pending.revision),pending.pending.commitment[:],operationID[:])
  if err!=nil{return ErrWitnessStore};n,err:=res.RowsAffected();if err!=nil||n!=1{return ErrWitnessConflict}
  got,err:=s.Read(ctx,stable.current.deployment);if err!=nil||got!=stable{return ErrWitnessStore};return nil
 }
