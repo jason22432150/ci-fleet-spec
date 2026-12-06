@@ -43,15 +43,18 @@ func(s *SQLiteRemoteWitnessStore)Read(ctx context.Context,deployment [32]byte)(i
  err:=s.db.QueryRowContext(ctx,`SELECT revision,commitment,state,pending_revision,pending_commitment,pending_operation_id FROM remote_witness_anchor_v1 WHERE deployment_id=?`,deployment[:]).Scan(&revision,&commitment,&state,&pr,&pc,&po)
  if err!=nil||revision<=0||len(commitment)!=32{return identityAnchorRecord{},ErrWitnessStore}
  current:=identityBackupAnchor{deployment:deployment,revision:uint64(revision)};copy(current.commitment[:],commitment)
+ if !current.valid(){return identityAnchorRecord{},ErrWitnessStore}
  if state=="STABLE"{if pr.Valid||len(pc)!=0||len(po)!=0{return identityAnchorRecord{},ErrWitnessStore};return identityAnchorRecord{current:current},nil}
- if state!="PENDING"||!pr.Valid||pr.Int64!=revision+1||len(pc)!=32||len(po)!=32{return identityAnchorRecord{},ErrWitnessStore}
+ if state!="PENDING"||revision==maxIdentityStoreInt64||!pr.Valid||pr.Int64!=revision+1||len(pc)!=32||len(po)!=32{return identityAnchorRecord{},ErrWitnessStore}
  pending:=identityBackupAnchor{deployment:deployment,revision:uint64(pr.Int64)};copy(pending.commitment[:],pc)
+ var operation [32]byte;copy(operation[:],po)
+ if !pending.valid()||operation==([32]byte{}){return identityAnchorRecord{},ErrWitnessStore}
  return identityAnchorRecord{current:current,pending:pending},nil
 }
 
 // Each conditional UPDATE is a single SQLite atomic statement (the CAS linearization point).
 func(s *SQLiteRemoteWitnessStore)Stage(ctx context.Context,old,next identityAnchorRecord,manifest identityBackupManifest,operationID [32]byte)error{
- if s==nil||s.db==nil||ctx==nil||ctx.Err()!=nil||operationID==([32]byte{})||!validAnchorStageTransition(old,next,manifest){return ErrWitnessStore}
+ if s==nil||s.db==nil||ctx==nil||ctx.Err()!=nil||operationID==([32]byte{})||next.pending.revision>uint64(maxIdentityStoreInt64)||!validAnchorStageTransition(old,next,manifest){return ErrWitnessStore}
  raw,err:=manifest.message();if err!=nil||!ed25519.Verify(s.controllerKey,raw,manifest.signature[:]){return ErrWitnessStore}
  res,err:=s.db.ExecContext(ctx,`UPDATE remote_witness_anchor_v1 SET state='PENDING',pending_revision=?,pending_commitment=?,pending_operation_id=? WHERE deployment_id=? AND revision=? AND commitment=? AND state='STABLE'`,int64(next.pending.revision),next.pending.commitment[:],operationID[:],old.current.deployment[:],int64(old.current.revision),old.current.commitment[:])
  if err!=nil{return ErrWitnessStore};n,err:=res.RowsAffected();if err!=nil||n!=1{return ErrWitnessConflict}
@@ -59,7 +62,7 @@ func(s *SQLiteRemoteWitnessStore)Stage(ctx context.Context,old,next identityAnch
 }
 
 func(s *SQLiteRemoteWitnessStore)Finalize(ctx context.Context,pending,stable identityAnchorRecord,operationID [32]byte)error{
- if s==nil||s.db==nil||ctx==nil||ctx.Err()!=nil||operationID==([32]byte{})||!validAnchorFinalizeTransition(pending,stable){return ErrWitnessStore}
+ if s==nil||s.db==nil||ctx==nil||ctx.Err()!=nil||operationID==([32]byte{})||stable.current.revision>uint64(maxIdentityStoreInt64)||!validAnchorFinalizeTransition(pending,stable){return ErrWitnessStore}
  res,err:=s.db.ExecContext(ctx,`UPDATE remote_witness_anchor_v1 SET revision=?,commitment=?,state='STABLE',pending_revision=NULL,pending_commitment=NULL,pending_operation_id=NULL,last_operation_id=? WHERE deployment_id=? AND revision=? AND commitment=? AND state='PENDING' AND pending_revision=? AND pending_commitment=? AND pending_operation_id=?`,int64(stable.current.revision),stable.current.commitment[:],operationID[:],pending.current.deployment[:],int64(pending.current.revision),pending.current.commitment[:],int64(pending.pending.revision),pending.pending.commitment[:],operationID[:])
  if err!=nil{return ErrWitnessStore};n,err:=res.RowsAffected();if err!=nil||n!=1{return ErrWitnessConflict}
  got,err:=s.Read(ctx,stable.current.deployment);if err!=nil||got!=stable{return ErrWitnessStore};return nil

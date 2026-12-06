@@ -17,3 +17,9 @@
 sqliteintegration+cgo 測試使用 t.TempDir，涵蓋一次性 Provision、缺失 anchor 拒絕、非 genesis Provision 拒絕、12 個並行 Stage、Pending 重新開啟讀回、Finalize 與重複 Finalize 拒絕。不連接真實 Pi、不接觸正式資料。
 
 mTLS、遠端 RPC、operation receipt 簽章、systemd、Pi 4B 部署、斷電故障注入與 Controller 整合尚未完成。不得宣稱 RemoteWitness 已正式可用。
+
+## R02 — CI coverage correction
+
+CI #240 (2a2761815ac806028bf0037b921a7ce832df0e64) had eight successful jobs and one failed strict RustSec advisory job. The Ubuntu job log showed that the integration command selects ^TestSQLiteIdentity, which did not match the two original TestSQLiteRemoteWitness names. R01 therefore had no actual Witness SQLite integration execution evidence. Rename both tests to TestSQLiteIdentityRemoteWitness*, preserving the existing CI selector and all checks. Add invalid-signature and wrong-operation rejection assertions, and close/reopen the actual SQLite connection pool before reading both Pending and Stable. Reject out-of-range revisions before conversion to signed SQLite INTEGER and invalid zero commitments / zero pending operation IDs on read. Await matching new CI logs; no claim of test success yet. RustSec is unchanged; no waiver.
+
+Remaining storage hardening: durable operation-ID history (last_operation_id alone does not prevent reuse across older completed operations), persistent trusted controller-key binding, explicit schema provisioning versus restart, signed finalize/readback proof, malformed SQLite row and crash/power-loss tests. The current core is not authorized for production or network exposure. A close/reopen fixture is not a process crash or power-loss test.
