@@ -1,6 +1,6 @@
 # M02-R2F4G — Raspberry Pi 4B Remote Witness Protocol
 
-狀態：DESIGN / OPERATOR-APPROVED ARCHITECTURE / NOT IMPLEMENTED。
+狀態：DESIGN / OPERATOR-APPROVED ARCHITECTURE / IMPLEMENTATION IN PROGRESS；尚未部署或正式啟用。
 
 操作員已核准 AB 方案：
 - A：Linux／Windows 只有在 TPM 2.0 NV Extend 完成 provisioning、讀回、權限隔離及故障測試後，才可標示 `HardwareMonotonic`。
@@ -158,3 +158,11 @@ Commit 後重新讀回並比對，再回傳簽章收據。若 ACK 遺失，Contr
 ## 10. 非目標
 
 本階段不實作自動 failover、多 Witness quorum、跨 Pi HA、雲端 Witness、離線寫入佇列、遠端自動修復或自動重新配對。這些會擴大一致性與信任模型，需另行設計及核准。
+
+## 11. R2F4I implementation tracking
+
+R01 adds a disposable SQLite schema-v3 per-deployment Controller ACL persistence foundation in the Witness store. The anchor Provision transaction creates a revision-zero ACL sentinel; signed REGISTER/REVOKE operations advance a CAS revision and retain revoked tombstones plus operation history. Exact certificate DER SHA-256, Controller ID, independent transaction-signing public key and permission bits are persisted. Missing ACL sentinel, malformed history or mismatched schema is fail-closed; no automatic migration or repair.
+
+R01 does not yet authenticate a TLS connection against these ACL rows. The online path still uses the earlier pinned-key fixture methods. R02 must derive the principal only from server-side verified TLS ConnectionState, compare the exact leaf certificate fingerprint and URI SAN to the persisted row, then enforce the stored transaction key and permissions within the same SQLite transaction as Stage/Finalize. Until then this is persistence groundwork only, not a deployed mTLS service or admission authority.
+
+The SQLite ACL history is not hardware monotonic and cannot resist full Pi disk-image rollback. This remains explicitly outside the RemoteWitness guarantee when Pi storage and its independent backup/management trust domain are both compromised.
