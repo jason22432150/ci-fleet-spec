@@ -196,7 +196,7 @@ jobs:
 
   desktop-compile-probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     defaults:
@@ -291,6 +291,13 @@ jobs:
           set -euo pipefail
           python3 scripts/test-linux-native-readiness.py
           dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" python3 scripts/linux-native-lifecycle.py
+
+      - name: Isolated chrono candidate Linux compile check
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          python3 scripts/probe-chrono-resolver.py --linux-check
+          git diff --exit-code -- src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/rust-toolchain.toml src-tauri/tauri.conf.json
 
   desktop-native-build:
     strategy:

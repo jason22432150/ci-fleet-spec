@@ -1,4 +1,5 @@
 """Disposable resolver experiment; never an application dependency or audit waiver."""
+import argparse
 import copy
 import hashlib
 import io
@@ -17,6 +18,17 @@ LOCK_SHA = "bb80969d9618c7a3e1d4c78db852d7c66a2cef3b666afc0f98d1dec7b6caf8ac"
 CRATE_SHA = "56cb1ca7c93ae63d6439b5250f6b6b040f7e121f32e5dd2f5d523dd4149b3204"
 PREFIX = "chrono_0_4?/"
 LIMIT = 16 * 1024 * 1024
+TARGETS = ("x86_64-unknown-linux-gnu", "aarch64-apple-darwin",
+           "x86_64-apple-darwin", "x86_64-pc-windows-msvc")
+REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
+EXPECTED_REMOVED = {
+    ("serde_with", VERSION, REGISTRY),
+    ("chrono", "0.4.45", REGISTRY),
+    ("android_system_properties", "0.1.7", REGISTRY),
+    ("iana-time-zone", "0.1.65", REGISTRY),
+    ("iana-time-zone-haiku", "0.1.2", REGISTRY),
+    ("num-traits", "0.2.19", REGISTRY),
+}
 
 
 def require(ok, msg):
@@ -48,13 +60,51 @@ def packages(raw):
     return result
 
 
+def verify_candidate(old, new):
+    added = set(new) - set(old)
+    removed = set(old) - set(new)
+    changed = {k for k in new.keys() & old.keys() if new[k] != old[k]}
+    local = ("serde_with", VERSION, "local")
+    upstream = ("serde_with", VERSION, REGISTRY)
+    require(added == {local} and removed == EXPECTED_REMOVED and not changed,
+            "Candidate differs from CI #250 reviewed dependency delta")
+    expected = dict(old[upstream])
+    expected.pop("source")
+    expected.pop("checksum")
+    expected["dependencies"] = [d for d in expected["dependencies"]
+                                if d != "chrono"]
+    require(new[local] == expected, "Unexpected local serde_with lock entry")
+    require(all(k[0] != "chrono" for k in new), "Candidate still contains chrono")
+
+
+def inspect_targets(app, env):
+    for target in TARGETS:
+        result = subprocess.run(
+            ["cargo", "+1.100.1", "tree", "--locked", "--target", target,
+             "--edges", "normal,build,dev", "--prefix", "none", "--format", "{p} {f}"],
+            cwd=app, env=env, check=True, text=True, encoding="utf-8",
+            capture_output=True, timeout=180)
+        lines = result.stdout.splitlines()
+        require(any(line.startswith("cifleet-desktop v0.0.1") for line in lines),
+                "Missing application root")
+        parents = [line for line in lines if line.startswith("serde_with v3.25.0 ")]
+        require(parents and all("chrono_0_4" not in line for line in parents),
+                "Missing candidate serde_with or activated chrono feature")
+        require(not any(line.startswith("chrono v") for line in lines),
+                "Unexpected selected chrono dependency")
+        print("CANDIDATE GRAPH PASS:", target, flush=True)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--linux-check", action="store_true",
+                        help="Compile-check the isolated candidate on a prepared Linux runner")
+    args = parser.parse_args()
     project = Path(__file__).resolve().parents[1] / "src-tauri"
     original = (project / "Cargo.lock").read_bytes()
     require(hashlib.sha256(original).hexdigest() == LOCK_SHA, "Unexpected application lock")
     old = packages(original)
-    registry = "registry+https://github.com/rust-lang/crates.io-index"
-    key = ("serde_with", VERSION, registry)
+    key = ("serde_with", VERSION, REGISTRY)
     require(old[key]["checksum"] == CRATE_SHA, "Unexpected serde_with checksum")
     with tempfile.TemporaryDirectory(prefix="cifleet-chrono-probe-") as tmp:
         root = Path(tmp)
@@ -63,6 +113,10 @@ def main():
         for name in ("Cargo.toml", "Cargo.lock", "build.rs"):
             shutil.copyfile(project / name, app / name)
         shutil.copytree(project / "src", app / "src")
+        if args.linux_check:
+            shutil.copyfile(project / "tauri.conf.json", app / "tauri.conf.json")
+            shutil.copytree(project / "icons", app / "icons")
+            shutil.copytree(project.parent / "dist", root / "dist")
         with urllib.request.urlopen(
             "https://static.crates.io/crates/serde_with/serde_with-3.25.0.crate", timeout=30
         ) as response:
@@ -92,15 +146,18 @@ def main():
         added, removed = sorted(new.keys() - old.keys()), sorted(old.keys() - new.keys())
         changed = sorted(k for k in new.keys() & old.keys() if new[k] != old[k])
         print("EXPERIMENTAL added:", added, "removed:", removed, "changed:", changed, flush=True)
-        require(added == [("serde_with", VERSION, "local")] and key in removed,
-                "Unexpected new dependency identity or patch not selected")
-        require(all(k[0] != "chrono" for k in new), "Candidate still contains chrono")
-        # No registry checksum/version changes; retained registry packages may only
-        # lose dependency edges, never gain new ones.
-        for k in changed:
-            a, b = dict(old[k]), dict(new[k])
-            old_edges, new_edges = set(a.pop("dependencies", [])), set(b.pop("dependencies", []))
-            require(a == b and new_edges <= old_edges, "Unexpected retained package mutation")
+        verify_candidate(old, new)
+        candidate = (app / "Cargo.lock").read_bytes()
+        if args.linux_check:
+            # No compiled output or registry cache is shared with the regular build.
+            env["CARGO_TARGET_DIR"] = str(root / "target")
+            inspect_targets(app, env)
+            subprocess.run(["cargo", "+1.100.1", "check", "--locked", "--target",
+                            "x86_64-unknown-linux-gnu"], cwd=app, env=env,
+                           check=True, timeout=720)
+            require((app / "Cargo.lock").read_bytes() == candidate,
+                    "Candidate lock changed during check")
+            print("CANDIDATE LINUX CHECK PASS: no link, launch or release", flush=True)
         require((project / "Cargo.lock").read_bytes() == original, "Application lock changed")
         print("EXPERIMENT PASS: chrono absent from scratch lock; no production approval", flush=True)
 
