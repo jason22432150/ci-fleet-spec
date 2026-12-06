@@ -41,22 +41,22 @@ func TestSQLiteIdentityRemoteWitnessSignedTransition(t *testing.T){
  }{
   t.Run(tc.name,func(t *testing.T){
    r:=a.request;tc.mutate(&r)
-   if _,e:=s.signedTransition(ctx,r,m,witnessFinalizeProof{},wk);e==nil{t.Fatal("tampered request accepted")}
+   if _,e:=s.signedTransitionFixture(ctx,r,m,witnessFinalizeProof{},wk);e==nil{t.Fatal("tampered request accepted")}
    if got,e:=s.Read(ctx,dep);e!=nil||got!=old{t.Fatal("invalid request mutated anchor",e)}
   })
  }
- if _,e:=s.signedTransition(ctx,a.request,m,witnessFinalizeProof{},ck);e==nil{t.Fatal("controller key accepted as witness key")}
- prepared,err:=s.signedTransition(ctx,a.request,m,witnessFinalizeProof{},wk);if err!=nil{t.Fatal(err)}
+ if _,e:=s.signedTransitionFixture(ctx,a.request,m,witnessFinalizeProof{},ck);e==nil{t.Fatal("controller key accepted as witness key")}
+ prepared,err:=s.signedTransitionFixture(ctx,a.request,m,witnessFinalizeProof{},wk);if err!=nil{t.Fatal(err)}
  if err=a.consume(prepared);err!=nil{t.Fatal(err)}
  if err=a.consume(prepared);!errors.Is(err,ErrWitnessStore){t.Fatal("reused prepare receipt accepted",err)}
- if _,e:=s.signedTransition(ctx,a.request,m,witnessFinalizeProof{},wk);e==nil{t.Fatal("prepare replay accepted")}
+ if _,e:=s.signedTransitionFixture(ctx,a.request,m,witnessFinalizeProof{},wk);e==nil{t.Fatal("prepare replay accepted")}
  fresh:=attempt(witnessPrepare)
  if e:=fresh.consume(prepared);e==nil{t.Fatal("old receipt accepted for new request")}
  f:=attempt(witnessFinalize)
- if _,e:=s.signedTransition(ctx,f.request,m,witnessFinalizeProof{},wk);e==nil{t.Fatal("missing finalize proof accepted")}
+ if _,e:=s.signedTransitionFixture(ctx,f.request,m,witnessFinalizeProof{},wk);e==nil{t.Fatal("missing finalize proof accepted")}
  if got,e:=s.Read(ctx,dep);e!=nil||got!=pending{t.Fatal("pending changed",e)}
  proof,err:=signWitnessFinalizeProof(wid,pending,op,m,backup,state,ck);if err!=nil{t.Fatal(err)}
- finalized,err:=s.signedTransition(ctx,f.request,m,proof,wk);if err!=nil{t.Fatal(err)}
+ finalized,err:=s.signedTransitionFixture(ctx,f.request,m,proof,wk);if err!=nil{t.Fatal(err)}
  // A Prepare receipt cannot satisfy Finalize, even with the same operation.
  other:=attempt(witnessFinalize)
  if e:=other.consume(prepared);e==nil{t.Fatal("cross-operation receipt accepted")}
@@ -80,6 +80,6 @@ func TestSQLiteIdentityRemoteWitnessSignedTransition(t *testing.T){
  expiredVerifier:=&witnessTransitionAttempt{ctx:expired,request:f.request,witnessKey:wp}
  if e:=expiredVerifier.consume(finalized);e==nil{t.Fatal("cancelled receipt accepted")}
  if err=f.consume(finalized);err!=nil{t.Fatal(err)}
- if _,e:=s.signedTransition(ctx,f.request,m,proof,wk);e==nil{t.Fatal("finalize replay accepted")}
+ if _,e:=s.signedTransitionFixture(ctx,f.request,m,proof,wk);e==nil{t.Fatal("finalize replay accepted")}
  if got,e:=s.Read(ctx,dep);e!=nil||got!=stable{t.Fatal("finalize state mismatch",e)}
 }

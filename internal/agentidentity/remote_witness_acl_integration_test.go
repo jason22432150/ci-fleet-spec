@@ -29,7 +29,8 @@ func witnessACLFixture(t *testing.T,path string)(*SQLiteRemoteWitnessStore,*sql.
 func makeWitnessACLRequest(t *testing.T,wid,dep,controllerID,certHash [32]byte,signing ed25519.PublicKey,action witnessControllerACLAction,expected uint64,op [32]byte,permissions uint32,admin ed25519.PrivateKey)witnessControllerACLProof{
  t.Helper()
  var key [ed25519.PublicKeySize]byte;copy(key[:],signing)
- r:=witnessControllerACLRequest{action:action,witnessID:wid,deploymentID:dep,controllerID:controllerID,certificateSHA256:certHash,signingKey:key,permissions:permissions,expectedRevision:expected,operationID:op}
+ uri,err:=witnessControllerURI("witness.fixture.invalid",dep,controllerID);if err!=nil{t.Fatal(err)}
+  r:=witnessControllerACLRequest{action:action,witnessID:wid,deploymentID:dep,controllerID:controllerID,controllerURI:uri,certificateSHA256:certHash,signingKey:key,permissions:permissions,expectedRevision:expected,operationID:op}
  p,err:=signWitnessControllerACL(r,admin);if err!=nil{t.Fatal(err)}
  return p
 }
@@ -45,7 +46,7 @@ func TestSQLiteIdentityRemoteWitnessControllerAuthorizationLifecycle(t *testing.
  register:=makeWitnessACLRequest(t,wid,dep,id,cert,controllerPub,witnessControllerRegister,0,sha256.Sum256([]byte("acl-register-one")),perms,adminPriv)
  if err:=store.ApplyControllerAuthorization(ctx,register);err!=nil{t.Fatal("register",err)}
  got,err:=store.ReadControllerAuthorization(ctx,dep,id)
- if err!=nil||got.state!="ACTIVE"||got.revision!=1||got.aclRevision!=1||got.certificateSHA256!=cert||!ed25519.PublicKey(got.signingKey[:]).Equal(controllerPub)||got.permissions!=perms{t.Fatal("register readback",got,err)}
+ if err!=nil||got.state!="ACTIVE"||got.controllerURI!=register.request.controllerURI||got.revision!=1||got.aclRevision!=1||got.certificateSHA256!=cert||!ed25519.PublicKey(got.signingKey[:]).Equal(controllerPub)||got.permissions!=perms{t.Fatal("register readback",got,err)}
  if err=store.ApplyControllerAuthorization(ctx,register);!errors.Is(err,ErrWitnessConflict){t.Fatal("replay register accepted",err)}
  bad:=register;bad.signature[0]^=1
  if err=store.ApplyControllerAuthorization(ctx,bad);!errors.Is(err,ErrWitnessStore){t.Fatal("bad admin signature accepted",err)}
@@ -58,7 +59,7 @@ func TestSQLiteIdentityRemoteWitnessControllerAuthorizationLifecycle(t *testing.
  revoke:=makeWitnessACLRequest(t,wid,dep,id,cert,controllerPub,witnessControllerRevoke,2,sha256.Sum256([]byte("acl-revoke-one")),perms,adminPriv)
  if err=store.ApplyControllerAuthorization(ctx,revoke);err!=nil{t.Fatal("revoke",err)}
  got,err=store.ReadControllerAuthorization(ctx,dep,id)
- if err!=nil||got.state!="REVOKED"||got.revision!=3||got.aclRevision!=3{t.Fatal("revoke readback",got,err)}
+ if err!=nil||got.state!="REVOKED"||got.controllerURI!=revoke.request.controllerURI||got.revision!=3||got.aclRevision!=3{t.Fatal("revoke readback",got,err)}
  got,err=store.ReadControllerAuthorization(ctx,dep,id2)
  if err!=nil||got.state!="ACTIVE"||got.revision!=2||got.aclRevision!=3{t.Fatal("other peer changed",got,err)}
  if err=store.ApplyControllerAuthorization(ctx,revoke);!errors.Is(err,ErrWitnessConflict){t.Fatal("revoke replay accepted",err)}

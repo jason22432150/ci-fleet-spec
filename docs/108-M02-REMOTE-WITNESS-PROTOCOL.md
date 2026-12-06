@@ -166,3 +166,12 @@ R01 adds a disposable SQLite schema-v3 per-deployment Controller ACL persistence
 R01 does not yet authenticate a TLS connection against these ACL rows. The online path still uses the earlier pinned-key fixture methods. R02 must derive the principal only from server-side verified TLS ConnectionState, compare the exact leaf certificate fingerprint and URI SAN to the persisted row, then enforce the stored transaction key and permissions within the same SQLite transaction as Stage/Finalize. Until then this is persistence groundwork only, not a deployed mTLS service or admission authority.
 
 The SQLite ACL history is not hardware monotonic and cannot resist full Pi disk-image rollback. This remains explicitly outside the RemoteWitness guarantee when Pi storage and its independent backup/management trust domain are both compromised.
+
+
+## R02 implementation addendum — Controller certificate identity
+
+The implemented canonical URI SAN is spiffe://<trust-domain>/deployments/<deployment-id-hex>/controllers/<controller-id-hex>, with lowercase 64-character hexadecimal IDs and a lowercase DNS trust domain. The exact URI SAN is operator-signed and persisted in the per-deployment ACL; it is not accepted from the transition request.
+
+The Witness derives identity from the live server-side TLS connection, requires a full verified TLS 1.3 client-auth handshake, rejects session resumption, checks the leaf certificate validity window on each operation, and matches both the exact leaf DER SHA-256 and exact URI SAN to the ACTIVE ACL row. If the TLS certificate uses Ed25519, its public key must not equal the independent transaction signing key. The per-deployment transaction key and operation-specific permission are checked in the same SQLite write transaction as Prepare/Finalize. REGISTER/REVOKE take the same writer reservation, so revocation is ordered against anchor mutation.
+
+This is implemented at the in-process transition boundary and integration-tested with real TLS handshakes. Authenticated standalone Read, a production listener, enrollment service, Pi 4B installation and physical failure testing remain outstanding.

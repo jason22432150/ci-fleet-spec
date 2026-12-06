@@ -83,3 +83,16 @@ Important boundary: R01 persists the authorization records but does not yet bind
 SQLite ACL revision/history is durable within the Pi database but is not a hardware monotonic counter. A complete rollback of the Pi's own storage image can roll back ACL tombstones and history. This is within the explicitly documented RemoteWitness trust boundary; deployment backup/management must remain separately protected. No claim of anti-rollback against Pi root/physical storage rollback.
 
 No new dependencies, production migration, Pi deployment, TLS listener, key provisioning, or RustSec waiver.
+
+
+## R09 — Verified mTLS principal and transaction-bound ACL (schema v4)
+
+The R02 implementation supersedes the disposable v3 ACL fixture with fresh-only schema v4. Each Controller ACL row now stores the exact operator-approved canonical URI SAN in addition to the exact leaf DER SHA-256, independent transaction public key, permission bits and ACTIVE/REVOKED tombstone. The ACL v2 signed request binds the URI SAN as a length-prefixed canonical field.
+
+The Witness accepts a server-side TLS connection only after a completed, non-resumed TLS 1.3 handshake with a verified client certificate. The leaf must be clientAuth-only, non-CA, digital-signature capable, currently within its validity window, and contain exactly one URI SAN and no DNS/IP/email SANs. The URI binds deployment and Controller IDs; its exact string and the leaf DER fingerprint must both match the persisted ACL row. If the leaf key is Ed25519, it must differ from the independent transaction public key.
+
+The per-deployment transaction key verifies transition requests, manifests and Finalize assertions. Prepare and Finalize permissions are enforced separately. ACL lookup, permission check, anchor CAS and signed transaction-snapshot readback occur within one SQLite write transaction. REGISTER/REVOKE use the same ACL-row writer reservation, making revocation linearizable against Stage/Finalize. A revoked peer on an already-established TLS connection is rejected on its next operation.
+
+Tests added: real TLS 1.3 mTLS handshake over an in-memory pipe; successful Prepare/Finalize; established-connection revocation; transaction-key mismatch; TLS/transaction key reuse rejection; Prepare-only permission denial for Finalize; exact certificate fingerprint mismatch; URI SAN mismatch; and concurrent Stage/REVOKE serialization.
+
+Offline fixture Stage/Finalize/signed-Read helpers are compiled only in the SQLite integration-test build. Authenticated standalone Read and the production network listener remain future work. This is not a deployed service.

@@ -51,28 +51,6 @@ func witnessReadReceiptMessage(r witnessReadReceipt) ([]byte,error) {
 	return raw,nil
 }
 
-// The caller must supply an independently protected Witness signing key.
-// The offline fixture has no key provisioning/rotation or transport auth.
-func(s *SQLiteRemoteWitnessStore) signedRead(ctx context.Context,deployment,challenge [32]byte,key ed25519.PrivateKey)(witnessReadReceipt,error){
-	if s==nil || ctx==nil || ctx.Err()!=nil || challenge==([32]byte{}) || len(key)!=ed25519.PrivateKeySize {
-		return witnessReadReceipt{},ErrWitnessStore
-	}
-	pub:=key.Public().(ed25519.PublicKey)
-	if bytes.Equal(pub,s.controllerKey) || bytes.Equal(pub,make([]byte,ed25519.PublicKeySize)) {
-		return witnessReadReceipt{},ErrWitnessStore
-	}
-	record,operation,err:=s.readWitnessRecord(ctx,deployment)
-	if err!=nil{return witnessReadReceipt{},err}
-	r:=witnessReadReceipt{witnessID:s.witnessID,challenge:challenge,record:record,operationID:operation}
-	raw,err:=witnessReadReceiptMessage(r)
-	if err!=nil{return witnessReadReceipt{},err}
-	copy(r.signature[:],ed25519.Sign(key,raw))
-	if ctx.Err()!=nil || !ed25519.Verify(pub,raw,r.signature[:]) {
-		return witnessReadReceipt{},ErrWitnessStore
-	}
-	return r,nil
-}
-
 // Controller-side one-shot verifier. Construct per request, with a pinned
 // Witness public key from trusted configuration. Never copy or reuse it.
 // RPC deadlines and transport authorization are separate future requirements.

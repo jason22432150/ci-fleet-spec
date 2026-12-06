@@ -32,7 +32,7 @@ func TestSQLiteIdentityRemoteWitnessSignedRead(t *testing.T){
 	}
 	read:=func(c *witnessReadChallenge)witnessReadReceipt{
 		t.Helper()
-		r,e:=store.signedRead(ctx,dep,c.nonce,witnessPriv)
+		r,e:=store.signedReadFixture(ctx,dep,c.nonce,witnessPriv)
 		if e!=nil{t.Fatal(e)}
 		return r
 	}
@@ -49,9 +49,9 @@ func TestSQLiteIdentityRemoteWitnessSignedRead(t *testing.T){
 	old:=read(c)
 	check(c,old,stable,[32]byte{})
 	reject(c,old)
-	if _,e:=store.signedRead(ctx,dep,newChallenge().nonce,controllerPriv);!errors.Is(e,ErrWitnessStore){t.Fatal("controller key reused as witness key",e)}
-	if _,e:=store.signedRead(ctx,dep,[32]byte{},witnessPriv);!errors.Is(e,ErrWitnessStore){t.Fatal("zero challenge accepted",e)}
-	if _,e:=store.signedRead(ctx,sha256.Sum256([]byte("missing")),newChallenge().nonce,witnessPriv);!errors.Is(e,ErrWitnessStore){t.Fatal("missing anchor signed",e)}
+	if _,e:=store.signedReadFixture(ctx,dep,newChallenge().nonce,controllerPriv);!errors.Is(e,ErrWitnessStore){t.Fatal("controller key reused as witness key",e)}
+	if _,e:=store.signedReadFixture(ctx,dep,[32]byte{},witnessPriv);!errors.Is(e,ErrWitnessStore){t.Fatal("zero challenge accepted",e)}
+	if _,e:=store.signedReadFixture(ctx,sha256.Sum256([]byte("missing")),newChallenge().nonce,witnessPriv);!errors.Is(e,ErrWitnessStore){t.Fatal("missing anchor signed",e)}
 	state:=sha256.Sum256([]byte("state"))
 	backup:=[]byte("snapshot")
 	m,err:=signIdentityBackup(dep,2,first.commitment,state,backup,controllerPriv)
@@ -59,7 +59,7 @@ func TestSQLiteIdentityRemoteWitnessSignedRead(t *testing.T){
 	commitment,err:=m.commitment()
 	if err!=nil{t.Fatal(err)}
 	pending:=identityAnchorRecord{current:first,pending:identityBackupAnchor{deployment:dep,revision:2,commitment:commitment}}
-	if err=store.Stage(ctx,stable,pending,m,op);err!=nil{t.Fatal(err)}
+	if err=store.stageFixture(ctx,stable,pending,m,op);err!=nil{t.Fatal(err)}
 	c=newChallenge()
 	reject(c,old)
 	reject(c,read(c)) // failed verification also consumes the request
@@ -94,7 +94,7 @@ func TestSQLiteIdentityRemoteWitnessSignedRead(t *testing.T){
 	proof,err:=signWitnessFinalizeProof(wid,pending,op,m,backup,state,controllerPriv)
 	if err!=nil{t.Fatal(err)}
 	stable=identityAnchorRecord{current:pending.pending}
-	if err=store.Finalize(ctx,pending,stable,op,proof);err!=nil{t.Fatal(err)}
+	if err=store.finalizeFixture(ctx,pending,stable,op,proof);err!=nil{t.Fatal(err)}
 	c=newChallenge()
 	check(c,read(c),stable,op)
 	// Concurrent consumers cannot both accept a single receipt.

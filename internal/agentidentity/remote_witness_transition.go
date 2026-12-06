@@ -4,6 +4,7 @@ import (
  "bytes"
  "context"
  "crypto/ed25519"
+ "crypto/tls"
  "crypto/rand"
  "crypto/sha256"
  "encoding/binary"
@@ -110,32 +111,66 @@ func(a *witnessTransitionAttempt)consume(receipt witnessTransitionReceipt)error{
 // Offline service boundary: authentication and exact CAS before signing a
 // fresh readback. A lost or mismatched response never authorizes a retry.
 // Network authentication, key provisioning and deployment ACLs are separate.
-func(s *SQLiteRemoteWitnessStore) signedTransition(ctx context.Context,r witnessTransitionRequest,m identityBackupManifest,proof witnessFinalizeProof,key ed25519.PrivateKey)(witnessTransitionReceipt,error){
+// signedTransition is the only authenticated Witness transition boundary.
+// The server-side TLS connection supplies identity; request fields never do.
+// Authorization, transaction-key verification, anchor CAS and the signed
+// readback snapshot share one SQLite write transaction. The receipt is returned
+// only after that transaction commits successfully.
+func(s *SQLiteRemoteWitnessStore) signedTransition(ctx context.Context,peer *tls.Conn,r witnessTransitionRequest,m identityBackupManifest,proof witnessFinalizeProof,key ed25519.PrivateKey)(witnessTransitionReceipt,error){
  fail:=func()(witnessTransitionReceipt,error){return witnessTransitionReceipt{},ErrWitnessStore}
- if s==nil||!liveWitnessRequest(ctx)||r.witnessID!=s.witnessID||len(key)!=ed25519.PrivateKeySize{return fail()}
- pub:=key.Public().(ed25519.PublicKey)
- if bytes.Equal(pub,s.controllerKey)||bytes.Equal(pub,make([]byte,ed25519.PublicKeySize)){return fail()}
+ if s==nil||s.db==nil||!liveWitnessRequest(ctx)||r.witnessID!=s.witnessID||len(key)!=ed25519.PrivateKeySize{return fail()}
+ witnessPublic:=key.Public().(ed25519.PublicKey)
+ if bytes.Equal(witnessPublic,s.controllerKey)||bytes.Equal(witnessPublic,make([]byte,ed25519.PublicKeySize)){return fail()}
+ principal,err:=witnessTLSPrincipalFromConn(peer)
+ if err!=nil||principal.deploymentID!=r.pending.current.deployment{return fail()}
  raw,err:=witnessTransitionMessage(r)
- if err!=nil||len(s.controllerKey)!=ed25519.PublicKeySize||!ed25519.Verify(s.controllerKey,raw,r.signature[:]){return fail()}
- // Validate the actual private key before any durable state change.
- if !ed25519.Verify(pub,raw,ed25519.Sign(key,raw)){return fail()}
- if !validAnchorStageTransition(identityAnchorRecord{current:r.pending.current},r.pending,m){return fail()}
+ if err!=nil||!validAnchorStageTransition(identityAnchorRecord{current:r.pending.current},r.pending,m){return fail()}
+ permission:=uint32(0)
  switch r.kind{
  case witnessPrepare:
   if proof!=(witnessFinalizeProof{}){return fail()}
-  err=s.Stage(ctx,identityAnchorRecord{current:r.pending.current},r.pending,m,r.operationID)
+  permission=witnessControllerPermissionPrepare
  case witnessFinalize:
   if proof.manifest!=m{return fail()}
-  err=s.Finalize(ctx,r.pending,transitionExpected(r),r.operationID,proof)
- default:return fail()
+  permission=witnessControllerPermissionFinalize
+ default:
+  return fail()
+ }
+
+ tx,err:=s.db.BeginTx(ctx,nil)
+ if err!=nil{return fail()}
+ defer tx.Rollback()
+ authorization,err:=s.authorizeControllerTx(ctx,tx,principal,permission)
+ if err!=nil{return fail()}
+ onlineKey:=ed25519.PublicKey(authorization.signingKey[:])
+ if bytes.Equal(witnessPublic,onlineKey)||!ed25519.Verify(onlineKey,raw,r.signature[:]){return fail()}
+ if !ed25519.Verify(witnessPublic,raw,ed25519.Sign(key,raw)){return fail()}
+
+ switch r.kind{
+ case witnessPrepare:
+  err=stageWitnessTransitionTx(ctx,tx,identityAnchorRecord{current:r.pending.current},r.pending,m,r.operationID,onlineKey)
+ case witnessFinalize:
+  err=finalizeWitnessTransitionTx(ctx,tx,s,r.pending,transitionExpected(r),r.operationID,proof,onlineKey)
  }
  if err!=nil{return witnessTransitionReceipt{},err}
- snap,err:=s.signedRead(ctx,r.pending.current.deployment,r.challenge,key)
- if err!=nil||snap.record!=transitionExpected(r)||snap.operationID!=r.operationID{return fail()}
- digest,err:=witnessTransitionDigest(r);if err!=nil{return fail()}
- receipt:=witnessTransitionReceipt{requestDigest:digest,snapshot:snap}
- raw,err=witnessTransitionReceiptMessage(receipt);if err!=nil{return fail()}
- copy(receipt.signature[:],ed25519.Sign(key,raw))
- if ctx.Err()!=nil||!ed25519.Verify(pub,raw,receipt.signature[:]){return fail()}
+
+ // Read our own writes before commit so the receipt cannot race a subsequent
+ // Finalize/Prepare. A failed commit never releases this signed receipt.
+ record,operation,err:=readWitnessRecordQuery(ctx,tx,principal.deploymentID)
+ if err!=nil||record!=transitionExpected(r)||operation!=r.operationID{return fail()}
+ snapshot:=witnessReadReceipt{witnessID:s.witnessID,challenge:r.challenge,record:record,operationID:operation}
+ snapshotRaw,err:=witnessReadReceiptMessage(snapshot)
+ if err!=nil{return fail()}
+ copy(snapshot.signature[:],ed25519.Sign(key,snapshotRaw))
+ if !ed25519.Verify(witnessPublic,snapshotRaw,snapshot.signature[:]){return fail()}
+ digest,err:=witnessTransitionDigest(r)
+ if err!=nil{return fail()}
+ receipt:=witnessTransitionReceipt{requestDigest:digest,snapshot:snapshot}
+ receiptRaw,err:=witnessTransitionReceiptMessage(receipt)
+ if err!=nil{return fail()}
+ copy(receipt.signature[:],ed25519.Sign(key,receiptRaw))
+ if ctx.Err()!=nil||!ed25519.Verify(witnessPublic,receiptRaw,receipt.signature[:]){return fail()}
+ if err=tx.Commit();err!=nil{return fail()}
+ if ctx.Err()!=nil{return fail()}
  return receipt,nil
 }
