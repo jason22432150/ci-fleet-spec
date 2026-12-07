@@ -470,5 +470,13 @@ jobs:
         run: |
           set -euo pipefail
           rustup toolchain install 1.100.1 --profile minimal
-          python3 dashboard/scripts/probe-chrono-resolver.py --reproduce
+          python3 dashboard/scripts/probe-chrono-resolver.py --reproduce --export-lock "$RUNNER_TEMP/cifleet-reviewed-Cargo.lock"
           git diff --exit-code -- dashboard/src-tauri/Cargo.toml dashboard/src-tauri/Cargo.lock dashboard/src-tauri/rust-toolchain.toml
+      - name: Upload reproduced lock for approved adoption
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cifleet-reviewed-candidate-lock
+          path: ${{ runner.temp }}/cifleet-reviewed-Cargo.lock
+          if-no-files-found: error
+          retention-days: 7

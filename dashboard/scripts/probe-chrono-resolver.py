@@ -316,7 +316,9 @@ def main():
                         help="Run hosted Windows native candidate lifecycle smoke")
     parser.add_argument("--reproduce", action="store_true",
                         help="Resolve a second independent copy and compare exact candidate inputs")
+    parser.add_argument("--export-lock", type=Path, help="Export independently reproduced Cargo lock for reviewed adoption")
     args = parser.parse_args()
+    require(not args.export_lock or args.reproduce, "Lock export requires independent reproduction")
     require(not args.reproduce or not (args.native_build or args.audit_tool),
             "Reproduction mode must be isolated from build and audit")
     require(not args.linux_runtime or args.native_build == "x86_64-unknown-linux-gnu",
@@ -401,7 +403,12 @@ def main():
         verify_lock_identity((app / "Cargo.lock").read_bytes())
         print("CANDIDATE PINNED IDENTITY PASS: reviewed CI #255 inputs", flush=True)
         require((project / "Cargo.lock").read_bytes() == original, "Application lock changed")
-        print("EXPERIMENT PASS: chrono absent from scratch lock; no production approval", flush=True)
+        if args.export_lock:
+            with args.export_lock.open("xb") as output:
+                output.write(candidate)
+            verify_lock_identity(args.export_lock.read_bytes())
+            print("ADOPTION INPUT EXPORT PASS: exact generated lock; not yet installed", flush=True)
+        print("EXPERIMENT PASS: chrono absent from scratch lock; no production adoption", flush=True)
 
 
 if __name__ == "__main__":
