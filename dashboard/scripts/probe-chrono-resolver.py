@@ -5,7 +5,7 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
@@ -19,6 +19,11 @@ VERSION = "3.25.0"
 LOCK_SHA = "bb80969d9618c7a3e1d4c78db852d7c66a2cef3b666afc0f98d1dec7b6caf8ac"
 CRATE_SHA = "56cb1ca7c93ae63d6439b5250f6b6b040f7e121f32e5dd2f5d523dd4149b3204"
 PREFIX = "chrono_0_4?/"
+EXPECTED_FORWARDING = {
+    ("alloc", "chrono_0_4?/alloc"),
+    ("std", "chrono_0_4?/clock"),
+    ("std", "chrono_0_4?/std"),
+}
 LIMIT = 16 * 1024 * 1024
 TARGETS = ("x86_64-unknown-linux-gnu", "aarch64-apple-darwin",
            "x86_64-apple-darwin", "x86_64-pc-windows-msvc")
@@ -47,12 +52,80 @@ def rewrite_manifest(raw):
         if removed:
             changes.extend((name, v) for v in removed)
             expected["features"][name] = [v for v in values if v not in removed]
-    require(changes, "No weak chrono forwarding found")
+    require(len(changes) == len(EXPECTED_FORWARDING) and set(changes) == EXPECTED_FORWARDING,
+            "Unexpected weak chrono forwarding delta")
     # Published Cargo manifests use one quoted feature entry per line.
     after, count = re.subn(r'^\s*"chrono_0_4\?/[^"\n]+",\s*$', '', raw, flags=re.M)
     require(count == len(changes) and tomllib.loads(after) == expected,
             "Manifest transformation changed unexpected fields")
     return after, changes
+
+
+def file_inventory(folder):
+    result = {}
+    for p in sorted(folder.rglob("*")):
+        require(not p.is_symlink(), "Unexpected symlink in crate")
+        if p.is_dir():
+            continue
+        require(p.is_file(), "Unexpected nonregular crate member")
+        relative = p.relative_to(folder).as_posix()
+        result[relative] = (p.stat().st_size, hashlib.sha256(p.read_bytes()).hexdigest())
+    require("Cargo.toml" in result, "Missing crate manifest")
+    return result
+
+
+def inventory_digest(inventory):
+    return hashlib.sha256(json.dumps(inventory, sort_keys=True, separators=(",", ":"),
+                                     ensure_ascii=True).encode("ascii")).hexdigest()
+
+
+def materialize(archive, root):
+    require(len(archive) <= LIMIT and hashlib.sha256(archive).hexdigest() == CRATE_SHA,
+            "Unverified crate archive")
+    folder = "serde_with-" + VERSION
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tf:
+        members = tf.getmembers()
+        require(len(members) <= 4096 and sum(m.size for m in members) <= 64 * LIMIT,
+                "Unexpected archive size")
+        names = set()
+        for member in members:
+            name = member.name.rstrip("/") if member.isdir() else member.name
+            parts = PurePosixPath(name).parts
+            require((member.isfile() or member.isdir()) and parts
+                    and parts[0] == folder and "\\" not in name
+                    and all(part not in ("", ".", "..") and ":" not in part for part in parts)
+                    and name == "/".join(parts), "Unexpected archive member")
+            require(name.casefold() not in names, "Duplicate or case-colliding archive member")
+            names.add(name.casefold())
+        tf.extractall(root, members=members, filter="data")
+    crate = root / folder
+    before = file_inventory(crate)
+    manifest = crate / "Cargo.toml"
+    patched, changes = rewrite_manifest(manifest.read_bytes().decode("utf-8"))
+    print("EXPERIMENTAL weak feature forwarding removed:", changes, flush=True)
+    manifest.write_bytes(patched.encode("utf-8"))
+    after = file_inventory(crate)
+    require(before.keys() == after.keys()
+            and {p for p in before if before[p] != after[p]} == {"Cargo.toml"},
+            "Unexpected crate source modification")
+    print("CANDIDATE SOURCE INVENTORY:", len(after), "upstream", inventory_digest(before),
+          "patched", inventory_digest(after), flush=True)
+    return crate, after
+
+
+def resolve_candidate(project, root, original, env):
+    app = root / "app"
+    app.mkdir()
+    for name in ("Cargo.toml", "build.rs"):
+        shutil.copyfile(project / name, app / name)
+    (app / "Cargo.lock").write_bytes(original)
+    shutil.copytree(project / "src", app / "src")
+    with (app / "Cargo.toml").open("ab") as stream:
+        stream.write(b'\n[patch.crates-io]\nserde_with = { path = "../serde_with-3.25.0" }\n')
+    subprocess.run(["cargo", "+1.100.1", "update", "-p", "serde_with@3.25.0",
+                    "--precise", VERSION], cwd=app, env=env, check=True, timeout=180)
+    verify_candidate(packages(original), packages((app / "Cargo.lock").read_bytes()))
+    return app
 
 
 def packages(raw):
@@ -219,7 +292,11 @@ def main():
     parser.add_argument("--audit-tool", type=Path, help="Run strict candidate and upstream-identity advisory scans")
     parser.add_argument("--linux-runtime", action="store_true",
                         help="Run unchanged Linux smoke suites on the isolated linked binary")
+    parser.add_argument("--reproduce", action="store_true",
+                        help="Resolve a second independent copy and compare exact candidate inputs")
     args = parser.parse_args()
+    require(not args.reproduce or not (args.native_build or args.audit_tool),
+            "Reproduction mode must be isolated from build and audit")
     require(not args.linux_runtime or args.native_build == "x86_64-unknown-linux-gnu",
             "Runtime experiment requires a native Linux build")
     require(not (args.audit_tool and args.native_build), "Select one experiment mode")
@@ -231,46 +308,37 @@ def main():
     require(old[key]["checksum"] == CRATE_SHA, "Unexpected serde_with checksum")
     with tempfile.TemporaryDirectory(prefix="cifleet-chrono-probe-") as tmp:
         root = Path(tmp)
-        app = root / "app"
-        app.mkdir()
-        for name in ("Cargo.toml", "Cargo.lock", "build.rs"):
-            shutil.copyfile(project / name, app / name)
-        shutil.copytree(project / "src", app / "src")
-        if args.native_build:
-            shutil.copyfile(project / "tauri.conf.json", app / "tauri.conf.json")
-            shutil.copytree(project / "icons", app / "icons")
-            shutil.copytree(project.parent / "dist", root / "dist")
         with urllib.request.urlopen(
             "https://static.crates.io/crates/serde_with/serde_with-3.25.0.crate", timeout=30
         ) as response:
             archive = response.read(LIMIT + 1)
-        require(len(archive) <= LIMIT and hashlib.sha256(archive).hexdigest() == CRATE_SHA,
-                "Unverified crate archive")
-        folder = "serde_with-" + VERSION
-        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tf:
-            members = tf.getmembers()
-            require(len(members) <= 4096 and sum(m.size for m in members) <= 64 * LIMIT,
-                    "Unexpected archive size")
-            require(all((m.isfile() or m.isdir()) and
-                        (m.name == folder or m.name.startswith(folder + "/")) for m in members),
-                    "Unexpected archive member")
-            tf.extractall(root, members=members, filter="data")
-        manifest = root / folder / "Cargo.toml"
-        after, changes = rewrite_manifest(manifest.read_text(encoding="utf-8"))
-        print("EXPERIMENTAL weak feature forwarding removed:", changes, flush=True)
-        manifest.write_text(after, encoding="utf-8")
-        with (app / "Cargo.toml").open("a", encoding="utf-8") as stream:
-            stream.write('\n[patch.crates-io]\nserde_with = { path = "../serde_with-3.25.0" }\n')
+        crate, source_inventory = materialize(archive, root)
         env = dict(os.environ, CARGO_HOME=str(root / "cargo-home"),
                    CARGO_REGISTRIES_CRATES_IO_PROTOCOL="sparse", CARGO_TERM_COLOR="never")
-        subprocess.run(["cargo", "+1.100.1", "update", "-p", "serde_with@3.25.0",
-                        "--precise", VERSION], cwd=app, env=env, check=True, timeout=180)
+        app = resolve_candidate(project, root, original, env)
+        if args.native_build:
+            shutil.copyfile(project / "tauri.conf.json", app / "tauri.conf.json")
+            shutil.copytree(project / "icons", app / "icons")
+            shutil.copytree(project.parent / "dist", root / "dist")
         new = packages((app / "Cargo.lock").read_bytes())
         added, removed = sorted(new.keys() - old.keys()), sorted(old.keys() - new.keys())
         changed = sorted(k for k in new.keys() & old.keys() if new[k] != old[k])
         print("EXPERIMENTAL added:", added, "removed:", removed, "changed:", changed, flush=True)
         verify_candidate(old, new)
         candidate = (app / "Cargo.lock").read_bytes()
+        print("CANDIDATE LOCK SHA256:", hashlib.sha256(candidate).hexdigest(), flush=True)
+        if args.reproduce:
+            other = root / "independent"
+            other.mkdir()
+            other_crate, other_inventory = materialize(archive, other)
+            other_env = dict(env, CARGO_HOME=str(other / "cargo-home"))
+            other_app = resolve_candidate(project, other, original, other_env)
+            require(other_inventory == source_inventory
+                    and file_inventory(other_crate) == source_inventory,
+                    "Reproduced crate differs")
+            require((other_app / "Cargo.lock").read_bytes() == candidate,
+                    "Independent Cargo resolution differs")
+            print("CANDIDATE REPRODUCTION PASS: identical source inventory and lock bytes", flush=True)
         if args.audit_tool:
             scan_candidate(args.audit_tool.resolve(strict=True), app, root, env, original, candidate)
         if args.native_build:
@@ -295,6 +363,7 @@ def main():
                 linux_runtime(project, root, binary)
                 require((app / "Cargo.lock").read_bytes() == candidate,
                         "Candidate lock changed during runtime smoke")
+        require(file_inventory(crate) == source_inventory, "Candidate source changed during experiment")
         require((project / "Cargo.lock").read_bytes() == original, "Application lock changed")
         print("EXPERIMENT PASS: chrono absent from scratch lock; no production approval", flush=True)
 

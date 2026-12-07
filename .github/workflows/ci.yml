@@ -442,6 +442,7 @@ jobs:
           # Warnings also block acceptance until explicitly reviewed.
           python3 "$GITHUB_WORKSPACE/dashboard/scripts/test-rust-advisory-review.py"
           python3 "$GITHUB_WORKSPACE/dashboard/scripts/test-chrono-candidate-audit.py"
+          python3 "$GITHUB_WORKSPACE/dashboard/scripts/test-chrono-provenance.py"
           status=0
           "$audit_root/tool/bin/cargo-audit" audit --file "$lock" --deny warnings --json > "$audit_root/report.json" || status=$?
           python3 "$GITHUB_WORKSPACE/dashboard/scripts/review-rust-advisory.py" "$audit_root/report.json" "$lock" "$status"
@@ -465,5 +466,5 @@ jobs:
         run: |
           set -euo pipefail
           rustup toolchain install 1.100.1 --profile minimal
-          python3 dashboard/scripts/probe-chrono-resolver.py
+          python3 dashboard/scripts/probe-chrono-resolver.py --reproduce
           git diff --exit-code -- dashboard/src-tauri/Cargo.toml dashboard/src-tauri/Cargo.lock dashboard/src-tauri/rust-toolchain.toml
