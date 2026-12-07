@@ -398,13 +398,17 @@ jobs:
           python ../scripts/verify-rust-lock.py
           git diff --exit-code -- Cargo.toml Cargo.lock rust-toolchain.toml tauri.conf.json
 
-      - name: Isolated chrono candidate native link check
-        timeout-minutes: 30
+      - name: Isolated chrono candidate native link and Windows lifecycle check
+        timeout-minutes: 35
         env:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          python scripts/probe-chrono-resolver.py --native-build "$TARGET"
+          if [ "$TARGET" = x86_64-pc-windows-msvc ]; then
+            python scripts/probe-chrono-resolver.py --native-build "$TARGET" --windows-runtime
+          else
+            python scripts/probe-chrono-resolver.py --native-build "$TARGET"
+          fi
           git diff --exit-code -- src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/rust-toolchain.toml src-tauri/tauri.conf.json
 
   desktop-rust-advisory:

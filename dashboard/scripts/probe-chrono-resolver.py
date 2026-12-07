@@ -312,6 +312,8 @@ def main():
     parser.add_argument("--audit-tool", type=Path, help="Run strict candidate and upstream-identity advisory scans")
     parser.add_argument("--linux-runtime", action="store_true",
                         help="Run unchanged Linux smoke suites on the isolated linked binary")
+    parser.add_argument("--windows-runtime", action="store_true",
+                        help="Run hosted Windows native candidate lifecycle smoke")
     parser.add_argument("--reproduce", action="store_true",
                         help="Resolve a second independent copy and compare exact candidate inputs")
     args = parser.parse_args()
@@ -319,6 +321,8 @@ def main():
             "Reproduction mode must be isolated from build and audit")
     require(not args.linux_runtime or args.native_build == "x86_64-unknown-linux-gnu",
             "Runtime experiment requires a native Linux build")
+    require(not args.windows_runtime or args.native_build == "x86_64-pc-windows-msvc",
+            "Windows runtime experiment requires a native Windows build")
     require(not (args.audit_tool and args.native_build), "Select one experiment mode")
     project = Path(__file__).resolve().parents[1] / "src-tauri"
     original = (project / "Cargo.lock").read_bytes()
@@ -383,6 +387,15 @@ def main():
                 linux_runtime(project, root, binary)
                 require((app / "Cargo.lock").read_bytes() == candidate,
                         "Candidate lock changed during runtime smoke")
+            if args.windows_runtime:
+                digest = hashlib.sha256(binary.read_bytes()).digest()
+                subprocess.run([sys.executable, str(project.parent / "scripts" / "windows-native-lifecycle.py"),
+                                str(binary)], check=True, timeout=240)
+                require(hashlib.sha256(binary.read_bytes()).digest() == digest,
+                        "Candidate executable changed during Windows runtime")
+                require((app / "Cargo.lock").read_bytes() == candidate,
+                        "Candidate lock changed during Windows runtime")
+                print("CANDIDATE RUNTIME PASS: windows-native-lifecycle.py", flush=True)
         require(file_inventory(crate) == source_inventory, "Candidate source changed during experiment")
         verify_inventory_identity(file_inventory(crate), patched=True)
         verify_lock_identity((app / "Cargo.lock").read_bytes())

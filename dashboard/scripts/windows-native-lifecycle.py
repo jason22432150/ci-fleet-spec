@@ -1,0 +1,111 @@
+"""Hosted Windows candidate lifecycle smoke; no WebView content claim.
+
+Use only the exact child PID and its visible main window. Normal WM_CLOSE
+must result in exit zero; forced cleanup is never success.
+"""
+import ctypes
+from ctypes import wintypes as W
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+TITLE = "CI Fleet — 離線診斷"
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def api():
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    callback = ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+    u.EnumWindows.argtypes = [callback, W.LPARAM]
+    u.EnumWindows.restype = W.BOOL
+    u.GetWindowThreadProcessId.argtypes = [W.HWND, ctypes.POINTER(W.DWORD)]
+    u.GetWindowThreadProcessId.restype = W.DWORD
+    u.IsWindowVisible.argtypes = [W.HWND]
+    u.IsWindowVisible.restype = W.BOOL
+    u.GetWindowTextW.argtypes = [W.HWND, W.LPWSTR, ctypes.c_int]
+    u.GetWindowTextW.restype = ctypes.c_int
+    u.PostMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
+    u.PostMessageW.restype = W.BOOL
+    return u, callback
+
+
+def windows(u, callback, pid):
+    result = []
+    @callback
+    def visit(hwnd, _):
+        owner = W.DWORD()
+        if u.GetWindowThreadProcessId(hwnd, ctypes.byref(owner)) and owner.value == pid and u.IsWindowVisible(hwnd):
+            text = ctypes.create_unicode_buffer(1024)
+            if u.GetWindowTextW(hwnd, text, len(text)):
+                result.append((hwnd, text.value))
+        return True
+    require(u.EnumWindows(visit, 0), "EnumWindows failed")
+    return result
+
+
+def main():
+    require(sys.platform == "win32" and os.environ.get("CI") == "true"
+            and os.environ.get("GITHUB_ACTIONS") == "true",
+            "Hosted Windows CI only")
+    require(len(sys.argv) == 2, "Usage: windows-native-lifecycle.py CANDIDATE")
+    binary = Path(sys.argv[1]).resolve(strict=True)
+    require(binary.is_file() and binary.name == "cifleet-desktop.exe", "Unexpected candidate")
+    u, callback = api()
+    with tempfile.TemporaryDirectory(prefix="cifleet-win-runtime-") as directory:
+        root = Path(directory)
+        env = {}
+        for name in ("SystemRoot", "WINDIR", "SystemDrive", "COMSPEC", "ProgramFiles",
+                     "ProgramFiles(x86)", "CommonProgramFiles", "CommonProgramFiles(x86)",
+                     "ProgramData", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS"):
+            if name in os.environ:
+                env[name] = os.environ[name]
+        require("SystemRoot" in env, "Missing Windows system root")
+        env["PATH"] = str(Path(env["SystemRoot"]) / "System32") + ";" + env["SystemRoot"]
+        for name, subdir in (("USERPROFILE", "home"), ("APPDATA", "roaming"),
+                             ("LOCALAPPDATA", "local"), ("TEMP", "tmp"),
+                             ("TMP", "tmp"), ("WEBVIEW2_USER_DATA_FOLDER", "webview")):
+            path = root / subdir
+            path.mkdir(exist_ok=True)
+            env[name] = str(path)
+        for cycle in (1, 2):
+            with (root / ("cycle-" + str(cycle) + ".log")).open("wb") as log:
+                child = subprocess.Popen([str(binary)], cwd=root, env=env,
+                                         stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+                try:
+                    deadline = time.monotonic() + 60
+                    hwnd = None
+                    while time.monotonic() < deadline:
+                        require(child.poll() is None, "Candidate exited before window appeared")
+                        matches = windows(u, callback, child.pid)
+                        exact = [handle for handle, title in matches if title == TITLE]
+                        if exact:
+                            require(len(exact) == 1 and len(matches) == 1,
+                                    "Unexpected additional visible titled window")
+                            hwnd = exact[0]
+                            break
+                        time.sleep(0.25)
+                    require(hwnd is not None, "No candidate main window in hosted desktop session")
+                    owner = W.DWORD()
+                    require(child.poll() is None and u.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+                            and owner.value == child.pid, "Window ownership changed")
+                    require(u.PostMessageW(hwnd, 0x0010, 0, 0), "WM_CLOSE failed")
+                    require(child.wait(timeout=30) == 0, "Normal window close did not exit zero")
+                    print("PASS: Windows candidate native launch/WM_CLOSE/exit 0 cycle", cycle, flush=True)
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait(timeout=10)
+            # Only child process cleanup is permitted; do not kill unrelated
+            # WebView processes or change machine-wide desktop settings.
+        print("PASS: Windows native lifecycle, WebView content unverified", flush=True)
+
+
+if __name__ == "__main__":
+    main()
