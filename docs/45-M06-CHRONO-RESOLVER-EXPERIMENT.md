@@ -35,3 +35,26 @@ R08 keeps baseline WebView and direct lifecycle smoke scripts unchanged and runs
 CI #254 attempt 1, head dab1671a1c74a1bf987e8ee84261844971cdcd90, run 47727106466: eight jobs passed, only strict original advisory job 146327812395 failed, exit 1 and no waiver. Both candidate audits clean against DB revision 7720381ba9643c278c87f0a39c94c5e129d1522d. Linux job 146327812359 completed the candidate WebView and direct lifecycle smoke suites: real IPC denials, CSP resource restrictions, external/query/path navigation and popup rejection, real CLI synthetic import and rejected output clearing, unsafe import rejection, fresh-profile-state regression, and two normal WM close/exit-zero cycles. macOS/Windows candidate native links passed; GUI runtime remains unverified there.
 
 R09 requires exactly the three reviewed weak forwarding entries, rejects nonregular, duplicate, case-colliding and noncanonical archive paths, verifies the original archive checksum and that only Cargo.toml changes in the extracted crate. Record sorted path/content/size inventory SHA-256 and candidate lock SHA-256, and check inventory again after the experiment. On the existing always-run resolver step, independently materialize the same verified archive and resolve from the original lock with a separate Cargo home; require identical source inventory and exact lock bytes. Add synthetic manifest/inventory regression tests. This checks source contents and resolution reproducibility, not file mode identity, bit-for-bit executable reproducibility, independent archive origin, or cross-platform equality until actual logs are compared. No published patch, no production change, no waiver; no local execution claimed. Final approval remains a separate decision. P00/Alpha NO-GO.
+
+## R10 — pin the independently reviewed candidate and prepare adoption decision
+
+CI #255 attempt 1, head 7e8a7d97da998f4060aa8db0831ca9f7b3d1ffa7, run 47728922009: eight jobs passed; strict original advisory job 146333518151 failed, exit 1, no waiver. Candidate dual audit and independent reproduction passed. All four native jobs emitted identical values:
+- Linux 146333518064 (also both runtime suites passed)
+- macOS ARM64 146333518094
+- macOS Intel 146333518059
+- Windows AMD64 146333518129
+
+Reviewed candidate identities:
+- upstream inventory: 171 files, SHA-256 4f0bcc85c7bd640649d507d1d5b262cf88a2ae0f540a462b05d39a3591f74654
+- patched inventory: 171 files, SHA-256 8289c376437fac23ece4f4d2f01956fb998ce84df097f15d575aedc732dff591
+- actual candidate Cargo.lock SHA-256 b0cb43da840a8210cc0810c0bac6317f94fd86438e498bdc34a573001c330519
+
+R10 pins these observed identities before any candidate build or audit, rechecks the actual candidate lock and source inventory at exit, adds negative tests for wrong phase, file count, content and byte drift. This is an experiment-only change. No original lock, application manifest, CI workflow or advisory policy change. No local execution claimed. Hosted verification required.
+
+### Adoption decision record — pending explicit operator approval
+
+Recommended next option: adopt a narrowly maintained, reproducibly generated manifest-only patch to serde_with 3.25.0, rather than allowlist the existing chrono maintenance advisory. This introduces a third-party patch maintenance obligation; the upstream version/feature semantics are not identical when chrono integration is requested. Do not pretend the patched source has the registry checksum. Preserve the original registry archive SHA, license notices, source inventory and exact three-entry patch; document distribution and maintenance responsibility. Use a checked-in candidate lock with actual path identity and deterministic patch preparation, not a hand-edited registry lock. The audit-only projection is not a build input. Continue strict unfiltered cargo-audit on the actual lock and separately the upstream-identity projection. Both must succeed; all candidate hashes and graph checks remain mandatory. Require actual candidate native linking and existing Linux runtime suites, and explicitly record macOS/Windows GUI and release/install/signing validation as outstanding until performed. Review upstream advisory and release status before adoption; prefer reverting to a supported upstream release when available. Any new package, changed checksum, unexpected source change, activated chrono integration or failed security scan blocks. Do not infer approval from "continue".
+
+Alternative: retain original registry dependencies and wait for an upstream fix, with current strict red gate and no release. A scoped advisory exception is not recommended while a reproducible removal candidate exists and remains unapproved. Do not approve either an exception or third-party production adoption here.
+
+Rollback if adoption is later approved and fails: revert the adoption commit as a unit (manifest, lock, materialization, verifier, tests and audit integration), without rewriting history. Restore the original registry lock identity, retain prior strict audit failure and P00/Alpha NO-GO. Never restore a green status by relaxing a gate. Keep Draft PR unmerged. The next step is approval or remaining validation, not another redundant experiment.

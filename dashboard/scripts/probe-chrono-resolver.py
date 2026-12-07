@@ -18,6 +18,11 @@ import urllib.request
 VERSION = "3.25.0"
 LOCK_SHA = "bb80969d9618c7a3e1d4c78db852d7c66a2cef3b666afc0f98d1dec7b6caf8ac"
 CRATE_SHA = "56cb1ca7c93ae63d6439b5250f6b6b040f7e121f32e5dd2f5d523dd4149b3204"
+# Reviewed independently on all four hosted native targets in CI #255.
+UPSTREAM_INVENTORY_SHA = "4f0bcc85c7bd640649d507d1d5b262cf88a2ae0f540a462b05d39a3591f74654"
+PATCHED_INVENTORY_SHA = "8289c376437fac23ece4f4d2f01956fb998ce84df097f15d575aedc732dff591"
+CANDIDATE_LOCK_SHA = "b0cb43da840a8210cc0810c0bac6317f94fd86438e498bdc34a573001c330519"
+CANDIDATE_FILE_COUNT = 171
 PREFIX = "chrono_0_4?/"
 EXPECTED_FORWARDING = {
     ("alloc", "chrono_0_4?/alloc"),
@@ -79,6 +84,17 @@ def inventory_digest(inventory):
                                      ensure_ascii=True).encode("ascii")).hexdigest()
 
 
+def verify_inventory_identity(inventory, *, patched):
+    expected = PATCHED_INVENTORY_SHA if patched else UPSTREAM_INVENTORY_SHA
+    require(len(inventory) == CANDIDATE_FILE_COUNT and inventory_digest(inventory) == expected,
+            "Source inventory differs from CI #255 reviewed identity")
+
+
+def verify_lock_identity(raw):
+    require(hashlib.sha256(raw).hexdigest() == CANDIDATE_LOCK_SHA,
+            "Candidate lock differs from CI #255 reviewed identity")
+
+
 def materialize(archive, root):
     require(len(archive) <= LIMIT and hashlib.sha256(archive).hexdigest() == CRATE_SHA,
             "Unverified crate archive")
@@ -100,6 +116,7 @@ def materialize(archive, root):
         tf.extractall(root, members=members, filter="data")
     crate = root / folder
     before = file_inventory(crate)
+    verify_inventory_identity(before, patched=False)
     manifest = crate / "Cargo.toml"
     patched, changes = rewrite_manifest(manifest.read_bytes().decode("utf-8"))
     print("EXPERIMENTAL weak feature forwarding removed:", changes, flush=True)
@@ -108,6 +125,7 @@ def materialize(archive, root):
     require(before.keys() == after.keys()
             and {p for p in before if before[p] != after[p]} == {"Cargo.toml"},
             "Unexpected crate source modification")
+    verify_inventory_identity(after, patched=True)
     print("CANDIDATE SOURCE INVENTORY:", len(after), "upstream", inventory_digest(before),
           "patched", inventory_digest(after), flush=True)
     return crate, after
@@ -124,7 +142,9 @@ def resolve_candidate(project, root, original, env):
         stream.write(b'\n[patch.crates-io]\nserde_with = { path = "../serde_with-3.25.0" }\n')
     subprocess.run(["cargo", "+1.100.1", "update", "-p", "serde_with@3.25.0",
                     "--precise", VERSION], cwd=app, env=env, check=True, timeout=180)
-    verify_candidate(packages(original), packages((app / "Cargo.lock").read_bytes()))
+    raw = (app / "Cargo.lock").read_bytes()
+    verify_candidate(packages(original), packages(raw))
+    verify_lock_identity(raw)
     return app
 
 
@@ -364,6 +384,9 @@ def main():
                 require((app / "Cargo.lock").read_bytes() == candidate,
                         "Candidate lock changed during runtime smoke")
         require(file_inventory(crate) == source_inventory, "Candidate source changed during experiment")
+        verify_inventory_identity(file_inventory(crate), patched=True)
+        verify_lock_identity((app / "Cargo.lock").read_bytes())
+        print("CANDIDATE PINNED IDENTITY PASS: reviewed CI #255 inputs", flush=True)
         require((project / "Cargo.lock").read_bytes() == original, "Application lock changed")
         print("EXPERIMENT PASS: chrono absent from scratch lock; no production approval", flush=True)
 
