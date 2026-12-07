@@ -519,8 +519,22 @@ jobs:
           for key in sorted(changed):
               print("Retained record before:", key, before[key], flush=True)
               print("Retained record after:", key, after[key], flush=True)
-          if added != {new} or removed != {old} or changed:
+          macro = ("cssparser-macros", "0.7.1", registry)
+          if added != {new} or removed != {old} or changed != {macro}:
               raise SystemExit("Unexpected dependency delta; manual review required")
+          expected = dict(before[macro])
+          if expected.get("dependencies") != ["quote", "syn 3.0.10"]:
+              raise SystemExit("Unexpected original macro dependency identity")
+          if expected.get("checksum") != "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a":
+              raise SystemExit("Unexpected macro checksum")
+          expected["dependencies"] = ["quote", "syn 2.0.119"]
+          if after[macro] != expected:
+              raise SystemExit("Unexpected macro record delta")
+          for version in ("2.0.119", "3.0.10"):
+              key = ("syn", version, registry)
+              if key not in before or key not in after or before[key] != after[key]:
+                  raise SystemExit("Unexpected syn record change")
+          print("Exact CI #266 macro edge reproduced; isolated candidate only", flush=True)
           if not re.fullmatch(r"[0-9a-f]{64}", after[new].get("checksum", "")):
               raise SystemExit("Missing registry checksum")
           if any(k[0] == "chrono" for k in after):
