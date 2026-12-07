@@ -243,7 +243,30 @@ def scan_candidate(tool, app, root, env, original, candidate):
                                  "--deny", "warnings", "--json"],
                                 cwd=root, env=env, capture_output=True, timeout=180)
         require(len(result.stdout) <= 8 * 1024 * 1024, "Oversized audit report")
+        # Preserve bounded, escaped diagnostic evidence before strict validation.
+        # Never print arbitrary advisory descriptions, URLs or scanner stderr.
+        print("CANDIDATE SCANNER:", name, "exit", result.returncode,
+              "stdout bytes", len(result.stdout), "stderr bytes", len(result.stderr), flush=True)
         report = json.loads(result.stdout, object_pairs_hook=unique_json)
+        if result.returncode != 0:
+            def diagnostic_item(item):
+                package = item.get("package") or {}
+                advisory = item.get("advisory") or {}
+                return {key: str(value)[:128] for key, value in (
+                    ("package", package.get("name")), ("version", package.get("version")),
+                    ("advisory", advisory.get("id")), ("kind", item.get("kind")))}
+            if isinstance(report, dict):
+                database = report.get("database") or {}
+                vulnerabilities = report.get("vulnerabilities") or {}
+                warnings = report.get("warnings") or {}
+                evidence = {
+                    "database": str(database.get("last-commit"))[:128],
+                    "vulnerability_count": vulnerabilities.get("count"),
+                    "vulnerabilities": [diagnostic_item(x) for x in vulnerabilities.get("list", [])[:50]],
+                    "warnings": {str(k)[:128]: [diagnostic_item(x) for x in v[:50]]
+                                 for k, v in list(warnings.items())[:20]},
+                }
+                print("CANDIDATE SCANNER FAILURE EVIDENCE:", json.dumps(evidence, ensure_ascii=True), flush=True)
         revision = verify_clean_report(report, result.returncode, len(packages(candidate)))
         revisions.append(revision)
         print("CANDIDATE ADVISORY CLEAN:", name, revision, flush=True)
