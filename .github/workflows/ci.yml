@@ -482,6 +482,90 @@ jobs:
           cleanup
           trap - EXIT
           echo 'ROLLBACK REHEARSAL PASS: exact R14 tree restored; original strict gate denied; adopted checkout unchanged'
+      - name: Isolated serde_json security update experiment (no waiver)
+        if: always()
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/cifleet-serde-json.XXXXXXXX")"
+          trap 'rm -rf -- "$scratch"' EXIT
+          export CARGO_HOME="$scratch/cargo-home"
+          export CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse
+          mkdir -p "$scratch/dashboard"
+          git archive HEAD dashboard/src-tauri dashboard/scripts | tar -x -C "$scratch"
+          python3 "$scratch/dashboard/scripts/prepare-adopted-serde.py"
+          cd "$scratch/dashboard/src-tauri"
+          python3 ../scripts/verify-rust-lock.py
+          cp Cargo.lock "$scratch/before.lock"
+          rustup toolchain install 1.100.1 --profile minimal
+          cargo +1.100.1 update -p serde_json@1.0.154 --precise 1.0.157
+          python3 - "$scratch/before.lock" Cargo.lock <<'PY'
+          import hashlib, pathlib, re, sys, tomllib
+          def records(path):
+              raw = pathlib.Path(path).read_bytes()
+              items = tomllib.loads(raw.decode())["package"]
+              result = {(p["name"], p["version"], p.get("source", "local")): p for p in items}
+              if len(result) != len(items):
+                  raise SystemExit("Duplicate package identity")
+              return result
+          before, after = map(records, sys.argv[1:])
+          registry = "registry+https://github.com/rust-lang/crates.io-index"
+          old = ("serde_json", "1.0.154", registry)
+          new = ("serde_json", "1.0.157", registry)
+          added, removed = set(after)-set(before), set(before)-set(after)
+          changed = {k for k in before.keys() & after.keys() if before[k] != after[k]}
+          print("Added:", sorted(added), "Removed:", sorted(removed), "Changed:", sorted(changed), flush=True)
+          if added != {new} or removed != {old} or changed:
+              raise SystemExit("Unexpected dependency delta; manual review required")
+          if not re.fullmatch(r"[0-9a-f]{64}", after[new].get("checksum", "")):
+              raise SystemExit("Missing registry checksum")
+          if any(k[0] == "chrono" for k in after):
+              raise SystemExit("chrono reintroduced")
+          print("Candidate lock SHA256:", hashlib.sha256(pathlib.Path(sys.argv[2]).read_bytes()).hexdigest())
+          PY
+          cargo +1.100.1 install --locked --version 0.23.0 --root "$scratch/tool" cargo-audit
+          cd "$scratch"
+          "$scratch/tool/bin/cargo-audit" audit --file "$scratch/dashboard/src-tauri/Cargo.lock" --deny warnings --json > "$scratch/actual.json"
+          python3 - "$scratch/dashboard/src-tauri/Cargo.lock" "$scratch/dashboard/scripts/chrono-original.Cargo.lock" "$scratch/projection.lock" <<'PY'
+          import pathlib, sys, tomllib
+          candidate, original, output = map(pathlib.Path, sys.argv[1:])
+          text = candidate.read_text(encoding="utf-8")
+          old = tomllib.loads(original.read_text(encoding="utf-8"))["package"]
+          upstream, = [p for p in old if p["name"] == "serde_with" and p["version"] == "3.25.0"]
+          blocks = text.split("[[package]]")
+          matches = [i for i, b in enumerate(blocks[1:], 1) if tomllib.loads("[[package]]"+b)["package"][0]["name"] == "serde_with"]
+          i, = matches
+          record = tomllib.loads("[[package]]"+blocks[i])["package"][0]
+          if record["version"] != "3.25.0" or "source" in record:
+              raise SystemExit("Unexpected local identity")
+          marker = 'version = "3.25.0"\n'
+          if blocks[i].count(marker) != 1:
+              raise SystemExit("Unexpected version marker")
+          blocks[i] = blocks[i].replace(marker, marker+'source = "'+upstream["source"]+'"\nchecksum = "'+upstream["checksum"]+'"\n', 1)
+          output.write_text("[[package]]".join(blocks), encoding="utf-8")
+          PY
+          "$scratch/tool/bin/cargo-audit" audit --file "$scratch/projection.lock" --deny warnings --json > "$scratch/projection.json"
+          python3 - "$scratch" <<'PY'
+          import pathlib, runpy, sys, json, tomllib
+          root = pathlib.Path(sys.argv[1])
+          p = runpy.run_path(str(root/"dashboard/scripts/probe-chrono-resolver.py"))
+          count = len(tomllib.loads((root/"dashboard/src-tauri/Cargo.lock").read_text())["package"])
+          revisions = [p["verify_clean_report"](json.loads((root/name).read_text(), object_pairs_hook=p["unique_json"]), 0, count) for name in ("actual.json", "projection.json")]
+          if len(set(revisions)) != 1:
+              raise SystemExit("Advisory database changed")
+          print("SERDE_JSON CANDIDATE DUAL AUDIT PASS:", revisions[0])
+          PY
+          git -C "$GITHUB_WORKSPACE" diff --exit-code HEAD
+          cp "$scratch/dashboard/src-tauri/Cargo.lock" "$RUNNER_TEMP/cifleet-serde-json-candidate.lock"
+      - name: Upload isolated serde_json candidate lock
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cifleet-serde-json-candidate-lock
+          path: ${{ runner.temp }}/cifleet-serde-json-candidate.lock
+          if-no-files-found: error
+          retention-days: 7
       - name: Verify application lock remains unchanged
         if: always()
         working-directory: dashboard/src-tauri
