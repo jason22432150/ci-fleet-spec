@@ -516,6 +516,9 @@ jobs:
           added, removed = set(after)-set(before), set(before)-set(after)
           changed = {k for k in before.keys() & after.keys() if before[k] != after[k]}
           print("Added:", sorted(added), "Removed:", sorted(removed), "Changed:", sorted(changed), flush=True)
+          for key in sorted(changed):
+              print("Retained record before:", key, before[key], flush=True)
+              print("Retained record after:", key, after[key], flush=True)
           if added != {new} or removed != {old} or changed:
               raise SystemExit("Unexpected dependency delta; manual review required")
           if not re.fullmatch(r"[0-9a-f]{64}", after[new].get("checksum", "")):
