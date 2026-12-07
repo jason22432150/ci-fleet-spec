@@ -1,4 +1,4 @@
-# Hosted Windows native UI Automation: read-only, local child window only.
+﻿# Hosted Windows native UI Automation: read-only, local child window only.
 # This verifies rendered WebView2 text, NOT runtime IPC/CSP enforcement.
 # No browser debug endpoint, injected script, network or app modification.
 param(
