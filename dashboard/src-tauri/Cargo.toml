@@ -9,3 +9,6 @@ tauri-build = { version = "=2.8.0", features = [] }
 
 [dependencies]
 tauri = { version = "=2.13.0", default-features = false, features = ["wry", "x11", "compression", "custom-protocol"] }
+
+[patch.crates-io]
+serde_with = { path = "../serde_with-3.25.0" }

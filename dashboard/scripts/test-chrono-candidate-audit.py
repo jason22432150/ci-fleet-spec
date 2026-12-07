@@ -38,7 +38,7 @@ class AuditTests(unittest.TestCase):
                 probe.verify_clean_report(report, 0, 395)
 
     def test_projection(self):
-        original = (Path(__file__).resolve().parents[1] / "src-tauri" / "Cargo.lock").read_bytes()
+        original = (Path(__file__).resolve().parents[1] / "scripts" / "chrono-original.Cargo.lock").read_bytes()
         old = probe.packages(original)
         blocks = original.decode().split("[[package]]")
         kept = [blocks[0]]

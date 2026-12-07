@@ -222,6 +222,7 @@ jobs:
         run: |
           set -euo pipefail
           git ls-files --error-unmatch Cargo.lock
+          python3 ../scripts/prepare-adopted-serde.py
           python3 ../scripts/verify-rust-lock.py
       - name: Prepare hosted Linux build and WebView test dependencies
         run: |
@@ -386,6 +387,7 @@ jobs:
         run: |
           set -euo pipefail
           git ls-files --error-unmatch Cargo.lock
+          python ../scripts/prepare-adopted-serde.py
           python ../scripts/verify-rust-lock.py
           rustup toolchain install 1.100.1 --profile minimal --target "$TARGET"
           rustc +1.100.1 -vV
@@ -425,6 +427,7 @@ jobs:
         run: |
           set -euo pipefail
           git ls-files --error-unmatch Cargo.lock
+          python3 ../scripts/prepare-adopted-serde.py
           python3 ../scripts/verify-rust-lock.py
       - name: Audit entire Rust lock against current RustSec advisories
         shell: bash
@@ -447,15 +450,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/dashboard/scripts/test-rust-advisory-review.py"
           python3 "$GITHUB_WORKSPACE/dashboard/scripts/test-chrono-candidate-audit.py"
           python3 "$GITHUB_WORKSPACE/dashboard/scripts/test-chrono-provenance.py"
-          status=0
-          "$audit_root/tool/bin/cargo-audit" audit --file "$lock" --deny warnings --json > "$audit_root/report.json" || status=$?
-          python3 "$GITHUB_WORKSPACE/dashboard/scripts/review-rust-advisory.py" "$audit_root/report.json" "$lock" "$status"
-          # Independently test candidate advisory coverage. Its result cannot
-          # replace the original application scan or its failure.
-          candidate_status=0
-          python3 "$GITHUB_WORKSPACE/dashboard/scripts/probe-chrono-resolver.py" --audit-tool "$audit_root/tool/bin/cargo-audit" || candidate_status=$?
-          if [ "$status" -ne 0 ]; then exit "$status"; fi
-          exit "$candidate_status"
+          python3 "$GITHUB_WORKSPACE/dashboard/scripts/audit-adopted-lock.py" "$audit_root/tool/bin/cargo-audit"
       - name: Verify application lock remains unchanged
         if: always()
         working-directory: dashboard/src-tauri

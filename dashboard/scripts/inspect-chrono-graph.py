@@ -34,13 +34,12 @@ def main():
     lock = tomllib.loads(Path("Cargo.lock").read_text(encoding="utf-8"))
     packages = lock["package"]
     chrono = [p for p in packages if p["name"] == "chrono"]
-    require(len(chrono) == 1 and chrono[0]["version"] == "0.4.45",
-            "Reviewed chrono lock identity changed")
+    require(not chrono, "chrono reintroduced into adopted lock")
     parents = sorted((p["name"], p["version"]) for p in packages
                      if any(d == "chrono" or d.startswith("chrono ")
                             for d in p.get("dependencies", [])))
-    require(parents == [("serde_with", "3.25.0")], "Reviewed lock dependency edge changed")
-    print(f"LOCK: serde_with 3.25.0 -> chrono 0.4.45 ({target})", flush=True)
+    require(not parents, "chrono dependency edge reintroduced")
+    print(f"LOCK: chrono absent ({target})", flush=True)
 
     # Include normal/build/dev edges for conservative exposure evidence.
     # Cargo tree's feature-unified view is an approximation, not proof of

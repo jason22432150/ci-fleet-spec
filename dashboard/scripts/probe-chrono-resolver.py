@@ -138,8 +138,7 @@ def resolve_candidate(project, root, original, env):
         shutil.copyfile(project / name, app / name)
     (app / "Cargo.lock").write_bytes(original)
     shutil.copytree(project / "src", app / "src")
-    with (app / "Cargo.toml").open("ab") as stream:
-        stream.write(b'\n[patch.crates-io]\nserde_with = { path = "../serde_with-3.25.0" }\n')
+    require(tomllib.loads((app / "Cargo.toml").read_text(encoding="utf-8"))["patch"] == {"crates-io": {"serde_with": {"path": "../serde_with-3.25.0"}}}, "Unexpected adopted manifest patch")
     subprocess.run(["cargo", "+1.100.1", "update", "-p", "serde_with@3.25.0",
                     "--precise", VERSION], cwd=app, env=env, check=True, timeout=180)
     raw = (app / "Cargo.lock").read_bytes()
@@ -327,7 +326,9 @@ def main():
             "Windows runtime experiment requires a native Windows build")
     require(not (args.audit_tool and args.native_build), "Select one experiment mode")
     project = Path(__file__).resolve().parents[1] / "src-tauri"
-    original = (project / "Cargo.lock").read_bytes()
+    production = (project / "Cargo.lock").read_bytes()
+    verify_lock_identity(production)
+    original = (project.parent / "scripts" / "chrono-original.Cargo.lock").read_bytes()
     require(hashlib.sha256(original).hexdigest() == LOCK_SHA, "Unexpected application lock")
     old = packages(original)
     key = ("serde_with", VERSION, REGISTRY)
@@ -402,7 +403,7 @@ def main():
         verify_inventory_identity(file_inventory(crate), patched=True)
         verify_lock_identity((app / "Cargo.lock").read_bytes())
         print("CANDIDATE PINNED IDENTITY PASS: reviewed CI #255 inputs", flush=True)
-        require((project / "Cargo.lock").read_bytes() == original, "Application lock changed")
+        require((project / "Cargo.lock").read_bytes() == production == candidate, "Application lock differs from independently generated lock")
         if args.export_lock:
             with args.export_lock.open("xb") as output:
                 output.write(candidate)
