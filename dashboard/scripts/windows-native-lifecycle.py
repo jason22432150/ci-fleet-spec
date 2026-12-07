@@ -52,7 +52,7 @@ def windows(u, callback, pid):
 
 
 def cleanup_runtime(root):
-    """Retry only transient Windows sharing/lock violations on our own directory."""
+    """Retry transient sharing/lock and directory-not-empty races on our own directory."""
     deadline = time.monotonic() + 30
     while True:
         try:
@@ -62,7 +62,7 @@ def cleanup_runtime(root):
                 return
             raise
         except OSError as exc:
-            if getattr(exc, "winerror", None) not in (32, 33) or time.monotonic() >= deadline:
+            if getattr(exc, "winerror", None) not in (32, 33, 145) or time.monotonic() >= deadline:
                 raise
             time.sleep(0.5)
         else:
