@@ -40,19 +40,15 @@ class AuditTests(unittest.TestCase):
     def test_projection(self):
         original = (Path(__file__).resolve().parents[1] / "scripts" / "chrono-original.Cargo.lock").read_bytes()
         old = probe.packages(original)
-        blocks = original.decode().split("[[package]]")
-        kept = [blocks[0]]
-        for block in blocks[1:]:
-            p = probe.tomllib.loads("[[package]]" + block)["package"][0]
-            key = (p["name"], p["version"], p.get("source", "local"))
-            if key == ("serde_with", probe.VERSION, probe.REGISTRY):
-                block = block.replace('source = "' + probe.REGISTRY + '"\n', "")
-                block = block.replace('checksum = "' + probe.CRATE_SHA + '"\n', "")
-                block = block.replace(' "chrono",\n', "")
-            elif key in probe.EXPECTED_REMOVED:
-                continue
-            kept.append(block)
-        candidate = "[[package]]".join(kept).encode()
+        candidate = (Path(__file__).resolve().parents[1] / "src-tauri" / "Cargo.lock").read_bytes()
+        probe.verify_lock_identity(candidate)
+        probe.verify_candidate(old, probe.packages(candidate))
+        for key in (("serde_json", "1.0.157", probe.REGISTRY),
+                    ("cssparser-macros", "0.7.1", probe.REGISTRY)):
+            mutated = copy.deepcopy(probe.packages(candidate))
+            mutated[key]["checksum"] = "0" * 64
+            with self.assertRaises(SystemExit):
+                probe.verify_candidate(old, mutated)
         projected = probe.packages(probe.audit_projection(candidate, original))
         self.assertNotIn(("chrono", "0.4.45", probe.REGISTRY), projected)
         record = projected[("serde_with", probe.VERSION, probe.REGISTRY)]

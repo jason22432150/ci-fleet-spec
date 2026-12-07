@@ -21,7 +21,7 @@ CRATE_SHA = "56cb1ca7c93ae63d6439b5250f6b6b040f7e121f32e5dd2f5d523dd4149b3204"
 # Reviewed independently on all four hosted native targets in CI #255.
 UPSTREAM_INVENTORY_SHA = "4f0bcc85c7bd640649d507d1d5b262cf88a2ae0f540a462b05d39a3591f74654"
 PATCHED_INVENTORY_SHA = "8289c376437fac23ece4f4d2f01956fb998ce84df097f15d575aedc732dff591"
-CANDIDATE_LOCK_SHA = "b0cb43da840a8210cc0810c0bac6317f94fd86438e498bdc34a573001c330519"
+CANDIDATE_LOCK_SHA = "9f4f9634dbd86a0eb7a205b614478fa150635f6e5a87167cc40f1546028c521d"
 CANDIDATE_FILE_COUNT = 171
 PREFIX = "chrono_0_4?/"
 EXPECTED_FORWARDING = {
@@ -92,7 +92,7 @@ def verify_inventory_identity(inventory, *, patched):
 
 def verify_lock_identity(raw):
     require(hashlib.sha256(raw).hexdigest() == CANDIDATE_LOCK_SHA,
-            "Candidate lock differs from CI #255 reviewed identity")
+            "Candidate lock differs from CI #268 reviewed identity")
 
 
 def materialize(archive, root):
@@ -141,6 +141,8 @@ def resolve_candidate(project, root, original, env):
     require(tomllib.loads((app / "Cargo.toml").read_text(encoding="utf-8"))["patch"] == {"crates-io": {"serde_with": {"path": "../serde_with-3.25.0"}}}, "Unexpected adopted manifest patch")
     subprocess.run(["cargo", "+1.100.1", "update", "-p", "serde_with@3.25.0",
                     "--precise", VERSION], cwd=app, env=env, check=True, timeout=180)
+    subprocess.run(["cargo", "+1.100.1", "update", "-p", "serde_json@1.0.154",
+                    "--precise", "1.0.157"], cwd=app, env=env, check=True, timeout=180)
     raw = (app / "Cargo.lock").read_bytes()
     verify_candidate(packages(original), packages(raw))
     verify_lock_identity(raw)
@@ -160,8 +162,19 @@ def verify_candidate(old, new):
     changed = {k for k in new.keys() & old.keys() if new[k] != old[k]}
     local = ("serde_with", VERSION, "local")
     upstream = ("serde_with", VERSION, REGISTRY)
-    require(added == {local} and removed == EXPECTED_REMOVED and not changed,
-            "Candidate differs from CI #250 reviewed dependency delta")
+    old_json = ("serde_json", "1.0.154", REGISTRY)
+    new_json = ("serde_json", "1.0.157", REGISTRY)
+    macro = ("cssparser-macros", "0.7.1", REGISTRY)
+    require(added == {local, new_json} and removed == EXPECTED_REMOVED | {old_json}
+            and changed == {macro}, "Candidate differs from reviewed dependency delta")
+    expected_json = dict(old[old_json], version="1.0.157",
+                         checksum="debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc")
+    require(new[new_json] == expected_json, "Unexpected serde_json record")
+    expected_macro = dict(old[macro])
+    require(expected_macro["dependencies"] == ["quote", "syn 3.0.10"],
+            "Unexpected original macro edge")
+    expected_macro["dependencies"] = ["quote", "syn 2.0.119"]
+    require(new[macro] == expected_macro, "Unexpected macro edge")
     expected = dict(old[upstream])
     expected.pop("source")
     expected.pop("checksum")
@@ -425,7 +438,7 @@ def main():
         require(file_inventory(crate) == source_inventory, "Candidate source changed during experiment")
         verify_inventory_identity(file_inventory(crate), patched=True)
         verify_lock_identity((app / "Cargo.lock").read_bytes())
-        print("CANDIDATE PINNED IDENTITY PASS: reviewed CI #255 inputs", flush=True)
+        print("CANDIDATE PINNED IDENTITY PASS: reviewed CI #268 inputs", flush=True)
         require((project / "Cargo.lock").read_bytes() == production == candidate, "Application lock differs from independently generated lock")
         if args.export_lock:
             with args.export_lock.open("xb") as output:
