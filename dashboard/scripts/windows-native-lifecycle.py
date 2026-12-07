@@ -6,6 +6,7 @@ must result in exit zero; forced cleanup is never success.
 import ctypes
 from ctypes import wintypes as W
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -50,6 +51,24 @@ def windows(u, callback, pid):
     return result
 
 
+def cleanup_runtime(root):
+    """Retry only transient Windows sharing/lock violations on our own directory."""
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            shutil.rmtree(root)
+        except FileNotFoundError:
+            if not root.exists():
+                return
+            raise
+        except OSError as exc:
+            if getattr(exc, "winerror", None) not in (32, 33) or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.5)
+        else:
+            return
+
+
 def main():
     require(sys.platform == "win32" and os.environ.get("CI") == "true"
             and os.environ.get("GITHUB_ACTIONS") == "true",
@@ -58,8 +77,8 @@ def main():
     binary = Path(sys.argv[1]).resolve(strict=True)
     require(binary.is_file() and binary.name == "cifleet-desktop.exe", "Unexpected candidate")
     u, callback = api()
-    with tempfile.TemporaryDirectory(prefix="cifleet-win-runtime-") as directory:
-        root = Path(directory)
+    root = Path(tempfile.mkdtemp(prefix="cifleet-win-runtime-"))
+    try:
         env = {}
         for name in ("SystemRoot", "WINDIR", "SystemDrive", "COMSPEC", "ProgramFiles",
                      "ProgramFiles(x86)", "CommonProgramFiles", "CommonProgramFiles(x86)",
@@ -104,7 +123,10 @@ def main():
                         child.wait(timeout=10)
             # Only child process cleanup is permitted; do not kill unrelated
             # WebView processes or change machine-wide desktop settings.
-        print("PASS: Windows native lifecycle, WebView content unverified", flush=True)
+    finally:
+        cleanup_runtime(root)
+    require(not root.exists(), "Runtime directory remains after cleanup")
+    print("PASS: Windows native lifecycle and cleanup, WebView content unverified", flush=True)
 
 
 if __name__ == "__main__":
