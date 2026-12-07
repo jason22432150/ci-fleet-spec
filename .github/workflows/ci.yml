@@ -196,7 +196,7 @@ jobs:
 
   desktop-compile-probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
     defaults:
@@ -292,11 +292,12 @@ jobs:
           python3 scripts/test-linux-native-readiness.py
           dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" python3 scripts/linux-native-lifecycle.py
 
-      - name: Isolated chrono candidate Linux compile check
-        timeout-minutes: 15
+      - name: Isolated chrono candidate Linux native link check
+        timeout-minutes: 25
         run: |
           set -euo pipefail
-          python3 scripts/probe-chrono-resolver.py --linux-check
+          python3 scripts/test-verify-native-binary.py
+          python3 scripts/probe-chrono-resolver.py --native-build x86_64-unknown-linux-gnu
           git diff --exit-code -- src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/rust-toolchain.toml src-tauri/tauri.conf.json
 
   desktop-native-build:
@@ -317,7 +318,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             executable: cifleet-desktop.exe
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    timeout-minutes: 60
     permissions:
       contents: read
     defaults:
@@ -384,6 +385,15 @@ jobs:
           python ../scripts/inspect-chrono-graph.py "$TARGET"
           python ../scripts/verify-rust-lock.py
           git diff --exit-code -- Cargo.toml Cargo.lock rust-toolchain.toml tauri.conf.json
+
+      - name: Isolated chrono candidate native link check
+        timeout-minutes: 30
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          python scripts/probe-chrono-resolver.py --native-build "$TARGET"
+          git diff --exit-code -- src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/rust-toolchain.toml src-tauri/tauri.conf.json
 
   desktop-rust-advisory:
     runs-on: ubuntu-latest

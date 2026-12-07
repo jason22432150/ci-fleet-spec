@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import tomllib
@@ -97,8 +98,8 @@ def inspect_targets(app, env):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--linux-check", action="store_true",
-                        help="Compile-check the isolated candidate on a prepared Linux runner")
+    parser.add_argument("--native-build", choices=TARGETS,
+                        help="Link the isolated candidate on its matching prepared native runner")
     args = parser.parse_args()
     project = Path(__file__).resolve().parents[1] / "src-tauri"
     original = (project / "Cargo.lock").read_bytes()
@@ -113,7 +114,7 @@ def main():
         for name in ("Cargo.toml", "Cargo.lock", "build.rs"):
             shutil.copyfile(project / name, app / name)
         shutil.copytree(project / "src", app / "src")
-        if args.linux_check:
+        if args.native_build:
             shutil.copyfile(project / "tauri.conf.json", app / "tauri.conf.json")
             shutil.copytree(project / "icons", app / "icons")
             shutil.copytree(project.parent / "dist", root / "dist")
@@ -148,16 +149,24 @@ def main():
         print("EXPERIMENTAL added:", added, "removed:", removed, "changed:", changed, flush=True)
         verify_candidate(old, new)
         candidate = (app / "Cargo.lock").read_bytes()
-        if args.linux_check:
+        if args.native_build:
             # No compiled output or registry cache is shared with the regular build.
+            target = args.native_build
             env["CARGO_TARGET_DIR"] = str(root / "target")
+            host = subprocess.run(["rustc", "+1.100.1", "-vV"], cwd=app, env=env,
+                                  check=True, text=True, encoding="utf-8",
+                                  capture_output=True, timeout=30).stdout.splitlines()
+            require("host: " + target in host, "Candidate native runner mismatch")
             inspect_targets(app, env)
-            subprocess.run(["cargo", "+1.100.1", "check", "--locked", "--target",
-                            "x86_64-unknown-linux-gnu"], cwd=app, env=env,
-                           check=True, timeout=720)
+            subprocess.run(["cargo", "+1.100.1", "build", "--locked", "--target", target],
+                           cwd=app, env=env, check=True, timeout=1200)
+            exe = "cifleet-desktop.exe" if target.endswith("windows-msvc") else "cifleet-desktop"
+            binary = root / "target" / target / "debug" / exe
+            subprocess.run([sys.executable, str(project.parent / "scripts" / "verify-native-binary.py"),
+                            target, str(binary)], check=True, timeout=30)
             require((app / "Cargo.lock").read_bytes() == candidate,
-                    "Candidate lock changed during check")
-            print("CANDIDATE LINUX CHECK PASS: no link, launch or release", flush=True)
+                    "Candidate lock changed during native build")
+            print("CANDIDATE NATIVE LINK PASS:", target, "no launch or release", flush=True)
         require((project / "Cargo.lock").read_bytes() == original, "Application lock changed")
         print("EXPERIMENT PASS: chrono absent from scratch lock; no production approval", flush=True)
 

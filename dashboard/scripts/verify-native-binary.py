@@ -26,6 +26,12 @@ def inspect(path, target):
             require(struct.unpack_from("<H", pe, 24)[0] == 0x20B, "Expected PE32+")
             flags = struct.unpack_from("<H", pe, 22)[0]
             require(flags & 0x0002 and not flags & 0x2000, "Not a standalone executable")
+        elif target == "x86_64-unknown-linux-gnu":
+            require(head[:7] == b"\x7fELF\x02\x01\x01", "Expected ELF64 little-endian v1")
+            kind, machine, version = struct.unpack_from("<HHI", head, 16)
+            entry = struct.unpack_from("<Q", head, 24)[0]
+            require(kind in (2, 3) and machine == 62 and version == 1 and entry != 0,
+                    "Expected linked AMD64 ELF executable")
         elif target in ("aarch64-apple-darwin", "x86_64-apple-darwin"):
             require(head[:4] == b"\xcf\xfa\xed\xfe", "Expected thin little-endian Mach-O 64")
             cpu, _, kind = struct.unpack_from("<III", head, 4)
