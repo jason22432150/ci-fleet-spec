@@ -114,6 +114,22 @@ def main():
                     owner = W.DWORD()
                     require(child.poll() is None and u.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
                             and owner.value == child.pid, "Window ownership changed")
+                    # Inspect the real child WebView2 accessibility tree, without
+                    # enabling CDP, a debug port, test IPC commands or app changes.
+                    inspector = Path(__file__).with_name("windows-native-webview-uia.ps1").resolve(strict=True)
+                    powershell = Path(env["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+                    require(powershell.is_file(), "System PowerShell is unavailable")
+                    check_env = dict(env, CI="true", GITHUB_ACTIONS="true")
+                    inspection = subprocess.run(
+                        [str(powershell), "-NoProfile", "-NonInteractive",
+                         "-ExecutionPolicy", "RemoteSigned", "-File", str(inspector),
+                         "-ProcessId", str(child.pid), "-WindowHandle", str(hwnd)],
+                        cwd=root, env=check_env, capture_output=True,
+                        text=True, encoding="utf-8", errors="replace", timeout=40)
+                    require(inspection.returncode == 0 and
+                            "PASS: Windows WebView2 offline accessibility content" in inspection.stdout,
+                            "Native WebView2 content check failed: " + inspection.stderr[-1200:])
+                    print("PASS: Windows WebView2 real offline content cycle", cycle, flush=True)
                     require(u.PostMessageW(hwnd, 0x0010, 0, 0), "WM_CLOSE failed")
                     require(child.wait(timeout=30) == 0, "Normal window close did not exit zero")
                     print("PASS: Windows candidate native launch/WM_CLOSE/exit 0 cycle", cycle, flush=True)
