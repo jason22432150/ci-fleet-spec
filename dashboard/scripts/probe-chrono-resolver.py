@@ -179,12 +179,49 @@ def inspect_targets(app, env):
         print("CANDIDATE GRAPH PASS:", target, flush=True)
 
 
+def linux_runtime(project, root, binary):
+    require(sys.platform == "linux" and os.getuid() != 0
+            and os.environ.get("CI") == "true"
+            and os.environ.get("GITHUB_ACTIONS") == "true",
+            "Hosted unprivileged Linux runtime experiment only")
+    # Reuse the unchanged baseline smoke scripts and their fixed relative
+    # executable path in a separate scratch dashboard. Never swap binaries
+    # in the checked-out tree. Copy the exact linked candidate for testing.
+    dashboard = root / "runtime-dashboard"
+    destination = dashboard / "src-tauri" / "target" / "debug" / "cifleet-desktop"
+    destination.parent.mkdir(parents=True)
+    shutil.copy2(binary, destination)
+    digest = hashlib.sha256(binary.read_bytes()).digest()
+    require(hashlib.sha256(destination.read_bytes()).digest() == digest,
+            "Candidate executable copy mismatch")
+    env = dict(os.environ)
+    for name in ("CIFLEET_SYNTHETIC_STATUS", "CIFLEET_REJECTED_STATUS"):
+        fixture = Path(env[name]).resolve(strict=True)
+        require(fixture.is_file(), "Missing synthetic CLI fixture")
+        env[name] = str(fixture)
+    scripts = project.parent / "scripts"
+    for smoke, timeout in (("linux-webview-smoke.py", 300),
+                           ("linux-native-lifecycle.py", 180)):
+        print("CANDIDATE RUNTIME BEGIN:", smoke, flush=True)
+        subprocess.run(["dbus-run-session", "--", "xvfb-run", "-a", "-s",
+                        "-screen 0 1280x900x24", sys.executable, str(scripts / smoke)],
+                       cwd=dashboard, env=env, check=True, timeout=timeout)
+        require(hashlib.sha256(destination.read_bytes()).digest() == digest
+                and hashlib.sha256(binary.read_bytes()).digest() == digest,
+                "Candidate executable changed during runtime smoke")
+        print("CANDIDATE RUNTIME PASS:", smoke, flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native-build", choices=TARGETS,
                         help="Link the isolated candidate on its matching prepared native runner")
     parser.add_argument("--audit-tool", type=Path, help="Run strict candidate and upstream-identity advisory scans")
+    parser.add_argument("--linux-runtime", action="store_true",
+                        help="Run unchanged Linux smoke suites on the isolated linked binary")
     args = parser.parse_args()
+    require(not args.linux_runtime or args.native_build == "x86_64-unknown-linux-gnu",
+            "Runtime experiment requires a native Linux build")
     require(not (args.audit_tool and args.native_build), "Select one experiment mode")
     project = Path(__file__).resolve().parents[1] / "src-tauri"
     original = (project / "Cargo.lock").read_bytes()
@@ -253,7 +290,11 @@ def main():
                             target, str(binary)], check=True, timeout=30)
             require((app / "Cargo.lock").read_bytes() == candidate,
                     "Candidate lock changed during native build")
-            print("CANDIDATE NATIVE LINK PASS:", target, "no launch or release", flush=True)
+            print("CANDIDATE NATIVE LINK PASS:", target, "no release", flush=True)
+            if args.linux_runtime:
+                linux_runtime(project, root, binary)
+                require((app / "Cargo.lock").read_bytes() == candidate,
+                        "Candidate lock changed during runtime smoke")
         require((project / "Cargo.lock").read_bytes() == original, "Application lock changed")
         print("EXPERIMENT PASS: chrono absent from scratch lock; no production approval", flush=True)
 

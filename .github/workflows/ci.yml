@@ -292,12 +292,24 @@ jobs:
           python3 scripts/test-linux-native-readiness.py
           dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" python3 scripts/linux-native-lifecycle.py
 
-      - name: Isolated chrono candidate Linux native link check
-        timeout-minutes: 25
+      - name: Isolated chrono candidate Linux link and runtime regression
+        timeout-minutes: 35
         run: |
           set -euo pipefail
           python3 scripts/test-verify-native-binary.py
-          python3 scripts/probe-chrono-resolver.py --native-build x86_64-unknown-linux-gnu
+          fixture_dir="$(mktemp -d "$RUNNER_TEMP/cifleet-candidate-cli.XXXXXXXX")"
+          trap 'rm -rf -- "$fixture_dir"' EXIT
+          (
+            cd ..
+            go build -o "$fixture_dir/cifleet-inspect" ./cmd/cifleet-inspect
+            go run ./dashboard/testfixture > "$fixture_dir/checkpoint.json"
+          )
+          "$fixture_dir/cifleet-inspect" checkpoint-status --generation synthetic-private-generation --revision 5 < "$fixture_dir/checkpoint.json" > "$fixture_dir/status.json"
+          test -s "$fixture_dir/status.json"
+          python3 scripts/test-inspect-cli-rejection.py "$fixture_dir/cifleet-inspect" "$fixture_dir/checkpoint.json" "$fixture_dir/rejected.json"
+          export CIFLEET_REJECTED_STATUS="$fixture_dir/rejected.json"
+          export CIFLEET_SYNTHETIC_STATUS="$fixture_dir/status.json"
+          python3 scripts/probe-chrono-resolver.py --native-build x86_64-unknown-linux-gnu --linux-runtime
           git diff --exit-code -- src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/rust-toolchain.toml src-tauri/tauri.conf.json
 
   desktop-native-build:
