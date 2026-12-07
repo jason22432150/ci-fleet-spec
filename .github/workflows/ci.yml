@@ -429,11 +429,16 @@ jobs:
           # No target filtering, ignored IDs, severity threshold or auto-fix.
           # Warnings also block acceptance until explicitly reviewed.
           python3 "$GITHUB_WORKSPACE/dashboard/scripts/test-rust-advisory-review.py"
+          python3 "$GITHUB_WORKSPACE/dashboard/scripts/test-chrono-candidate-audit.py"
           status=0
           "$audit_root/tool/bin/cargo-audit" audit --file "$lock" --deny warnings --json > "$audit_root/report.json" || status=$?
           python3 "$GITHUB_WORKSPACE/dashboard/scripts/review-rust-advisory.py" "$audit_root/report.json" "$lock" "$status"
-          # The review is diagnostic only; never waive the original scanner failure.
-          exit "$status"
+          # Independently test candidate advisory coverage. Its result cannot
+          # replace the original application scan or its failure.
+          candidate_status=0
+          python3 "$GITHUB_WORKSPACE/dashboard/scripts/probe-chrono-resolver.py" --audit-tool "$audit_root/tool/bin/cargo-audit" || candidate_status=$?
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
+          exit "$candidate_status"
       - name: Verify application lock remains unchanged
         if: always()
         working-directory: dashboard/src-tauri

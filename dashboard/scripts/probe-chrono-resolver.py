@@ -3,6 +3,7 @@ import argparse
 import copy
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -78,6 +79,88 @@ def verify_candidate(old, new):
     require(all(k[0] != "chrono" for k in new), "Candidate still contains chrono")
 
 
+def audit_projection(candidate, original):
+    old, new = packages(original), packages(candidate)
+    verify_candidate(old, new)
+    local = ("serde_with", VERSION, "local")
+    upstream = ("serde_with", VERSION, REGISTRY)
+    # A separate advisory-input representation, not a valid build lock or a
+    # claim that the modified crate has the original registry checksum.
+    text = candidate.decode("utf-8")
+    blocks = text.split("[[package]]")
+    matches = []
+    for i, block in enumerate(blocks[1:], 1):
+        record = tomllib.loads("[[package]]" + block)["package"][0]
+        if (record["name"], record["version"], record.get("source", "local")) == local:
+            matches.append(i)
+    require(len(matches) == 1, "Missing unique candidate package")
+    i = matches[0]
+    marker = 'version = "' + VERSION + '"\n'
+    require(blocks[i].count(marker) == 1, "Unexpected candidate version field")
+    blocks[i] = blocks[i].replace(marker, marker + 'source = "' + REGISTRY + '"\n'
+                                  + 'checksum = "' + old[upstream]["checksum"] + '"\n', 1)
+    projected = "[[package]]".join(blocks).encode("utf-8")
+    expected = dict(new)
+    replacement = dict(expected.pop(local))
+    replacement.update(source=REGISTRY, checksum=old[upstream]["checksum"])
+    expected[upstream] = replacement
+    require(packages(projected) == expected, "Advisory projection changed unexpected records")
+    return projected
+
+
+def unique_json(pairs):
+    out = {}
+    for k, v in pairs:
+        require(k not in out, "Duplicate audit report field")
+        out[k] = v
+    return out
+
+
+def verify_clean_report(report, status, count):
+    require(status == 0, "Candidate scanner did not succeed")
+    db = report["database"]
+    require(type(db["advisory-count"]) is int and db["advisory-count"] > 0
+            and isinstance(db["last-commit"], str)
+            and re.fullmatch(r"[0-9a-f]{40}", db["last-commit"]),
+            "Missing verified advisory database metadata")
+    settings = report["settings"]
+    require(settings["ignore"] == [] and settings["target_arch"] == []
+            and settings["target_os"] == [] and settings["severity"] is None,
+            "Filtered candidate advisory scan")
+    require(type(report["lockfile"]["dependency-count"]) is int
+            and report["lockfile"]["dependency-count"] == count,
+            "Candidate scan dependency count mismatch")
+    v = report["vulnerabilities"]
+    require(v["found"] is False and type(v["count"]) is int and v["count"] == 0
+            and v["list"] == [], "Candidate vulnerability reported")
+    warnings = report["warnings"]
+    require(type(warnings) is dict and all(type(x) is list and not x for x in warnings.values()),
+            "Candidate warning reported")
+    return db["last-commit"]
+
+
+def scan_candidate(tool, app, root, env, original, candidate):
+    projected = audit_projection(candidate, original)
+    projection = root / "advisory-projection.Cargo.lock"
+    projection.write_bytes(projected)
+    # Use the same scanner binary and database cache for both complete scans.
+    # No ignore flags, severity thresholds or target filters.
+    revisions = []
+    for name, path in (("actual", app / "Cargo.lock"), ("registry-projection", projection)):
+        result = subprocess.run([str(tool), "audit", "--file", str(path),
+                                 "--deny", "warnings", "--json"],
+                                cwd=root, env=env, capture_output=True, timeout=180)
+        require(len(result.stdout) <= 8 * 1024 * 1024, "Oversized audit report")
+        report = json.loads(result.stdout, object_pairs_hook=unique_json)
+        revision = verify_clean_report(report, result.returncode, len(packages(candidate)))
+        revisions.append(revision)
+        print("CANDIDATE ADVISORY CLEAN:", name, revision, flush=True)
+    require(len(set(revisions)) == 1, "Advisory database changed between scans")
+    require((app / "Cargo.lock").read_bytes() == candidate
+            and projection.read_bytes() == projected, "Audit input changed")
+    print("CANDIDATE DUAL AUDIT PASS: diagnostic only; no production approval", flush=True)
+
+
 def inspect_targets(app, env):
     for target in TARGETS:
         result = subprocess.run(
@@ -100,7 +183,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native-build", choices=TARGETS,
                         help="Link the isolated candidate on its matching prepared native runner")
+    parser.add_argument("--audit-tool", type=Path, help="Run strict candidate and upstream-identity advisory scans")
     args = parser.parse_args()
+    require(not (args.audit_tool and args.native_build), "Select one experiment mode")
     project = Path(__file__).resolve().parents[1] / "src-tauri"
     original = (project / "Cargo.lock").read_bytes()
     require(hashlib.sha256(original).hexdigest() == LOCK_SHA, "Unexpected application lock")
@@ -149,6 +234,8 @@ def main():
         print("EXPERIMENTAL added:", added, "removed:", removed, "changed:", changed, flush=True)
         verify_candidate(old, new)
         candidate = (app / "Cargo.lock").read_bytes()
+        if args.audit_tool:
+            scan_candidate(args.audit_tool.resolve(strict=True), app, root, env, original, candidate)
         if args.native_build:
             # No compiled output or registry cache is shared with the regular build.
             target = args.native_build
