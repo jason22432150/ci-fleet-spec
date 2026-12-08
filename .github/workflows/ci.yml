@@ -430,6 +430,15 @@ jobs:
           fi
           git diff --exit-code -- src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/rust-toolchain.toml src-tauri/tauri.conf.json
 
+
+      - name: Reviewed Windows driver pins and native TCP ownership preflight
+        if: runner.os == 'Windows'
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          python -I -S scripts/test-windows-driver-preflight.py
+          python -I -S scripts/windows-driver-preflight.py
+
   desktop-rust-advisory:
     runs-on: ubuntu-latest
     timeout-minutes: 25
