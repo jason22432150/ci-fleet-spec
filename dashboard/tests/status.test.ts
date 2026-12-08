@@ -44,3 +44,24 @@ test("malformed and oversized input",()=>{
  for(const raw of ["null","[]","private-secret"," ".repeat(maxStatusBytes+1),"中".repeat(maxStatusBytes/2)])
   assert.throws(()=>parseHistoricalStatus(raw),/無法讀取歷史狀態資料/);
 });
+
+import { readOfflineBridge } from "../src/offlineBridge.ts";
+test("native bridge requests only fixed command and accepts exact version", async () => {
+  let calls = 0;
+  const state = await readOfflineBridge(async (command, args) => {
+    calls++;
+    assert.equal(command, "offline_bridge_info");
+    assert.deepEqual(args, {});
+    return "cifleet-offline-bridge-v1";
+  });
+  assert.equal(calls, 1);
+  assert.equal(state, "offline-v1");
+});
+test("native bridge absent, failure, malformed and timeout remain unavailable", async () => {
+  assert.equal(await readOfflineBridge(undefined), "unavailable");
+  assert.equal(await readOfflineBridge(async () => { throw Error("private message"); }), "unavailable");
+  for (const value of [true, null, {}, "cifleet-offline-bridge-v2", "cifleet-offline-bridge-v1\n"]) {
+    assert.equal(await readOfflineBridge(async () => value), "unavailable");
+  }
+  assert.equal(await readOfflineBridge(() => new Promise(() => {}), 5), "unavailable");
+});

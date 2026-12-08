@@ -12,3 +12,5 @@
 
 /dashboard/node_modules/
 /dashboard/dist/
+
+/dashboard/serde_with-3.25.0/

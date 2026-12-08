@@ -1,0 +1,7 @@
+# M02-R2C2 — Bounded heartbeat wire fixture
+
+CI #220 at ddd9d05c7f0996f1cde9717839655e446d702d12: https://github.com/jason22432150/ci-fleet-spec/actions/runs/47525102963 . Eight of nine jobs passed; Windows 145689803079, Linux 145689803092, macOS 145689803104 each confirmed TestAgentHeartbeatLifecycle. RustSec remains blocking.
+
+Add one-shot disposable mTLS heartbeat exchange with fixed 17-byte challenge and 25-byte request/ack, 128-bit random connection challenge, network byte order uint64 sequence, three-second absolute handshake/read/write deadline, connection close on every outcome. No identity from message payload; existing tracker verifies the TLS peer and rejects duplicate/lower sequence. Ack reflects accepted heartbeat only, not execution authority. A lost ack can leave a committed heartbeat; no automatic retry. Tests use actual TLS over net.Pipe with reconnect, duplicate, wrong challenge/type, truncated frame, zero sequence and revoked peer. No listener, production protocol, gRPC dependency or host operation. Fixed frames bound reads; trailing bytes are not interpreted and connection closes, not a strict EOF assertion. Challenge is per connection, not a persistent session lease or multi-connection fencing. No explicit idle timeout test yet. CI pending.
+
+Next R2D disposable multi-Agent process transport, with loopback-only listener and bounded owned processes; formal gRPC and production enrollment remain separate. P00 NO-GO, draft PR unmerged, strict audit retained.

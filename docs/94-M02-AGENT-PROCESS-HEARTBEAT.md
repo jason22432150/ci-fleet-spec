@@ -1,0 +1,7 @@
+# M02-R2D1 — Two independent Agent heartbeat processes
+
+CI #221 at a7242d98f1f60ad396aade5982a3e3c325df2bd8: https://github.com/jason22432150/ci-fleet-spec/actions/runs/47526224043 . Eight of nine jobs passed; Linux 145693264178, macOS 145693264477, Windows 145693264549 each confirm five heartbeat wire PASS markers. RustSec remains blocking.
+
+Add hosted-only integration test using a real IPv4 loopback listener on an OS-assigned port in the controller test process. Two independent Go test subprocesses receive distinct synthetic client credentials through bounded stdin, not command arguments or files. Each uses pinned mTLS and the existing one-shot heartbeat protocol. Concurrent first round accepts both distinct identities sharing one synthetic host. Second round revokes A, denies A and accepts B, retaining independent sequence records. Fixed accept budget, deadline and child context, no external listener, no real hardware or Job, no dependency/workflow changes. Child output discarded. Pending hosted CI.
+
+This is two Agent subprocesses and a controller test process, not a standalone production Controller executable or gRPC service. Test parent generates disposable Agent keys; this does not prove Agent-exclusive key custody or actual enrollment transport. Child process context bounds execution; stdin carries synthetic keys only. No persistence, real inventory, session fencing or automatic resource release. Next R2D2 standalone disposable process entrypoint and stronger timeout/cleanup checks. P00 NO-GO; draft PR unmerged; strict audit retained.
