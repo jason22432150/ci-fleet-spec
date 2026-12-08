@@ -439,6 +439,15 @@ jobs:
           python -I -S scripts/test-windows-driver-preflight.py
           python -I -S scripts/windows-driver-preflight.py
 
+
+      - name: Isolated Windows EdgeDriver only status and shutdown
+        if: runner.os == 'Windows'
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          python -I -S scripts/test-windows-driver-isolated.py
+          python -I -S scripts/windows-driver-isolated.py
+
   desktop-rust-advisory:
     runs-on: ubuntu-latest
     timeout-minutes: 25
