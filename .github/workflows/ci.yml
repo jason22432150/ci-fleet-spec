@@ -358,6 +358,13 @@ jobs:
           node --version
           python --version
           node --test tests/desktop-policy.test.mjs
+      - name: Read-only Windows WebView2 and EdgeDriver inventory
+        if: runner.os == 'Windows'
+        shell: powershell
+        timeout-minutes: 2
+        run: |
+          & scripts/windows-webview2-inventory.ps1
+
       - name: Build locked frontend and generate compile-only icons
         run: |
           set -euo pipefail

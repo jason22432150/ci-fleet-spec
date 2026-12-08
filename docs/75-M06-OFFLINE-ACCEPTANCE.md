@@ -1,5 +1,14 @@
 # M06-08 — Offline acceptance and recovery of the MVP critical path
 
+## R30 — Read-only Windows WebView2 and EdgeDriver inventory
+
+R29 [CI #275 Attempt 1](https://github.com/jason22432150/ci-fleet-spec/actions/runs/47979186396), Run ID 47979186396, exact head `765f1b052a9a4191e8aedfda1f8ce22520b2ab0c`, PR #1: all nine jobs succeeded. Windows native Job 147184065248 again confirms both UIA content cycles and normal close/cleanup. Runtime IPC/CSP remains unverified.
+
+Add a bounded Windows-only hosted CI step that reads the documented Evergreen registry versions, inventories conventional Runtime installation paths and existing EdgeDriver candidates, records executable file versions/SHA-256 and reports candidate matching version prefixes. The self-check tests matching/mismatching/invalid version strings. [Evergreen detection](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution), [WebView2 driver requirements](https://learn.microsoft.com/en-us/microsoft-edge/webview2/how-to/webdriver), [Edge version matching](https://learn.microsoft.com/en-us/microsoft-edge/webdriver-chromium/). The candidate inventory is discovery only: missing candidates and mismatches remain explicit in the JSON; neither matching versions nor a hash establish trusted acquisition, actual loaded runtime or approval to execute. No installation, driver execution, debug port, app modification, policy mutation or production dependency. Existing mandatory UIA/lifecycle and RustSec gates unchanged.
+
+R30 CI pending. Next review: examine the actual inventory evidence, correlate the exact running candidate's Runtime identity, verify driver publisher and acquisition/pinning, and assess isolation/cleanup before requesting explicit approval for any debug endpoint. No runtime IPC/CSP acceptance, P00 live Job, Alpha release or PR merge.
+
+
 ## R29 — Windows WebView2 runtime security evidence boundary and driver review
 
 R28 [CI #274, Attempt 1](https://github.com/jason22432150/ci-fleet-spec/actions/runs/47970890441), Run ID 47970890441, pull_request, draft PR #1, exact head `8299969ba2fbec9b48f525addaed91e3f0c7e89b`: all nine jobs succeeded. Windows native Job 147156393716 raw log confirms three UIA gate unit tests passed; both cycles emitted the real offline content marker and normal WM_CLOSE/exit-zero marker. The final lifecycle/cleanup marker explicitly states runtime IPC/CSP unverified. R28 is accepted only for this hosted evidence scope.
