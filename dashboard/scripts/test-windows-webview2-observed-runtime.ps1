@@ -50,5 +50,18 @@ try {
 }
 if (-not $rejected) { throw 'R31 missing-argument regression not rejected' }
 $source = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'windows-webview2-observed-runtime.ps1') -Raw
-Assert-CimFilters (Parse-Source $source) 3
+$sourceAst = Parse-Source $source
+Assert-CimFilters $sourceAst 2
+$parent = @($sourceAst.FindAll({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq 'Read-Parent'
+}, $true))
+if ($parent.Count -ne 1) { throw 'Missing unique parent identity function' }
+Assert-CimFilters $parent[0] 0
+$parentSource = $parent[0].Extent.Text
+foreach ($required in @('GetProcessById($CandidatePid)', 'MainModule.FileName', 'StartTime.ToUniversalTime()', 'HasExited', 'Dispose()')) {
+    if (-not $parentSource.Contains($required)) { throw 'Native parent identity guard missing' }
+}
+Write-Output 'PASS: direct local parent lookup policy regression'
 Write-Output 'PASS: Windows observed runtime CIM Filter binding regression'

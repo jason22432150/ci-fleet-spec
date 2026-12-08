@@ -47,12 +47,25 @@ if ([IO.Path]::GetFileName($expected) -ine 'cifleet-desktop.exe' -or
     throw 'Unexpected candidate or profile identity'
 }
 function Read-Parent {
-    $p = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $CandidatePid"
-    if ($null -eq $p -or -not $p.ExecutablePath -or
-        (Full-Path $p.ExecutablePath) -ine $expected) {
-        throw 'Candidate parent identity unavailable'
+    # Direct local process lookup avoids the CIM provider for the known PID.
+    # Keep the process object alive while reading path and creation time.
+    $p = [System.Diagnostics.Process]::GetProcessById($CandidatePid)
+    try {
+        if ($p.HasExited -or $p.Id -ne $CandidatePid) {
+            throw 'Candidate parent exited or PID changed'
+        }
+        $creation = $p.StartTime.ToUniversalTime()
+        $exe = $p.MainModule.FileName
+        $p.Refresh()
+        if ($p.HasExited -or -not $exe -or
+            (Full-Path $exe) -ine $expected -or
+            $p.StartTime.ToUniversalTime() -ne $creation) {
+            throw 'Candidate parent identity unavailable'
+        }
+        return [pscustomobject]@{ CreationDate = $creation }
+    } finally {
+        $p.Dispose()
     }
-    return $p
 }
 Stage 'parent-query'
 $parent = Read-Parent
@@ -61,9 +74,9 @@ $deadline = [DateTime]::UtcNow.AddSeconds(12)
 $browser = $null
 while ([DateTime]::UtcNow -lt $deadline) {
     $childFilter = "ParentProcessId = $CandidatePid AND Name = 'msedgewebview2.exe'"
-    $children = @(Get-CimInstance -ClassName Win32_Process -Filter $childFilter)
+    $children = @(Get-CimInstance -ClassName Win32_Process -Filter $childFilter -OperationTimeoutSec 8 -Property ProcessId,ParentProcessId,CreationDate,ExecutablePath,CommandLine)
     $owned = @($children | Where-Object {
-        $_.CreationDate -ge $parent.CreationDate -and $_.ExecutablePath -and
+        $null -ne $_.CreationDate -and $_.CreationDate.ToUniversalTime() -ge $parent.CreationDate -and $_.ExecutablePath -and
         $_.CommandLine -and (Profile-Matches $_.CommandLine $profile) -and
         $_.CommandLine -notmatch '(?:^|\s)"?--type(?:=|\s)'
     })
@@ -92,7 +105,7 @@ if ($signature.Status -ne 'Valid' -or $null -eq $signer -or
 Stage 'hash-check'
 $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
 Stage 'identity-recheck'
-$again = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $($browser.ProcessId)"
+$again = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $($browser.ProcessId)" -OperationTimeoutSec 8 -Property ProcessId,ParentProcessId,CreationDate,ExecutablePath,CommandLine
 $parentAgain = Read-Parent
 if ($null -eq $again -or $again.CreationDate -ne $browser.CreationDate -or
     $again.ParentProcessId -ne $CandidatePid -or $parentAgain.CreationDate -ne $parent.CreationDate -or
