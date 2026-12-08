@@ -9,6 +9,11 @@ Set-StrictMode -Version Latest
 if ($env:CI -cne 'true' -or $env:GITHUB_ACTIONS -cne 'true' -or $CandidatePid -le 0) {
     throw 'Hosted CI and exact candidate PID required'
 }
+function Stage([string]$Name) {
+    [Console]::Error.WriteLine("WEBVIEW2 STAGE: " + $Name)
+    [Console]::Error.Flush()
+}
+Stage 'start'
 function Full-Path([string]$Path) {
     if (-not [IO.Path]::IsPathRooted($Path)) { throw 'Absolute path required' }
     return [IO.Path]::GetFullPath($Path).TrimEnd([char]'\')
@@ -49,7 +54,9 @@ function Read-Parent {
     }
     return $p
 }
+Stage 'parent-query'
 $parent = Read-Parent
+Stage 'browser-query'
 $deadline = [DateTime]::UtcNow.AddSeconds(12)
 $browser = $null
 while ([DateTime]::UtcNow -lt $deadline) {
@@ -65,6 +72,7 @@ while ([DateTime]::UtcNow -lt $deadline) {
     Start-Sleep -Milliseconds 300
 }
 if ($null -eq $browser) { throw 'No directly owned WebView2 browser matched isolated profile' }
+Stage 'browser-matched'
 $path = Full-Path $browser.ExecutablePath
 $item = Get-Item -LiteralPath $path
 if ($item.PSIsContainer -or $item.Name -ine 'msedgewebview2.exe' -or
@@ -74,13 +82,16 @@ if ($item.PSIsContainer -or $item.Name -ine 'msedgewebview2.exe' -or
 $info = $item.VersionInfo
 $version = '{0}.{1}.{2}.{3}' -f $info.FileMajorPart, $info.FileMinorPart,
     $info.FileBuildPart, $info.FilePrivatePart
+Stage 'signature-check'
 $signature = Get-AuthenticodeSignature -LiteralPath $path
 $signer = $signature.SignerCertificate
 if ($signature.Status -ne 'Valid' -or $null -eq $signer -or
     $signer.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) -cne 'Microsoft Corporation') {
     throw ('Observed WebView2 executable signature not accepted: ' + $signature.Status)
 }
+Stage 'hash-check'
 $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+Stage 'identity-recheck'
 $again = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $($browser.ProcessId)"
 $parentAgain = Read-Parent
 if ($null -eq $again -or $again.CreationDate -ne $browser.CreationDate -or
@@ -101,5 +112,6 @@ $evidence = [ordered]@{
     signer_thumbprint = $signer.Thumbprint
     parent_and_profile_matched = $true
 }
+Stage 'complete'
 Write-Output ('WEBVIEW2 OBSERVED RUNTIME: ' + ($evidence | ConvertTo-Json -Compress))
 Write-Output 'PASS: observed candidate WebView2 browser identity'

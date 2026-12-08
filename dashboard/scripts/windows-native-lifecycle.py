@@ -91,6 +91,33 @@ def correlate_runtime(inventory, observed, candidate_pid):
             "driver_execution_approved": False, "runtime_ipc_csp_verified": False}
 
 
+
+IDENTITY_STAGES = ("start", "parent-query", "browser-query", "browser-matched",
+                   "signature-check", "hash-check", "identity-recheck", "complete")
+
+
+def identity_stages(stderr):
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode("utf-8", errors="replace")
+    allowed = {"WEBVIEW2 STAGE: " + stage for stage in IDENTITY_STAGES}
+    return [line for line in (stderr or "").splitlines() if line in allowed]
+
+
+def run_identity(command, *, root, env, timeout=35):
+    try:
+        result = subprocess.run(command, cwd=root, env=env, capture_output=True,
+                                text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        for stage in identity_stages(exc.stderr):
+            print(stage, flush=True)
+        raise RuntimeError(f"WebView2 identity inspection timed out after {timeout}s; "
+                           "last reported stage: " +
+                           (identity_stages(exc.stderr) or ["unavailable"])[-1]) from exc
+    for stage in identity_stages(result.stderr):
+        print(stage, flush=True)
+    return result
+
+
 def api():
     u = ctypes.WinDLL("user32", use_last_error=True)
     callback = ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
@@ -147,7 +174,7 @@ def main():
     binary = Path(sys.argv[1]).resolve(strict=True)
     require(binary.is_file() and binary.name == "cifleet-desktop.exe", "Unexpected candidate")
     u, callback = api()
-    root = Path(tempfile.mkdtemp(prefix="cifleet-win-runtime-"))
+    root = Path(tempfile.mkdtemp(prefix="cifleet-win-runtime-")).resolve(strict=True)
     try:
         env = {}
         for name in ("SystemRoot", "WINDIR", "SystemDrive", "COMSPEC", "ProgramFiles",
@@ -214,13 +241,12 @@ def main():
                     print("PASS: Windows WebView2 real offline content cycle", cycle, flush=True)
                     identity_script = Path(__file__).with_name(
                         "windows-webview2-observed-runtime.ps1").resolve(strict=True)
-                    identity = subprocess.run(
+                    identity = run_identity(
                         [str(powershell), "-NoProfile", "-NonInteractive",
                          "-ExecutionPolicy", "RemoteSigned", "-File", str(identity_script),
                          "-CandidatePid", str(child.pid), "-CandidatePath", str(binary),
                          "-ProfilePath", env["WEBVIEW2_USER_DATA_FOLDER"]],
-                        cwd=root, env=check_env, capture_output=True,
-                        text=True, encoding="utf-8", errors="replace", timeout=35)
+                        root=root, env=check_env, timeout=35)
                     observed = read_evidence(identity, "WEBVIEW2 OBSERVED RUNTIME: ",
                                              "PASS: observed candidate WebView2 browser identity")
                     correlation = correlate_runtime(inventory, observed, child.pid)

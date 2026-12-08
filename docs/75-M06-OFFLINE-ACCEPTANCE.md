@@ -1,5 +1,12 @@
 # M06-08 — Offline acceptance and recovery of the MVP critical path
 
+## R38 — Diagnose existing Windows identity timeout; preserve containment gate
+
+R37 [CI #283 Attempt 1](https://github.com/jason22432150/ci-fleet-spec/actions/runs/48032552242), Run ID 48032552242, exact head `6eecaa702f451c9e832b06932260330e86fb4c29`, draft PR #1: eight of nine jobs passed. Windows Job 147361011134 successfully compiled/linked candidate and passed first ordinary UIA content check, but the existing observed-runtime PowerShell call timed out after 35 seconds. The new contained experiment was not reached. No proof of sandbox incompatibility or of exact timeout cause. The logged profile used a DOS short path while the candidate path used a long path; lexical mismatch is a hypothesis only.
+
+R38 canonicalizes the actual temporary root with Python Path.resolve(strict=True) in both ordinary and contained lifecycle tests, before creating child profiles. Add fixed stderr stage markers around parent query, browser selection, signature, hashing and identity recheck; shared Python wrapper reports only allowlisted stages including on timeout, then fails closed. Add two regression tests for stage filtering and timeout failure. Keep 35-second identity limit, outer timeouts, exact identity/signature/correlation requirements, ordinary UIA cycles and real containment gate. No retry/skip or sandbox relaxation; no Driver/debugger launch. Native CI pending; if another timeout occurs, use the last observed stage to isolate the cause. R36 A approval remains bounded. P00/Alpha NO-GO; PR #1 remains draft.
+
+
 ## R37 — Real Windows candidate containment without debugger
 
 R36 [CI #282 Attempt 1](https://github.com/jason22432150/ci-fleet-spec/actions/runs/48020880107), Run ID 48020880107, exact head `3301c141209d1f64f99a495f384de0228e80e3f4`, draft PR #1: all nine jobs successful. Windows Job 147321568961 confirms four synthetic evidence tests, normal and forced parent/descendant cleanup (forced exit codes both zero), ten existing lifecycle tests, two Runtime correlations and normal closes. R36 accepted for synthetic containment only. Operator A approval recorded in R36 remains bounded by R34.

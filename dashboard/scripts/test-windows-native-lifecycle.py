@@ -3,7 +3,8 @@ import copy
 import json
 import runpy
 from pathlib import Path
-from subprocess import CompletedProcess
+from subprocess import CompletedProcess, TimeoutExpired
+from unittest.mock import patch
 import unittest
 
 smoke = runpy.run_path(str(Path(__file__).with_name("windows-native-lifecycle.py")))
@@ -91,6 +92,22 @@ class CorrelationTests(unittest.TestCase):
             with self.subTest(code=code, output=output):
                 with self.assertRaises(RuntimeError):
                     read(CompletedProcess([], code, output, ""), "DATA: ", "PASS")
+
+
+
+class IdentityDiagnosticsTests(unittest.TestCase):
+    def test_stage_allowlist_bytes_and_text(self):
+        data = "WEBVIEW2 STAGE: start\nsensitive command line\nWEBVIEW2 STAGE: signature-check\nWEBVIEW2 STAGE: unexpected"
+        expected = ["WEBVIEW2 STAGE: start", "WEBVIEW2 STAGE: signature-check"]
+        self.assertEqual(smoke["identity_stages"](data), expected)
+        self.assertEqual(smoke["identity_stages"](data.encode()), expected)
+        self.assertEqual(smoke["identity_stages"](None), [])
+
+    def test_timeout_still_fails_with_last_stage(self):
+        error = TimeoutExpired(["fixture"], 35, stderr=b"WEBVIEW2 STAGE: hash-check\nprivate")
+        with patch("subprocess.run", side_effect=error):
+            with self.assertRaisesRegex(RuntimeError, "last reported stage: WEBVIEW2 STAGE: hash-check"):
+                smoke["run_identity"](["fixture"], root=Path("."), env={})
 
 
 if __name__ == "__main__":

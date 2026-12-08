@@ -129,10 +129,12 @@ def experiment(binary, root):
                                     ["-ProcessId", str(pi.dwProcessId), "-WindowHandle", str(hwnd)],
                                     root, check_env)
         lifecycle["verify_inspection"](inspection)
-        identity = powershell_call(powershell, "windows-webview2-observed-runtime.ps1",
-                                   ["-CandidatePid", str(pi.dwProcessId), "-CandidatePath", str(binary),
-                                    "-ProfilePath", env["WEBVIEW2_USER_DATA_FOLDER"]],
-                                   root, check_env, timeout=35)
+        identity = lifecycle["run_identity"](
+            [str(powershell), "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
+             "RemoteSigned", "-File", str(SCRIPTS / "windows-webview2-observed-runtime.ps1"),
+             "-CandidatePid", str(pi.dwProcessId), "-CandidatePath", str(binary),
+             "-ProfilePath", env["WEBVIEW2_USER_DATA_FOLDER"]],
+            root=root, env=check_env, timeout=35)
         observed = lifecycle["read_evidence"](identity, "WEBVIEW2 OBSERVED RUNTIME: ",
                                               "PASS: observed candidate WebView2 browser identity")
         correlation = lifecycle["correlate_runtime"](inventory, observed, pi.dwProcessId)
@@ -190,7 +192,7 @@ def main():
             "Expected isolated chrono candidate")
     require(C.sizeof(job_api["ExtendedLimits"]) == 144 and C.sizeof(job_api["StartupInfo"]) == 104,
             "Unexpected Windows x64 structure layout")
-    root = Path(tempfile.mkdtemp(prefix="cifleet-contained-runtime-"))
+    root = Path(tempfile.mkdtemp(prefix="cifleet-contained-runtime-")).resolve(strict=True)
     try:
         experiment(binary, root)
     finally:
