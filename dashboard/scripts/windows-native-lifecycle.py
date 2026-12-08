@@ -136,6 +136,21 @@ def main():
                         text=True, encoding="utf-8", errors="replace", timeout=40)
                     verify_inspection(inspection)
                     print("PASS: Windows WebView2 real offline content cycle", cycle, flush=True)
+                    identity_script = Path(__file__).with_name(
+                        "windows-webview2-observed-runtime.ps1").resolve(strict=True)
+                    identity = subprocess.run(
+                        [str(powershell), "-NoProfile", "-NonInteractive",
+                         "-ExecutionPolicy", "RemoteSigned", "-File", str(identity_script),
+                         "-CandidatePid", str(child.pid), "-CandidatePath", str(binary),
+                         "-ProfilePath", env["WEBVIEW2_USER_DATA_FOLDER"]],
+                        cwd=root, env=check_env, capture_output=True,
+                        text=True, encoding="utf-8", errors="replace", timeout=35)
+                    require(identity.returncode == 0 and
+                            "PASS: observed candidate WebView2 browser identity" in identity.stdout.splitlines(),
+                            "Observed WebView2 identity failed: " + identity.stderr[-1200:])
+                    print(identity.stdout.strip(), flush=True)
+                    require(child.poll() is None and u.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+                            and owner.value == child.pid, "Window ownership changed after identity check")
                     require(u.PostMessageW(hwnd, 0x0010, 0, 0), "WM_CLOSE failed")
                     require(child.wait(timeout=30) == 0, "Normal window close did not exit zero")
                     print("PASS: Windows candidate native launch/WM_CLOSE/exit 0 cycle", cycle, flush=True)

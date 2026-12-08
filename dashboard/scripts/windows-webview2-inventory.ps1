@@ -35,10 +35,22 @@ function File-Evidence([string]$Path, [string]$ExpectedName) {
     $version = '{0}.{1}.{2}.{3}' -f $info.FileMajorPart, $info.FileMinorPart,
         $info.FileBuildPart, $info.FilePrivatePart
     $hash = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash
+    $signature = Get-AuthenticodeSignature -LiteralPath $item.FullName
+    $signer = $signature.SignerCertificate
+    $name = $null
+    $thumbprint = $null
+    if ($null -ne $signer) {
+        $name = $signer.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+        $thumbprint = $signer.Thumbprint
+    }
     return [pscustomobject]@{
         path = $item.FullName
         version = $version
         sha256 = $hash
+        signature_status = [string]$signature.Status
+        signer = $name
+        signer_thumbprint = $thumbprint
+        valid_microsoft_signature = ($signature.Status -eq 'Valid' -and $name -ceq 'Microsoft Corporation')
     }
 }
 

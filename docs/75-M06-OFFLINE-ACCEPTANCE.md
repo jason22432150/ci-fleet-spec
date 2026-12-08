@@ -1,5 +1,14 @@
 # M06-08 — Offline acceptance and recovery of the MVP critical path
 
+## R31 — Observed Windows Runtime identity and signature evidence
+
+R30 [CI #276 Attempt 1](https://github.com/jason22432150/ci-fleet-spec/actions/runs/47983995832), Run ID 47983995832, exact head `b30ce01bb1a5680e14cd0fa81bc66c3274fa5615`, PR #1: all nine jobs successful. Windows native Job 147199836751 ran the version self-check and inventory step, both UIA cycles and normal close/cleanup. Registered/discovered Runtime and installed EdgeDriver both 158.0.4370.45. Runtime SHA-256 4699BF05EB100018AFB577DC4EE8EEFA4768B27BB44DA5FE4C82CA48542BAB59; Driver SHA-256 9F6AFCBF52FDB0C3CAA377EFA9DAE27B2F7DA5059C55F1A2C242B199A1AE8F41. These are historical observations, not permanent pins or execution approval.
+
+R31 adds Authenticode status, signer and thumbprint to the read-only inventory, and observes the exact candidate's directly owned WebView2 browser during each existing UIA cycle. Require matching parent executable/PID/creation time, isolated user-data-dir argument, unique browser process, stable identity across inspection and valid Microsoft signature on the observed file. Record file version and SHA-256; no command lines printed. [Process model](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/process-model), [Win32_Process](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-process), [Authenticode](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature). Direct-parent/profile matching is a deliberately narrow hosted hypothesis; if the actual process model differs, the check fails rather than accepting unrelated processes. This is observation, not a process containment or loaded-module attestation guarantee. Driver signature is evidence only; compare the actual observed version/hash with the same-run inventory and review trusted acquisition/pinning before any execution approval.
+
+No driver launch, download, listener, new app command, host policy change or production dependency. CI pending; runtime IPC/CSP, navigation/popup and driver isolation remain unverified. P00/Alpha NO-GO; PR #1 remains draft.
+
+
 ## R30 — Read-only Windows WebView2 and EdgeDriver inventory
 
 R29 [CI #275 Attempt 1](https://github.com/jason22432150/ci-fleet-spec/actions/runs/47979186396), Run ID 47979186396, exact head `765f1b052a9a4191e8aedfda1f8ce22520b2ab0c`, PR #1: all nine jobs succeeded. Windows native Job 147184065248 again confirms both UIA content cycles and normal close/cleanup. Runtime IPC/CSP remains unverified.
