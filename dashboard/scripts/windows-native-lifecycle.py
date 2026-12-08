@@ -5,7 +5,10 @@ must result in exit zero; forced cleanup is never success.
 """
 import ctypes
 from ctypes import wintypes as W
+import json
+import ntpath
 import os
+import re
 import shutil
 from pathlib import Path
 import subprocess
@@ -27,6 +30,65 @@ def require(ok, message):
 def verify_inspection(inspection):
     require(inspection.returncode == 0 and UIA_PASS in inspection.stdout.splitlines(),
             "Native WebView2 content check failed: " + inspection.stderr[-1200:])
+
+
+
+def read_evidence(result, prefix, marker):
+    require(result.returncode == 0, "WebView2 evidence command failed: " + result.stderr[-1200:])
+    lines = result.stdout.splitlines()
+    records = [line[len(prefix):] for line in lines if line.startswith(prefix)]
+    require(lines.count(marker) == 1 and len(records) == 1 and len(records[0]) <= 65536,
+            "Missing, duplicate or oversized WebView2 evidence")
+    evidence = json.loads(records[0])
+    require(isinstance(evidence, dict), "Expected WebView2 evidence object")
+    return evidence
+
+
+def valid_file_evidence(record, filename):
+    return (isinstance(record, dict) and isinstance(record.get("path"), str)
+            and ntpath.isabs(record["path"])
+            and ntpath.basename(record["path"]).casefold() == filename
+            and isinstance(record.get("version"), str)
+            and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+", record["version"]) is not None
+            and record["version"] != "0.0.0.0"
+            and isinstance(record.get("sha256"), str)
+            and re.fullmatch(r"[0-9A-Fa-f]{64}", record["sha256"]) is not None
+            and record.get("signature_status") == "Valid"
+            and record.get("signer") == "Microsoft Corporation"
+            and isinstance(record.get("signer_thumbprint"), str)
+            and re.fullmatch(r"[0-9A-Fa-f]{40}", record["signer_thumbprint"]) is not None)
+
+
+def correlate_runtime(inventory, observed, candidate_pid):
+    require(observed.get("candidate_pid") == candidate_pid
+            and type(observed.get("browser_pid")) is int and observed["browser_pid"] > 0
+            and observed["browser_pid"] != candidate_pid
+            and observed.get("parent_and_profile_matched") is True
+            and valid_file_evidence(observed, "msedgewebview2.exe"),
+            "Invalid observed runtime identity")
+    runtimes = inventory.get("runtime_candidates")
+    drivers = inventory.get("driver_candidates")
+    require(isinstance(runtimes, list) and isinstance(drivers, list),
+            "Invalid inventory candidates")
+    require(all(inventory.get(flag) is False for flag in (
+        "driver_provenance_approved", "driver_launched", "runtime_ipc_csp_verified")),
+        "Inventory claims unapproved scope")
+    matching = [r for r in runtimes if valid_file_evidence(r, "msedgewebview2.exe")
+                and r.get("valid_microsoft_signature") is True
+                and ntpath.normcase(ntpath.normpath(r["path"])) ==
+                    ntpath.normcase(ntpath.normpath(observed["path"]))
+                and r["version"] == observed["version"]
+                and r["sha256"].lower() == observed["sha256"].lower()
+                and r["signer_thumbprint"].lower() == observed["signer_thumbprint"].lower()]
+    require(len(matching) == 1, "Observed runtime does not uniquely match same-run inventory")
+    compatible = [r for r in drivers if valid_file_evidence(r, "msedgedriver.exe")
+                  and r.get("valid_microsoft_signature") is True
+                  and r["version"].split(".")[:3] == observed["version"].split(".")[:3]]
+    # Driver readiness is deliberately independent of runtime identity.
+    # No candidate or ambiguity is a NO-GO for driver execution, not a
+    # reason to discard valid existing runtime evidence.
+    return {"runtime_matched": True, "compatible_signed_driver_count": len(compatible),
+            "driver_execution_approved": False, "runtime_ipc_csp_verified": False}
 
 
 def api():
@@ -101,6 +163,20 @@ def main():
             path = root / subdir
             path.mkdir(exist_ok=True)
             env[name] = str(path)
+        # Obtain a fresh inventory in the same hosted job immediately before
+        # launching the candidate. The discovery process is read-only and
+        # needs the runner's existing EDGEWEBDRIVER/PATH; the app still gets
+        # only its original restricted environment.
+        powershell = Path(env["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+        inventory_script = Path(__file__).with_name("windows-webview2-inventory.ps1").resolve(strict=True)
+        inventory_result = subprocess.run(
+            [str(powershell), "-NoProfile", "-NonInteractive",
+             "-ExecutionPolicy", "RemoteSigned", "-File", str(inventory_script)],
+            cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45)
+        inventory = read_evidence(
+            inventory_result, "WEBVIEW2 INVENTORY: ",
+            "PASS: read-only Windows inventory collected; runtime security remains unverified")
+        print(inventory_result.stdout.strip(), flush=True)
         for cycle in (1, 2):
             with (root / ("cycle-" + str(cycle) + ".log")).open("wb") as log:
                 child = subprocess.Popen([str(binary)], cwd=root, env=env,
@@ -145,10 +221,11 @@ def main():
                          "-ProfilePath", env["WEBVIEW2_USER_DATA_FOLDER"]],
                         cwd=root, env=check_env, capture_output=True,
                         text=True, encoding="utf-8", errors="replace", timeout=35)
-                    require(identity.returncode == 0 and
-                            "PASS: observed candidate WebView2 browser identity" in identity.stdout.splitlines(),
-                            "Observed WebView2 identity failed: " + identity.stderr[-1200:])
+                    observed = read_evidence(identity, "WEBVIEW2 OBSERVED RUNTIME: ",
+                                             "PASS: observed candidate WebView2 browser identity")
+                    correlation = correlate_runtime(inventory, observed, child.pid)
                     print(identity.stdout.strip(), flush=True)
+                    print("WEBVIEW2 CORRELATION:", json.dumps(correlation, sort_keys=True), flush=True)
                     require(child.poll() is None and u.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
                             and owner.value == child.pid, "Window ownership changed after identity check")
                     require(u.PostMessageW(hwnd, 0x0010, 0, 0), "WM_CLOSE failed")
