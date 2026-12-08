@@ -442,6 +442,14 @@ def main():
                 require((app / "Cargo.lock").read_bytes() == candidate,
                         "Candidate lock changed during contained runtime")
                 print("CANDIDATE CONTAINMENT PASS: windows-contained-lifecycle.py", flush=True)
+                subprocess.run([sys.executable, "-I", "-S",
+                                str(project.parent / "scripts" / "windows-debugger-discovery.py"),
+                                str(binary)], check=True, timeout=240)
+                require(hashlib.sha256(binary.read_bytes()).digest() == digest,
+                        "Candidate executable changed during debugger discovery")
+                require((app / "Cargo.lock").read_bytes() == candidate,
+                        "Candidate lock changed during debugger discovery")
+                print("CANDIDATE DEBUGGER DISCOVERY PASS", flush=True)
         require(file_inventory(crate) == source_inventory, "Candidate source changed during experiment")
         verify_inventory_identity(file_inventory(crate), patched=True)
         verify_lock_identity((app / "Cargo.lock").read_bytes())
