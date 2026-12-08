@@ -1,4 +1,4 @@
-"""Hosted Windows candidate lifecycle smoke; no WebView content claim.
+"""Hosted Windows candidate lifecycle and read-only WebView2 content smoke.
 
 Use only the exact child PID and its visible main window. Normal WM_CLOSE
 must result in exit zero; forced cleanup is never success.
@@ -14,11 +14,19 @@ import tempfile
 import time
 
 TITLE = "CI Fleet — 離線診斷"
+UIA_PASS = "PASS: Windows WebView2 offline accessibility content"
+FINAL_PASS = ("PASS: Windows native lifecycle and cleanup; "
+              "WebView2 accessibility content verified; runtime IPC/CSP unverified")
 
 
 def require(ok, message):
     if not ok:
         raise RuntimeError(message)
+
+
+def verify_inspection(inspection):
+    require(inspection.returncode == 0 and UIA_PASS in inspection.stdout.splitlines(),
+            "Native WebView2 content check failed: " + inspection.stderr[-1200:])
 
 
 def api():
@@ -126,9 +134,7 @@ def main():
                          "-ProcessId", str(child.pid), "-WindowHandle", str(hwnd)],
                         cwd=root, env=check_env, capture_output=True,
                         text=True, encoding="utf-8", errors="replace", timeout=40)
-                    require(inspection.returncode == 0 and
-                            "PASS: Windows WebView2 offline accessibility content" in inspection.stdout,
-                            "Native WebView2 content check failed: " + inspection.stderr[-1200:])
+                    verify_inspection(inspection)
                     print("PASS: Windows WebView2 real offline content cycle", cycle, flush=True)
                     require(u.PostMessageW(hwnd, 0x0010, 0, 0), "WM_CLOSE failed")
                     require(child.wait(timeout=30) == 0, "Normal window close did not exit zero")
@@ -142,7 +148,7 @@ def main():
     finally:
         cleanup_runtime(root)
     require(not root.exists(), "Runtime directory remains after cleanup")
-    print("PASS: Windows native lifecycle and cleanup, WebView content unverified", flush=True)
+    print(FINAL_PASS, flush=True)
 
 
 if __name__ == "__main__":

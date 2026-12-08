@@ -407,6 +407,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$TARGET" = x86_64-pc-windows-msvc ]; then
+            python scripts/test-windows-native-lifecycle.py
             python scripts/probe-chrono-resolver.py --native-build "$TARGET" --windows-runtime
           else
             python scripts/probe-chrono-resolver.py --native-build "$TARGET"
