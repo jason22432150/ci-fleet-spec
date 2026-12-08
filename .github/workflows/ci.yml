@@ -361,7 +361,10 @@ jobs:
       - name: Synthetic Windows Job Object containment (no driver or debugger)
         if: runner.os == 'Windows'
         timeout-minutes: 3
-        run: python scripts/windows-synthetic-job-object.py
+        run: |
+          set -euo pipefail
+          python -I -S scripts/test-windows-synthetic-job-object.py
+          python -I -S scripts/windows-synthetic-job-object.py
 
       - name: Read-only Windows WebView2 and EdgeDriver inventory
         if: runner.os == 'Windows'

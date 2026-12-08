@@ -1,5 +1,12 @@
 # M06-08 — Offline acceptance and recovery of the MVP critical path
 
+## R36 — Repair forced Job Object cleanup evidence; A explicitly approved
+
+Operator explicitly approved A on 2026-12-08, limited to official GitHub Windows Hosted Runner and every R34 security/isolation restriction. This supersedes R35's historical pending-approval statement, not the test gates. R35 [CI #281 Attempt 1](https://github.com/jason22432150/ci-fleet-spec/actions/runs/48020392320), Run ID 48020392320, exact head `1d5e4bff970aeb014cf368623e51cf52a12897b3`: Windows native Job 147319747511 failed in synthetic Job Object preflight. Normal case passed; forced case waited successfully on both exact process handles, then failed its assumption that both exit codes were nonzero. Individual codes were not logged. Other jobs were not all complete at review. The [Microsoft Job Objects contract](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) guarantees termination at last handle close under KILL_ON_JOB_CLOSE, not a particular exit code.
+
+R36 preserves last-handle close, no breakaway, membership before resume and exact process-handle waits, and adds exact active/total member counts, explicit hosted environment guard, normal stop/child/parent markers, independent timeout separation, zero exit plus empty job for normal completion, and absence of all normal markers for forced cleanup. Both exit codes are logged as observations; never claim forced cleanup is normal success. Four regression tests exercise the evidence contract, including forced zero codes and false-normal evidence. No Driver, debugger, network or real app containment; native CI pending. Existing mandatory gates remain unchanged. The suspended-create/assign gap and same-UID/admin risks remain. Next after successful CI: actual candidate containment with debugging disabled before any approved Driver attach. P00/Alpha NO-GO; PR #1 draft.
+
+
 ## R35 — Synthetic Job Object preflight only (no Driver authorization)
 
 R34 [CI #280 Attempt 1](https://github.com/jason22432150/ci-fleet-spec/actions/runs/48015550190), Run ID 48015550190, exact head `f9ec1ae5b38a8690520ae9528ae055e0c55a28f0`, draft PR #1: nine of nine jobs successful. Windows Job 147303613097 confirms ten Python tests, two Runtime correlations and existing normal lifecycle cleanup. R34 documentation accepted.

@@ -20,6 +20,14 @@ WAIT_OBJECT_0 = 0
 WAIT_TIMEOUT = 258
 
 
+class Accounting(C.Structure):
+    _fields_ = [(name, C.c_longlong) for name in (
+        "TotalUserTime", "TotalKernelTime", "ThisPeriodTotalUserTime", "ThisPeriodTotalKernelTime"
+    )] + [(name, W.DWORD) for name in (
+        "TotalPageFaultCount", "TotalProcesses", "ActiveProcesses", "TotalTerminatedProcesses"
+    )]
+
+
 class BasicLimits(C.Structure):
     _fields_ = [
         ("PerProcessUserTimeLimit", C.c_longlong),
@@ -85,6 +93,7 @@ def api():
         "QueryInformationJobObject": (W.BOOL, [W.HANDLE, C.c_int, C.c_void_p,
                                               W.DWORD, C.POINTER(W.DWORD)]),
         "GetHandleInformation": (W.BOOL, [W.HANDLE, C.POINTER(W.DWORD)]),
+        "GetCurrentProcess": (W.HANDLE, []),
         "CreateProcessW": (W.BOOL, [W.LPCWSTR, W.LPWSTR, C.c_void_p, C.c_void_p,
                                    W.BOOL, W.DWORD, C.c_void_p, W.LPCWSTR,
                                    C.POINTER(StartupInfo), C.POINTER(ProcessInfo)]),
@@ -109,6 +118,26 @@ def in_job(k, process, job):
     return bool(answer.value)
 
 
+def accounting(k, job):
+    value = Accounting()
+    checked(k.QueryInformationJobObject(job, 1, C.byref(value), C.sizeof(value), None),
+            "QueryInformationJobObject accounting")
+    return value
+
+
+def validate_completion(root, forced, parent_code, descendant_code, elapsed):
+    require(elapsed < 40, "Fixture exited too close to its independent timeout")
+    markers = tuple((root / name).exists() for name in ("stop", "child.normal", "parent.normal"))
+    if forced:
+        # KILL_ON_JOB_CLOSE promises termination, not a particular exit code.
+        # The two exact handles were running before closing the last job
+        # handle and signaled afterwards, well before the fixture timeout.
+        require(markers == (False, False, False), "Forced case reached normal completion")
+    else:
+        require(markers == (True, True, True) and parent_code == descendant_code == 0,
+                "Normal completion evidence missing or nonzero exit")
+
+
 def wait_exit(k, process):
     require(k.WaitForSingleObject(process, 10000) == WAIT_OBJECT_0,
             "Fixture process did not exit")
@@ -125,7 +154,10 @@ import time
 end = time.monotonic() + 45
 while not Path('stop').exists() and time.monotonic() < end:
     time.sleep(.05)
-raise SystemExit(0 if Path('stop').exists() else 17)
+if not Path('stop').exists():
+    raise SystemExit(17)
+Path('child.normal').touch(exist_ok=False)
+raise SystemExit(0)
 """
 CHILD = """
 from pathlib import Path
@@ -135,7 +167,10 @@ p = subprocess.Popen([sys.executable, '-I', '-S', '-c', %r],
                      stderr=subprocess.DEVNULL, close_fds=True)
 Path('pid.tmp').write_text(str(p.pid), encoding='ascii')
 Path('pid.tmp').replace('pid')
-raise SystemExit(p.wait(timeout=50))
+code = p.wait(timeout=50)
+if code == 0 and Path('stop').exists() and Path('child.normal').exists():
+    Path('parent.normal').touch(exist_ok=False)
+raise SystemExit(code)
 """ % GRANDCHILD
 
 
@@ -182,6 +217,9 @@ def cycle(k, exe, root, forced):
         checked(k.AssignProcessToJobObject(job, pi.hProcess), "AssignProcessToJobObject")
         assigned = True
         require(in_job(k, pi.hProcess, job), "Parent not in private job")
+        require(not in_job(k, k.GetCurrentProcess(), job), "Controller belongs to private job")
+        require(accounting(k, job).ActiveProcesses == 1, "Unexpected initial job members")
+        started = time.monotonic()
         require(k.ResumeThread(pi.hThread) == 1, "Unexpected thread suspension count")
 
         deadline = time.monotonic() + 12
@@ -200,18 +238,28 @@ def cycle(k, exe, root, forced):
                 "Descendant not running")
         require(k.WaitForSingleObject(pi.hProcess, 0) == WAIT_TIMEOUT,
                 "Parent not running")
+        members = accounting(k, job)
+        require(members.ActiveProcesses == 2 and members.TotalProcesses == 2,
+                "Unexpected synthetic job membership")
+        require(not any((root / name).exists() for name in ("stop", "child.normal", "parent.normal")),
+                "Unexpected completion marker before release")
         if forced:
             checked(k.CloseHandle(job), "CloseHandle job")
             job = None
             parent_code = wait_exit(k, pi.hProcess)
             descendant_code = wait_exit(k, descendant)
-            require(parent_code != 0 and descendant_code != 0,
-                    "Forced cleanup cannot count as normal success")
+            validate_completion(root, True, parent_code, descendant_code, time.monotonic() - started)
+            print(f"Forced cleanup exit codes: parent={parent_code}, descendant={descendant_code}", flush=True)
             print("PASS: synthetic Job Object forced parent/descendant cleanup", flush=True)
         else:
             (root / "stop").touch(exist_ok=False)
-            require(wait_exit(k, pi.hProcess) == 0 and wait_exit(k, descendant) == 0,
-                    "Synthetic normal exit failed")
+            parent_code = wait_exit(k, pi.hProcess)
+            descendant_code = wait_exit(k, descendant)
+            validate_completion(root, False, parent_code, descendant_code, time.monotonic() - started)
+            deadline = time.monotonic() + 3
+            while accounting(k, job).ActiveProcesses != 0 and time.monotonic() < deadline:
+                time.sleep(.05)
+            require(accounting(k, job).ActiveProcesses == 0, "Normal job not empty")
             print("PASS: synthetic Job Object normal parent/descendant exit", flush=True)
     finally:
         try:
@@ -235,6 +283,7 @@ def main():
     require(sys.platform == "win32" and C.sizeof(C.c_void_p) == 8
             and os.environ.get("CI") == "true"
             and os.environ.get("GITHUB_ACTIONS") == "true"
+            and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
             and os.environ.get("RUNNER_OS") == "Windows"
             and os.environ.get("RUNNER_ARCH") == "X64", "Hosted Windows x64 CI only")
     require(len(sys.argv) == 1, "No external executable arguments accepted")
