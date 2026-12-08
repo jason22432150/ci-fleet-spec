@@ -435,6 +435,13 @@ def main():
                 require((app / "Cargo.lock").read_bytes() == candidate,
                         "Candidate lock changed during Windows runtime")
                 print("CANDIDATE RUNTIME PASS: windows-native-lifecycle.py", flush=True)
+                subprocess.run([sys.executable, str(project.parent / "scripts" / "windows-contained-lifecycle.py"),
+                                str(binary)], check=True, timeout=240)
+                require(hashlib.sha256(binary.read_bytes()).digest() == digest,
+                        "Candidate executable changed during contained runtime")
+                require((app / "Cargo.lock").read_bytes() == candidate,
+                        "Candidate lock changed during contained runtime")
+                print("CANDIDATE CONTAINMENT PASS: windows-contained-lifecycle.py", flush=True)
         require(file_inventory(crate) == source_inventory, "Candidate source changed during experiment")
         verify_inventory_identity(file_inventory(crate), patched=True)
         verify_lock_identity((app / "Cargo.lock").read_bytes())

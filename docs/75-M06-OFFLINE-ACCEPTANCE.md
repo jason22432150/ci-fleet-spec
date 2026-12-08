@@ -1,5 +1,14 @@
 # M06-08 — Offline acceptance and recovery of the MVP critical path
 
+## R37 — Real Windows candidate containment without debugger
+
+R36 [CI #282 Attempt 1](https://github.com/jason22432150/ci-fleet-spec/actions/runs/48020880107), Run ID 48020880107, exact head `3301c141209d1f64f99a495f384de0228e80e3f4`, draft PR #1: all nine jobs successful. Windows Job 147321568961 confirms four synthetic evidence tests, normal and forced parent/descendant cleanup (forced exit codes both zero), ten existing lifecycle tests, two Runtime correlations and normal closes. R36 accepted for synthetic containment only. Operator A approval recorded in R36 remains bounded by R34.
+
+R37 preserves both ordinary mandatory UIA cycles and adds a separate hosted-only experiment on the same reviewed scratch candidate. Reuse the verified Job Object API and UIA/observed Runtime evidence code. Require suspended creation and sole initial membership, non-inheritable private job with KILL_ON_JOB_CLOSE only, exact observed browser membership plus complete bounded job PID snapshot, same-job signed Runtime correlation, normal WM_CLOSE/zero candidate exit, browser handle termination, empty job accounting/list and private directory removal. Preserve executable/lock digest checks after both experiments. No Driver, debugging arguments or new network listener, no production source or permission changes. Failure is not acceptance and cleanup closes the private job, not unrelated processes.
+
+Native CI pending. This is a process-containment observation, not proof of all WebView2 sandbox internals, absence of external broker activity or network isolation. The suspended-create/assign gap and same-UID/admin risk remain. Next only if R37 passes: reviewed Driver identity/pinning and bounded loopback listener preflight under A; stop on incompatibility rather than relax the sandbox. IPC/CSP/navigation/popup remain unverified; P00/Alpha NO-GO; PR #1 draft.
+
+
 ## R36 — Repair forced Job Object cleanup evidence; A explicitly approved
 
 Operator explicitly approved A on 2026-12-08, limited to official GitHub Windows Hosted Runner and every R34 security/isolation restriction. This supersedes R35's historical pending-approval statement, not the test gates. R35 [CI #281 Attempt 1](https://github.com/jason22432150/ci-fleet-spec/actions/runs/48020392320), Run ID 48020392320, exact head `1d5e4bff970aeb014cf368623e51cf52a12897b3`: Windows native Job 147319747511 failed in synthetic Job Object preflight. Normal case passed; forced case waited successfully on both exact process handles, then failed its assumption that both exit codes were nonzero. Individual codes were not logged. Other jobs were not all complete at review. The [Microsoft Job Objects contract](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) guarantees termination at last handle close under KILL_ON_JOB_CLOSE, not a particular exit code.
