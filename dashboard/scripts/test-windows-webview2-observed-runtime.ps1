@@ -51,7 +51,7 @@ try {
 if (-not $rejected) { throw 'R31 missing-argument regression not rejected' }
 $source = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'windows-webview2-observed-runtime.ps1') -Raw
 $sourceAst = Parse-Source $source
-Assert-CimFilters $sourceAst 2
+Assert-CimFilters $sourceAst 0
 $parent = @($sourceAst.FindAll({
     param($node)
     $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
@@ -63,5 +63,24 @@ $parentSource = $parent[0].Extent.Text
 foreach ($required in @('GetProcessById($CandidatePid)', 'MainModule.FileName', 'StartTime.ToUniversalTime()', 'HasExited', 'Dispose()')) {
     if (-not $parentSource.Contains($required)) { throw 'Native parent identity guard missing' }
 }
+$browserQuery = @($sourceAst.FindAll({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq 'Read-BrowserRecords'
+}, $true))
+if ($browserQuery.Count -ne 1) { throw 'Missing unique browser query function' }
+$browserSource = $browserQuery[0].Extent.Text
+foreach ($required in @('ManagementObjectSearcher', 'ParentProcessId = $ParentId',
+    "Name = 'msedgewebview2.exe'", 'ProcessId = $BrowserId', 'FromSeconds(8)',
+    'ManagementDateTimeConverter', 'ToUniversalTime()', '$row.Dispose()', '$rows.Dispose()', '$searcher.Dispose()')) {
+    if (-not $browserSource.Contains($required)) { throw 'Local WMI browser identity guard missing' }
+}
+$readCalls = @($sourceAst.FindAll({
+    param($node)
+    $node -is [System.Management.Automation.Language.CommandAst] -and
+        $node.GetCommandName() -eq 'Read-BrowserRecords'
+}, $true))
+if ($readCalls.Count -ne 2) { throw 'Expected browser discovery and recheck' }
+Write-Output 'PASS: direct WMI browser lookup policy regression'
 Write-Output 'PASS: direct local parent lookup policy regression'
 Write-Output 'PASS: Windows observed runtime CIM Filter binding regression'

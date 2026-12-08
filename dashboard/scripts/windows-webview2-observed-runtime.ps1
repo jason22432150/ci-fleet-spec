@@ -67,14 +67,67 @@ function Read-Parent {
         $p.Dispose()
     }
 }
+function Read-BrowserRecords([int]$ParentId, [int]$BrowserId = 0) {
+    if ($ParentId -le 0 -or $BrowserId -lt 0 -or $ParentId -eq $BrowserId) {
+        throw 'Invalid browser lookup identifiers'
+    }
+    # Explicit local WMI scope and fixed WQL; never accept arbitrary queries.
+    # Avoid the CIM cmdlet/module path, not the underlying WMI provider.
+    Stage 'wmi-setup'
+    Add-Type -AssemblyName System.Management
+    $scope = [System.Management.ManagementScope]::new('\\.\root\cimv2')
+    $filter = "ParentProcessId = $ParentId AND Name = 'msedgewebview2.exe'"
+    if ($BrowserId -gt 0) { $filter += " AND ProcessId = $BrowserId" }
+    $query = [System.Management.ObjectQuery]::new(
+        "SELECT ProcessId,ParentProcessId,CreationDate,ExecutablePath,CommandLine FROM Win32_Process WHERE $filter")
+    $options = [System.Management.EnumerationOptions]::new()
+    $options.ReturnImmediately = $true
+    $options.Rewindable = $false
+    $options.BlockSize = 1
+    $options.Timeout = [TimeSpan]::FromSeconds(8)
+    $searcher = [System.Management.ManagementObjectSearcher]::new($scope, $query, $options)
+    try {
+        Stage 'wmi-get'
+        $rows = $searcher.Get()
+        try {
+            Stage 'wmi-enumeration'
+            foreach ($row in $rows) {
+                try {
+                    $pidValue = [int]$row['ProcessId']
+                    $parentValue = [int]$row['ParentProcessId']
+                    if ($pidValue -le 0 -or $parentValue -ne $ParentId -or
+                        ($BrowserId -gt 0 -and $pidValue -ne $BrowserId)) {
+                        throw 'WMI returned unexpected process identity'
+                    }
+                    $dateValue = [string]$row['CreationDate']
+                    if ([string]::IsNullOrWhiteSpace($dateValue)) {
+                        throw 'WMI process creation time unavailable'
+                    }
+                    [pscustomobject]@{
+                        ProcessId = $pidValue
+                        ParentProcessId = $parentValue
+                        CreationDate = [System.Management.ManagementDateTimeConverter]::ToDateTime($dateValue).ToUniversalTime()
+                        ExecutablePath = [string]$row['ExecutablePath']
+                        CommandLine = [string]$row['CommandLine']
+                    }
+                } finally {
+                    $row.Dispose()
+                }
+            }
+        } finally {
+            $rows.Dispose()
+        }
+    } finally {
+        $searcher.Dispose()
+    }
+}
 Stage 'parent-query'
 $parent = Read-Parent
 Stage 'browser-query'
 $deadline = [DateTime]::UtcNow.AddSeconds(12)
 $browser = $null
 while ([DateTime]::UtcNow -lt $deadline) {
-    $childFilter = "ParentProcessId = $CandidatePid AND Name = 'msedgewebview2.exe'"
-    $children = @(Get-CimInstance -ClassName Win32_Process -Filter $childFilter -OperationTimeoutSec 8 -Property ProcessId,ParentProcessId,CreationDate,ExecutablePath,CommandLine)
+    $children = @(Read-BrowserRecords $CandidatePid)
     $owned = @($children | Where-Object {
         $null -ne $_.CreationDate -and $_.CreationDate.ToUniversalTime() -ge $parent.CreationDate -and $_.ExecutablePath -and
         $_.CommandLine -and (Profile-Matches $_.CommandLine $profile) -and
@@ -105,12 +158,15 @@ if ($signature.Status -ne 'Valid' -or $null -eq $signer -or
 Stage 'hash-check'
 $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
 Stage 'identity-recheck'
-$again = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $($browser.ProcessId)" -OperationTimeoutSec 8 -Property ProcessId,ParentProcessId,CreationDate,ExecutablePath,CommandLine
+$recheck = @(Read-BrowserRecords $CandidatePid $browser.ProcessId)
+if ($recheck.Count -ne 1) { throw 'Observed browser recheck not unique' }
+$again = $recheck[0]
 $parentAgain = Read-Parent
-if ($null -eq $again -or $again.CreationDate -ne $browser.CreationDate -or
+if ($again.ProcessId -ne $browser.ProcessId -or $again.CreationDate -ne $browser.CreationDate -or
     $again.ParentProcessId -ne $CandidatePid -or $parentAgain.CreationDate -ne $parent.CreationDate -or
     -not $again.ExecutablePath -or (Full-Path $again.ExecutablePath) -ine $path -or
-    -not (Profile-Matches $again.CommandLine $profile)) {
+    -not (Profile-Matches $again.CommandLine $profile) -or
+    $again.CommandLine -match '(?:^|\s)"?--type(?:=|\s)') {
     throw 'Observed process identity changed during inspection'
 }
 # Do not print process command lines or unrelated process information.

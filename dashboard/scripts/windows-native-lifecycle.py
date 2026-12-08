@@ -92,8 +92,9 @@ def correlate_runtime(inventory, observed, candidate_pid):
 
 
 
-IDENTITY_STAGES = ("start", "parent-query", "browser-query", "browser-matched",
-                   "signature-check", "hash-check", "identity-recheck", "complete")
+IDENTITY_STAGES = ("start", "parent-query", "browser-query", "wmi-setup",
+                   "wmi-get", "wmi-enumeration", "browser-matched", "signature-check",
+                   "hash-check", "identity-recheck", "complete")
 
 
 def identity_stages(stderr):
