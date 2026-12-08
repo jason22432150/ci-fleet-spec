@@ -53,8 +53,8 @@ $parent = Read-Parent
 $deadline = [DateTime]::UtcNow.AddSeconds(12)
 $browser = $null
 while ([DateTime]::UtcNow -lt $deadline) {
-    $children = @(Get-CimInstance -ClassName Win32_Process -Filter
-        "ParentProcessId = $CandidatePid AND Name = 'msedgewebview2.exe'")
+    $childFilter = "ParentProcessId = $CandidatePid AND Name = 'msedgewebview2.exe'"
+    $children = @(Get-CimInstance -ClassName Win32_Process -Filter $childFilter)
     $owned = @($children | Where-Object {
         $_.CreationDate -ge $parent.CreationDate -and $_.ExecutablePath -and
         $_.CommandLine -and (Profile-Matches $_.CommandLine $profile) -and

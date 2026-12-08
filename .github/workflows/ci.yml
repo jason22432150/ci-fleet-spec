@@ -363,6 +363,7 @@ jobs:
         shell: powershell
         timeout-minutes: 2
         run: |
+          & scripts/test-windows-webview2-observed-runtime.ps1
           & scripts/windows-webview2-inventory.ps1
 
       - name: Build locked frontend and generate compile-only icons

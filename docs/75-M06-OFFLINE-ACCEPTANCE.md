@@ -1,5 +1,12 @@
 # M06-08 — Offline acceptance and recovery of the MVP critical path
 
+## R32 — Repair Windows PowerShell CIM Filter binding
+
+R31 [CI #277 Attempt 1](https://github.com/jason22432150/ci-fleet-spec/actions/runs/48003611628), Run ID 48003611628, exact head `84e166a1785840645b00a1855c6c1c5b48348d85`, PR #1: eight of nine jobs successful; Windows native Job 147264397848 failed at isolated candidate lifecycle. Inventory step succeeded: both installed binaries version 158.0.4370.45, same hashes as R30, Authenticode Valid and signer Microsoft Corporation. The first real UIA content cycle passed; observed Runtime inspection failed with ParameterBindingException MissingArgument for Filter. The PowerShell command ended at a newline immediately after -Filter, before the WQL value. No observed Runtime identity acceptance; no complete normal close evidence for R31.
+
+R32 assigns the same WQL predicate to a variable and passes it on the same command line. Add a Windows-only AST regression gate before the existing inventory: reject the historical missing-argument form, accept the repaired form and check all three actual Get-CimInstance call sites. Keep the exact parent/PID/creation-time/profile/signature requirements and both mandatory native cycles; no safety gate removed, no debug endpoint or driver execution. Windows execution and regression results pending. If CI passes, compare observed Runtime and installed Driver evidence within that run before any execution approval. P00/Alpha NO-GO; PR #1 remains draft.
+
+
 ## R31 — Observed Windows Runtime identity and signature evidence
 
 R30 [CI #276 Attempt 1](https://github.com/jason22432150/ci-fleet-spec/actions/runs/47983995832), Run ID 47983995832, exact head `b30ce01bb1a5680e14cd0fa81bc66c3274fa5615`, PR #1: all nine jobs successful. Windows native Job 147199836751 ran the version self-check and inventory step, both UIA cycles and normal close/cleanup. Registered/discovered Runtime and installed EdgeDriver both 158.0.4370.45. Runtime SHA-256 4699BF05EB100018AFB577DC4EE8EEFA4768B27BB44DA5FE4C82CA48542BAB59; Driver SHA-256 9F6AFCBF52FDB0C3CAA377EFA9DAE27B2F7DA5059C55F1A2C242B199A1AE8F41. These are historical observations, not permanent pins or execution approval.
